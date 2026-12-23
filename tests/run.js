@@ -77,7 +77,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   });
   await ok('compare lists every way through', async () => { await btn('Compare').click(); assert.equal(await p.locator('.route').count(), 5); await p.locator('.route').nth(1).click(); await shot('compare'); });
   await ok('continue in a new event builds a valid chain', async () => {
-    await p.locator('[data-node="c:payoff:1"]').click(); await btn('Continue in a new event later…').click(); 
+    await p.locator('[data-node="c:payoff:1"]').click(); await p.getByLabel('Starts event').selectOption('+'); 
     const e = await json(); assert.deepEqual(e.steps, { start: { kind: 'choice', chapter: 2, title: 'Silent Beacon, part 2', choices: [] } });
     await p.locator('[data-node="s:start"]').click(); await btn('+ Add answer').click(); await shot('chain');
     assert.equal(await p.locator('.frame').count(), 2); assert.equal(await p.locator('#stage svg ~ .frame').count(), 0, 'frames cover the lines'); assert.equal(await p.locator('#side .chain .chrow .item:not(.addch)').count(), 2); assert.equal(await p.locator('.chapters button').count(), 2);
@@ -140,6 +140,40 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Examples').click(); await btn('Branching story', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /Branching/.test(document.querySelector('.proj').textContent)); await shot('example');
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
     await p.locator('#side .item').last().click(); assert.deepEqual(await json(), before);
+  });
+  await ok('core: links between answers and events hold up', async () => {
+    const out = await p.evaluate(() => {
+      const mk = (id, ch, n) => ({ uid: id, data: { schema_version: 1, id, start: 's', entry: { scope: 'faction' }, chain: { id: 'c', title: 'C', chapters: 3 }, steps: { s: { kind: 'choice', ...(ch > 1 ? { chapter: ch } : {}), title: id, fallback: 'a0', choices: Array.from({ length: n }, (_, i) => ({ id: 'a' + i, text: 'A' + i, preview: 'x' })) } } } });
+      const E = [mk('one', 1, 3), mk('two', 2, 1), mk('three', 3, 1), mk('other', 2, 1)], [one, two, three, other] = E, ans = i => Core.answersOf([one])[i], into = e => Core.linksInto(E, e).map(a => a.ev.id + a.i).join(), r = [];
+      const warn = () => Core.validate({ manifest: { name: 'x', author: 'x', id: 'a.b', version: '1.0.0', contentPath: 'content' }, folder: 'x', events: E }).filter(x => /No answer leads/.test(x.msg)).length;
+      r.push(warn()); Core.link(E, ans(0), two); r.push(into(two)); Core.link(E, ans(1), two); r.push(into(two));
+      Core.link(E, ans(1), other); r.push(into(other), into(two)); Core.link(E, ans(2), other); r.push(into(other), into(two));
+      Core.unlink(E, ans(1), two); r.push(into(two), into(other)); Core.link(E, Core.answersOf([two])[0], three); r.push(into(three), warn());
+      Core.unlink(E, ans(0), two); r.push(into(two), Core.canStart(two.data, new Set(), new Set(Core.needs(two.data))));
+      return r;
+    });
+    assert.deepEqual(out, [3, 'one0', 'one0,one1', 'one1', 'one0,one1', 'one1,one2', 'one0,one1', 'one0', 'one1,one2', 'two0', 0, '', false]);
+  });
+  await ok('link an answer to a chapter from both sides', async () => {
+    await btn('+ New event').click(); await p.getByLabel('Event title').fill('Alpha'); await p.getByRole('radio', { name: /^Chain/ }).check(); await p.getByLabel('Number of chapters').fill('3'); await btn('Create event').click();
+    await btn('+ Add answer').click(); await p.getByLabel('What the player clicks').fill('Go north'); await btn('+ Add answer').click(); await p.getByLabel('What the player clicks').fill('Go south');
+    for (const t of ['Beta', 'Gamma']) { await p.locator('#side .gap').first().click(); await p.getByLabel('Event title').fill(t); await p.getByLabel('Which answer leads here?').selectOption(''); await btn('Create event').click(); await btn('+ Add answer').click(); }
+    assert.match(await p.locator('#side .chain').innerText(), /Beta[\s\S]*to check[\s\S]*Gamma[\s\S]*to check/);
+    await p.locator('#side .item', { hasText: 'Beta' }).click(); await p.getByLabel('Started by answer').selectOption({ label: 'Chapter 1: Go north' }); await shot('started-by'); assert.match(await p.locator('.linkrow').innerText(), /Chapter 1: Go north/);
+    await p.locator('#side .item', { hasText: 'Alpha' }).click(); await p.locator('.node.ans', { hasText: 'Go south' }).click(); await p.getByLabel('Starts event').selectOption({ label: 'Chapter 2: Beta' }); await shot('starts'); assert.match(await p.locator('.node.ans', { hasText: 'Go south' }).innerText(), /starts chapter 2/);
+    await btn('Remove link').click(); assert.equal(await p.locator('.linkrow').count(), 0);
+    await p.locator('#side .item', { hasText: 'Gamma' }).click(); await p.getByLabel('Started by answer').selectOption({ label: 'Chapter 2: New answer' });
+    await p.locator('#side .item', { hasText: 'Alpha' }).click(); await btn('Play event').click(); await p.locator('.ga button', { hasText: 'Go north' }).click(); assert.equal(await p.locator('.nextch').count(), 1); assert.match(await p.locator('.nextch').innerText(), /chapter 2: Beta/);
+    await btn('Back one step').click(); await p.locator('.ga button', { hasText: 'Go south' }).click(); assert.equal(await p.locator('.nextch').count(), 0); assert.match(await p.locator('#panel').innerText(), /Chapter 2: Beta does not start/);
+    await btn('See what starts it').click(); assert.equal(await p.locator('.linkrow').count(), 1);
+    for (const t of ['Gamma', 'Beta', 'Alpha']) { await p.locator('#side .item', { hasText: t }).click(); await btn('Delete event').click(); }
+  });
+  await ok('joining a chain takes a free chapter, and a new first step keeps it', async () => {
+    await btn('+ New event').click(); await p.getByLabel('Event title').fill('Delta'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click();
+    await btn('+ New event').click(); await p.getByLabel('Event title').fill('Echo'); await btn('Create event').click(); await btn('Start rules').first().click(); await p.getByLabel('Part of a longer story').selectOption({ label: 'Delta' });
+    assert.equal((await json()).steps.start.chapter, 2); await p.locator('.node.step').click(); await btn('Message').click(); await p.getByLabel('Then goes to').selectOption('+end');
+    await p.getByText('Step name and more').click(); await btn('Make this the first step').click(); const e = await json(); assert.equal(e.steps[e.start].kind, 'end'); assert.equal(e.steps[e.start].chapter, 2); assert.equal(e.steps.start.chapter, undefined);
+    for (const t of ['Delta', 'Chapter']) { await p.locator('#side .chain .item:not(.gap,.addch)', { hasText: t }).first().click(); await btn('Delete event').click(); }
   });
   await ok('play goes on to the next chapter, or says why not', async () => {
     await saved(); await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent));

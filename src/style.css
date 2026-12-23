@@ -99,6 +99,9 @@ main>*{min-height:0;min-width:0}
 .card>.body{padding:6px 12px 12px;border-top:1px solid var(--line)}
 .line{display:flex;gap:6px;margin-bottom:6px;align-items:center}
 .line input.num:not([type=radio]):not([type=checkbox]){width:96px;flex:none}.line select,.line input{flex:1}
+.linkbox{border:1px solid #4a4575;border-radius:7px;background:#15132a;padding:9px 11px;margin:0 0 14px}.linkbox .lbl{color:#c9c4f2}
+.linkrow{display:flex;gap:4px;align-items:center;margin-bottom:6px}.linkrow .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;background:#211e38;border-color:#4a4575}
+.node .starts{color:#bdb6f5}
 .group{border-left:2px solid var(--line2);padding:4px 0 4px 10px;margin:0 0 8px}
 .prob{display:block;width:100%;text-align:left;white-space:normal;margin-bottom:6px;border-left:3px solid var(--red)}
 .prob.warn{border-left-color:var(--yellow)}.prob.info{border-left-color:var(--cyan)}

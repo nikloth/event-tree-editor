@@ -17,7 +17,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Play event:** click through the event as a player would. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
-- **Continue in a new event later:** on any answer, makes the next chapter with its flag and chain filled in.
+- **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you.
 - **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes chance and waiting time so events start quickly.
 - **Import:** event JSON files, mod ZIPs, mod folders and project files. You can also drop files on the page.
 

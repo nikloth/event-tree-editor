@@ -411,17 +411,13 @@
   function addChapter(ev, c, ch, title) {
     const id = C.uid();
     edit(() => {
-      let f = null;
-      if (c) {
-        f = (c.effects || []).find(e => e.type === 'set_flag' && e.flag);
-        if (!f) { f = { type: 'set_flag', flag: C.unique(C.slug(`${ev.id}_${c.id}`), C.allFlags(P.events)) }; (c.effects = c.effects || []).push(f); }
-      }
       const nid = freshId(ev.id.replace(/_part_?\d+$/, '') + '_part' + ch);
       if (!ev.chain) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), chains().map(x => x.id)), title: C.evTitle(ev), chapters: 1 };
       ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
-      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100, ...(f ? { trigger: { type: 'has_flag', flag: f.flag } } : {}) };
+      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100 };
       n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, ...(ch > 1 ? { chapter: ch } : {}), title: title || `${C.evTitle(ev)}, part ${ch}` };
-      P.events.push({ uid: id, data: n }); sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null }; tab = 'edit';
+      P.events.push({ uid: id, data: n }); if (c) C.link(P.events, { uid: P.events.find(e => e.data === ev).uid, ev, c }, P.events[P.events.length - 1]);
+      sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null }; tab = 'edit';
     });
     fit(); toast(c ? 'New event made. It starts only for empires that picked this answer.' : 'New event made.');
   }
@@ -620,16 +616,16 @@
     const bad = f => problems.some(p => p.lvl === 'error' && p.uid === uid && f(p)) ? ' bad' : '';
     const plus = (x, y, title, fn) => h('button.plus', { style: `left:${x - 12}px;top:${y - 12}px`, title, 'aria-label': title, onclick: () => { sel.uid = uid; fn(); } }, '+');
     if (n.entry) {
-      const en = ev.entry || {}, bits = []; C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
+      const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
-        h('b', null, 'Start rules'), h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
+        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
         h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step];
     if (n.choice != null) {
-      const c = s.choices[n.choice], fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).map(e => h('span', { class: /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
+      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + (x => x.data.chain ? 'starts chapter ' + C.chapterOf(x.data) : 'starts ' + C.evTitle(x.data))(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
       const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
-        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect', c.next ? '' : ' · ends story'))];
+        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect', c.next || starts.length ? '' : ' · ends story'))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
       return out;
     }
@@ -754,12 +750,12 @@
         d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:82px' }, params(x, d, k)) : null) : rawBox(x, k + 'raw', put));
     };
     const kids = (g, k) => { const ch = g.children = g.children || []; return [ch.map((c, i) => row(c, v => { v ? ch[i] = v : ch.splice(i, 1); }, k + i + '.')), h('button.link', { onclick: () => edit(() => ch.push({ type: 'tick_at_least', tick: C.YEAR })) }, '+ Condition')]; };
-    const add = c => edit(() => { const t = en.trigger; en.trigger = !t ? c : t.type === 'all' ? (t.children.push(c), t) : { type: 'all', children: [t, c] }; });
+    const add = c => edit(() => { const t = en.trigger; en.trigger = !t ? c : t.type === 'all' ? ((t.children = t.children || []).push(c), t) : { type: 'all', children: [t, c] }; });
     const t = en.trigger, setRoot = v => { if (v) en.trigger = v; else delete en.trigger; };
     let hasHuman = false; C.walkTrigger(t, (x, n) => { if (x.type === 'is_ai_controlled' && n) hasHuman = true; });
     return h('div', null,
       !t ? h('p.hint', null, 'No conditions: every empire can get this event.')
-        : t.type === 'all' ? [h('p.hint', { style: 'margin-bottom:8px' }, 'All of these must be true.'), t.children.map((c, i) => row(c, v => { v ? t.children[i] = v : t.children.splice(i, 1); if (!t.children.length) setRoot(null); else if (t.children.length === 1) setRoot(t.children[0]); }, 't' + i + '.'))]
+        : t.type === 'all' && t.children ? [h('p.hint', { style: 'margin-bottom:8px' }, 'All of these must be true.'), t.children.map((c, i) => row(c, v => { v ? t.children[i] = v : t.children.splice(i, 1); if (!t.children.length) setRoot(null); else if (t.children.length === 1) setRoot(t.children[0]); }, 't' + i + '.'))]
           : row(t, setRoot, 't.'),
       h('div.row', null, h('button.link', { onclick: () => add({ type: 'tick_at_least', tick: C.YEAR }) }, '+ Condition'), hasHuman ? null : h('button.link', { onclick: () => add(human()) }, '+ Only human players')));
   }
@@ -777,7 +773,7 @@
       oninput: x => { edit(() => { const v = Math.round(x.target.value * 10); if (x.target.value === '' || v === 1000) delete en.chance; else en.chance = v; }, { key: 'chance', light: true }); hint.textContent = chanceHint(); } });
     const chanceHint = () => !en.chance ? 'Always starts when it can.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
     const hint = h('span.hint', null, chanceHint());
-    return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'),
+    return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
       lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => { en.scope = v; }), 'scope')),
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
       lab('How often', pick(en.repeat || 'once_per_empire', [['once_per_empire', 'Once per empire'], ['repeatable', 'Can happen again']], v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
@@ -786,7 +782,13 @@
       h('h3', null, 'Chain'),
       lab('Part of a longer story', pick(ch ? ch.id : '', [['', 'No, a single event'], ...cs.map(c => [c.id, c.title || c.id]), ['__new', 'New chain…']], v => edit(() => {
         if (!v) { delete ev.chain; Object.values(ev.steps).forEach(s => delete s.chapter); }
-        else ev.chain = v === '__new' ? { id: C.unique(C.slug(ev.id + '_chain'), cs.map(c => c.id)), title: C.evTitle(ev), chapters: 2 } : clone(cs.find(c => c.id === v));
+        else ev.chain = v === '__new' ? { id: C.unique(C.slug(ev.id + '_chain'), cs.map(c => c.id)), title: C.evTitle(ev), chapters: 2 } 
+          : clone(cs.find(c => c.id === v));
+        if (v && v !== '__new' && has(ev.steps, ev.start)) {
+          const told = P.events.filter(x => x !== e && x.data.chain?.id === v).flatMap(x => C.chaptersOf(x.data)); let n = 1; while (told.includes(n)) n++;
+          Object.values(ev.steps).forEach(s => delete s.chapter); if (n > 1) ev.steps[ev.start].chapter = n;
+          if (n > (ev.chain.chapters || 0)) { ev.chain.chapters = n; syncChain(ev.chain); }
+        }
       }), 'chain')),
       ch ? [lab('Chain title', h('input', { 'data-k': 'ctitle', value: ch.title || '', oninput: x => edit(() => { ch.title = x.target.value; syncChain(ch); }, { key: 'ctitle', light: true }) })),
         h('div.two', null, lab('Chapters in total', h('input', { type: 'number', min: 1, 'data-k': 'cchap', value: ch.chapters ?? '', oninput: x => edit(() => { ch.chapters = Number(x.target.value); syncChain(ch); }, { key: 'cchap', light: true }) })),
@@ -822,11 +824,35 @@
       h('details', null, h('summary', null, 'Step name and more'),
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
-        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => { ev.start = n; }) }, 'Make this the first step'),
-          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate'))),
+        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => { const old = ev.steps[ev.start]; if (old && old.chapter && !s.chapter) { s.chapter = old.chapter; delete old.chapter; } ev.start = n; }) }, 'Make this the first step'),
+          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate'))),
       extras(s, has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'], k),
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: () => {
         edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o) => { if (x === n) delete o.next; }); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
+  }
+  const evLabel = e => (e.data.chain ? `Chapter ${C.chapterOf(e.data)}: ` : '') + C.evTitle(e.data);
+  const answerLabel = a => `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.text || a.c.id}`;
+  const linkRow = (text, go, off, al) => h('div.linkrow', null, h('button.t', { onclick: go }, text), h('button.x', { title: al, 'aria-label': al, onclick: off }, '✕'));
+  /* Later events this answer starts. */
+  function startsBox(ev, n, c, i, k) {
+    const a = { uid: sel.uid, ev, c }, on = C.linksFrom(P.events, sel.uid, c), ch = C.chapterOf(ev), same = e => ev.chain && e.data.chain?.id === ev.chain.id;
+    const rest = P.events.filter(e => e.uid !== sel.uid && !on.includes(e) && C.needs(e.data).length < 2 && !(same(e) && C.chapterOf(e.data) <= ch)).sort((x, y) => (same(y) ? 1 : 0) - (same(x) ? 1 : 0) || C.chapterOf(x.data) - C.chapterOf(y.data));
+    return h('div.linkbox', null, h('div.lbl', null, ev.chain ? 'Starts the next chapter' : 'Starts another event later'),
+      on.map(e => linkRow('→ ' + evLabel(e), () => select(e.uid, 'entry'), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
+      h('select', { 'data-k': k + 'starts', 'aria-label': 'Starts event', value: '', onchange: x => { const v = x.target.value; if (v === '+') return continueLater(ev, n, i); const e = P.events.find(y => y.uid === v); if (e) { edit(() => C.link(P.events, a, e)); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`); } } },
+        h('option', { value: '' }, on.length ? 'Start one more…' : 'Nothing, choose…'), rest.map(e => h('option', { value: e.uid }, evLabel(e))), h('option', { value: '+' }, `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`)));
+  }
+  /* Answers in other events that start this one. */
+  function startedByBox(e) {
+    const into = C.linksInto(P.events, e), n = C.needs(e.data), ch = C.chapterOf(e.data), chain = e.data.chain;
+    const order = x => chain && x.ev.chain?.id === chain.id ? 0 : 1;
+    const can = C.answersOf(P.events.filter(x => x !== e)).filter(a => !into.some(y => y.c === a.c) && !(chain && a.ev.chain?.id === chain.id && C.chapterOf(a.ev) >= ch)).sort((x, y) => order(x) - order(y));
+    if (!into.length && !can.length && !n.length && !(chain && ch > 1)) return null;
+    return h('div.linkbox', null, h('div.lbl', null, 'Started by'),
+      into.map(a => linkRow('← ' + answerLabel(a), () => select(a.uid, a.step, a.i), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
+      n.length > 1 ? h('p.hint', null, 'This event waits for more than one flag. Change them under Conditions.') : can.length ? h('select', { 'data-k': 'startedby', 'aria-label': 'Started by answer', value: '', onchange: x => { const a = can[x.target.value]; if (a) edit(() => C.link(P.events, a, e)); } },
+        h('option', { value: '' }, into.length ? 'Add another answer…' : 'Choose an answer…'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
+      h('p.hint', null, into.length > 1 ? 'Any one of these answers is enough.' : into.length ? 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'Not tied to an answer: it can start by itself, following the rules below.'));
   }
   function choiceCard(ev, n, s, c, i, open) {
     const k = `c.${n}.${i}.`, setId = v => { if (!v) return render(); const u = C.unique(v, s.choices.filter(x => x !== c).map(x => x.id)); edit(() => { if (s.fallback === c.id) s.fallback = u; c.id = u; }); };
@@ -845,9 +871,9 @@
         h('div', { style: 'height:10px' }),
         lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
         h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
-        lab('Then goes to', nextPick(ev, c, null, k + 'next', 'The story ends here')),
+        lab('Then goes to', nextPick(ev, c, null, k + 'next', ev.chain ? 'This chapter ends here' : 'The story ends here')),
+        startsBox(ev, n, c, i, k),
         h('label.row', null, h('input', { type: 'radio', name: 'fb' + n, checked: isFb, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), 'Default answer, used by computer empires. Must be free.'),
-        h('div', { style: 'margin-top:8px' }, h('button.link', { onclick: () => continueLater(ev, n, i) }, 'Continue in a new event later…')),
         h('details', null, h('summary', null, 'Answer id'), name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k)) : null);
   }
 
@@ -867,21 +893,23 @@
     const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, hist: keep() }; show(uid); };
     const nx = s ? [...new Set(C.nextsOf(s))] : [];
     const ended = () => {
-      const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), canSet = new Set();
-      P.events.filter(e => play.played.includes(e.uid)).forEach(e => C.eachEffect(e.data, x => x.type === 'set_flag' && canSet.add(x.flag)));
-      const ch = ev.chain ? Math.max(...C.chaptersOf(ev)) : 0, open = [], shut = [];
+      const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), known = new Set(), chapter = e => C.chapterOf(e.data);
+      const inChain = e => ev.chain && e.data.chain?.id === ev.chain.id, firstCh = chapter(P.events.find(e => e.uid === play.first)), ch = ev.chain ? Math.max(...C.chaptersOf(ev)) : 0;
+      // A flag is certainly not set yet when only played events or later chapters could set it.
+      const maybe = new Set(); P.events.forEach(e => C.eachEffect(e.data, x => { if (x.type === 'set_flag') { known.add(x.flag); if (!play.played.includes(e.uid) && !(inChain(e) && chapter(e) >= firstCh)) maybe.add(x.flag); } }));
+      const canSet = new Set([...known].filter(f => !maybe.has(f))), open = []; let shut = [];
       for (const e of P.events) {
         if (play.played.includes(e.uid)) continue;
-        const later = ev.chain && e.data.chain?.id === ev.chain.id && C.chapterOf(e.data) >= ch; let mine = false;
-        C.walkTrigger(e.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && flags.has(t.flag)) mine = true; });
-        const can = C.canStart(e.data, flags, canSet);
-        if (can === false ? later : later || mine) (can === false ? shut : open).push({ e, can, mine });
+        const mine = C.needs(e.data).some(f => flags.has(f)), can = C.canStart(e.data, flags, canSet);
+        if (can === false) { if (inChain(e) && chapter(e) > ch) shut.push({ e }); }
+        else if (mine || (inChain(e) && chapter(e) >= ch)) open.push({ e, can, mine });
       }
+      const soon = Math.min(...shut.map(x => chapter(x.e))); shut = open.length ? [] : shut.filter(x => chapter(x.e) === soon);
       const label = e => (e.data.chain ? `chapter ${C.chapterOf(e.data)}: ` : '') + C.evTitle(e.data), by = (a, b) => C.chapterOf(a.e.data) - C.chapterOf(b.e.data);
       const gap = ev.chain && ch < ev.chain.chapters && !P.events.some(e => e.data.chain?.id === ev.chain.id && C.chaptersOf(e.data).some(c => c > ch));
       return [h('span.hint', null, open.length ? (ev.chain ? 'This chapter ends here.' : 'This event ends here.') : 'The story ends here.'),
         open.sort(by).map(({ e, can, mine }) => h('button.nextch', { onclick: () => goEvent(e.uid) }, 'Continue to ' + label(e), h('small', null, (mine ? 'Unlocked by your answers.' : 'Can start by itself.') + (can === null ? ' It has other start rules that the game will check.' : '')))),
-        shut.sort(by).map(({ e }) => h('span.hint', null, `${label(e)[0].toUpperCase() + label(e).slice(1)} does not start after these answers.`)),
+        shut.sort(by).map(({ e }) => h('span.hint', null, `${label(e)[0].toUpperCase() + label(e).slice(1)} does not start after these answers. `, h('button.link', { onclick: () => { tab = 'edit'; select(e.uid, 'entry'); } }, 'See what starts it'))),
         gap ? h('span.hint', null, `Chapter ${ch + 1} has no event yet.`) : null];
     };
     return [

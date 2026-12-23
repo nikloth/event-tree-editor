@@ -138,6 +138,42 @@ const Core = (() => {
     return [...f].sort();
   }
   const chapterOf = ev => ev.steps[ev.start]?.chapter || 1;
+  /* ---- links: an answer sets a flag, and a later event needs that flag to start ---- */
+  function needs(ev) { const f = new Set(); walkTrigger(ev.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && t.flag) f.add(t.flag); }); return [...f]; }
+  const sets = c => (c.effects || []).filter(e => e.type === 'set_flag' && e.flag).map(e => e.flag);
+  const answersOf = events => events.flatMap(e => Object.entries(e.data.steps).flatMap(([step, s]) => (s.choices || []).map((c, i) => ({ uid: e.uid, ev: e.data, step, i, c }))));
+  /* Answers that start this event. */
+  function linksInto(events, target) { const n = needs(target.data); return answersOf(events.filter(e => e !== target)).filter(a => sets(a.c).some(f => n.includes(f))); }
+  /* Events that this answer starts. */
+  const linksFrom = (events, uid, c) => { const f = sets(c); return events.filter(e => e.uid !== uid && needs(e.data).some(x => f.includes(x))); };
+  const swapFlag = (ev, from, to) => walkTrigger(ev.entry.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && t.flag === from) t.flag = to; });
+  function link(events, a, target) {
+    if (linksFrom(events, a.uid, a.c).includes(target)) return;
+    const n = needs(target.data), base = slug(`${a.ev.id}_${a.c.id}`), put = f => { (a.c.effects = a.c.effects || []).push({ type: 'set_flag', flag: f }); };
+    const others = f => events.some(e => e !== target && needs(e.data).includes(f)), setters = f => answersOf(events).filter(x => sets(x.c).includes(f));
+    if (n.length) {
+      // The event waits for a flag already, so this answer becomes one more way to get it.
+      let f = n[0];
+      if (others(f)) { const nf = unique(base, allFlags(events)); setters(f).forEach(x => x.c.effects.push({ type: 'set_flag', flag: nf })); swapFlag(target.data, f, nf); f = nf; }
+      return put(f);
+    }
+    // A flag that only this answer sets can be shared. Any other flag would let other answers start the event too.
+    let f = sets(a.c).find(x => setters(x).length === 1);
+    if (!f) { f = unique(base, allFlags(events)); put(f); }
+    const en = target.data.entry = target.data.entry || { scope: 'faction' }, cond = { type: 'has_flag', flag: f }, t = en.trigger;
+    en.trigger = !t ? cond : t.type === 'all' ? { ...t, children: [cond, ...(t.children || [])] } : { type: 'all', children: [cond, t] };
+  }
+  function unlink(events, a, target) {
+    for (const f of needs(target.data).filter(x => sets(a.c).includes(x))) {
+      const drop = () => { a.c.effects = a.c.effects.filter(e => !(e.type === 'set_flag' && e.flag === f)); if (!a.c.effects.length) delete a.c.effects; };
+      if (!events.some(e => e !== target && needs(e.data).includes(f))) { drop(); continue; }
+      // Another event still uses this flag: give the target its own, set by the remaining answers.
+      const nf = unique(slug(target.data.id + '_start'), allFlags(events));
+      answersOf(events).filter(x => x.c !== a.c && sets(x.c).includes(f)).forEach(x => x.c.effects.push({ type: 'set_flag', flag: nf }));
+      swapFlag(target.data, f, nf);
+    }
+  }
+
   /* All chapters an event tells: the one it opens in, and any a later step moves on to. */
   const chaptersOf = ev => [...new Set([chapterOf(ev), ...Object.values(ev.steps).map(s => s.chapter).filter(posInt)])].sort((a, b) => a - b);
   const evTitle = ev => ev.steps[ev.start]?.title || ev.id || 'Untitled event';
@@ -385,7 +421,7 @@ const Core = (() => {
             else if (t.type === 'negate' && n > 1) err('"negate" takes one condition.', at);
           } else {
             params(t, CONDS, 'Condition', at);
-            if (t.type === 'has_flag' && !neg && ID_RE.test(t.flag || '') && !setFlags.has(t.flag)) warn(`No answer in this mod sets the flag "${t.flag}", so the event cannot start.`, at);
+            if (t.type === 'has_flag' && !neg && ID_RE.test(t.flag || '') && !setFlags.has(t.flag)) warn(`No answer sets the flag "${t.flag}", so this event cannot start. Choose an answer under Started by.`, at);
           }
         });
       }
@@ -396,6 +432,9 @@ const Core = (() => {
         const key = JSON.stringify(Object.keys(c).sort().map(k => [k, c[k]]));
         if (chains[c.id] && chains[c.id] !== key) err(`Chain "${c.id}" has different details in another event. They must be the same.`, at);
         chains[c.id] = chains[c.id] || key;
+        const ch = chapterOf(ev), from = linksInto(p.events, p.events.find(e => e.uid === uid));
+        if (ch > 1 && !needs(ev).length) warn(`No answer leads to chapter ${ch}, so it can start before the earlier chapters. Choose one under Started by.`, at);
+        else if (ch > 1 && from.length && from.every(a => a.ev.chain?.id === c.id && chapterOf(a.ev) >= ch)) warn(`Chapter ${ch} is only started by the same or a later chapter.`, at);
       }
       const names = Object.keys(ev.steps), seen = reachable(ev);
       if (!names.length) err('The event has no steps.', at);
@@ -446,6 +485,6 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
