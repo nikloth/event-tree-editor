@@ -855,12 +855,27 @@
   function startsBox(ev, n, c, i, k) {
     const a = { uid: sel.uid, ev, c }, on = C.linksFrom(P.events, sel.uid, c), ch = C.chapterOf(ev), same = e => ev.chain && e.data.chain?.id === ev.chain.id;
     const rest = P.events.filter(e => e.uid !== sel.uid && !on.includes(e) && C.needs(e.data).length < 2 && !(same(e) && C.chapterOf(e.data) <= ch)).sort((x, y) => (same(y) ? 1 : 0) - (same(x) ? 1 : 0) || C.chapterOf(x.data) - C.chapterOf(y.data));
-    const out = c.next ? null : outcomeText(C.outcomes(P.events, P.events.find(e => e.uid === sel.uid))[`c:${n}:${i}`], ev);
-    return h('div.linkbox', null, h('div.lbl', null, ev.chain ? 'Starts the next chapter' : 'Starts another event later'),
-      on.map(e => linkRow('→ ' + evLabel(e), () => select(e.uid, 'entry'), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
-      h('select', { 'data-k': k + 'starts', 'aria-label': 'Starts event', value: '', onchange: x => { const v = x.target.value; if (v === '+') return continueLater(ev, n, i); const e = P.events.find(y => y.uid === v); if (e) { edit(() => C.link(P.events, a, e)); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`); } } },
-        h('option', { value: '' }, on.length ? 'Start one more…' : 'Nothing, choose…'), rest.map(e => h('option', { value: e.uid }, evLabel(e))), h('option', { value: '+' }, `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`)),
-      out ? h('p.hint', null, 'After this answer: ', h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : '') : null);
+    const outcome = events => c.next ? null : outcomeText(C.outcomes(events, events.find(e => e.uid === sel.uid))[`c:${n}:${i}`], ev), out = outcome(P.events);
+    // What the first option means: how things end when this answer starts nothing.
+    let bare = out;
+    if (on.length && !c.next) { const copy = clone(P.events), me = copy.find(e => e.uid === sel.uid); on.forEach(e => C.unlink(copy, { uid: sel.uid, ev: me.data, c: me.data.steps[n].choices[i] }, copy.find(x => x.uid === e.uid))); bare = outcome(copy); }
+    const none = c.next ? (ev.chain ? 'None from this answer' : 'Nothing') : bare?.cls === 'fin' ? bare.text : ev.chain ? 'None from this answer' : 'Nothing';
+    const one = on.length < 2, now = one && on[0], add = e => { edit(() => C.link(P.events, a, e)); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`); };
+    const pick = v => {
+      const e = P.events.find(y => y.uid === v.replace('also:', ''));
+      if (v === '+') { render(); return continueLater(ev, n, i); }
+      if (v.startsWith('also:') || !one) return e && add(e);
+      if (!v) { edit(() => C.unlink(P.events, a, now)); return toast(`“${c.text || c.id}” no longer starts ${evLabel(now)}`); }
+      edit(() => { if (now) C.unlink(P.events, a, now); C.link(P.events, a, e); }); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`);
+    };
+    const opts = (list, pre = '') => list.map(e => h('option', { value: pre + e.uid }, evLabel(e))), fresh = `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`;
+    return h('div.linkbox', null, h('div.lbl', null, ev.chain ? 'Next chapter' : 'Starts another event later'),
+      one ? null : on.map(e => linkRow('→ ' + evLabel(e), () => select(e.uid, 'entry'), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
+      h('select', { 'data-k': k + 'starts', 'aria-label': 'Starts event', value: now ? now.uid : '', onchange: x => pick(x.target.value) },
+        one ? [h('option', { value: '' }, none), opts(now ? [now, ...rest].sort((x, y) => C.chapterOf(x.data) - C.chapterOf(y.data)) : rest), now ? h('optgroup', { label: 'Start as well' }, opts(rest, 'also:'), h('option', { value: '+' }, fresh)) : h('option', { value: '+' }, fresh)]
+          : [h('option', { value: '' }, 'Start one more…'), opts(rest), h('option', { value: '+' }, fresh)]),
+      now ? h('button.link', { onclick: () => select(now.uid, 'entry') }, 'Open ' + evLabel(now)) : null,
+      out && (out.cls !== 'fin' || on.length) ? h('p.hint', null, 'After this answer: ', h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : !on.length ? '. That chapter can start by itself, because no answer is chosen under its Started by.' : '') : null);
   }
   /* Answers in other events that start this one. */
   function startedByBox(e) {
@@ -871,8 +886,8 @@
     return h('div.linkbox', null, h('div.lbl', null, 'Started by'),
       into.map(a => linkRow('← ' + answerLabel(a), () => select(a.uid, a.step, a.i), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
       n.length > 1 ? h('p.hint', null, 'This event waits for more than one flag. Change them under Conditions.') : can.length ? h('select', { 'data-k': 'startedby', 'aria-label': 'Started by answer', value: '', onchange: x => { const a = can[x.target.value]; if (a) edit(() => C.link(P.events, a, e)); } },
-        h('option', { value: '' }, into.length ? 'Add another answer…' : 'Choose an answer…'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
-      h('p.hint', null, into.length > 1 ? 'Any one of these answers is enough.' : into.length ? 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'Not tied to an answer: it can start by itself, following the rules below.'));
+        h('option', { value: '' }, into.length ? 'Add another answer…' : n.length ? 'Choose an answer…' : 'No answer, it starts by itself'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
+      h('p.hint', null, into.length > 1 ? 'Any one of these answers is enough.' : into.length ? 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
   }
   function choiceCard(ev, n, s, c, i, open) {
     const k = `c.${n}.${i}.`, setId = v => { if (!v) return render(); const u = C.unique(v, s.choices.filter(x => x !== c).map(x => x.id)); edit(() => { if (s.fallback === c.id) s.fallback = u; c.id = u; }); };

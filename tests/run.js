@@ -164,9 +164,15 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.match(await p.locator('#side .chain').innerText(), /Beta[\s\S]*to check[\s\S]*Gamma[\s\S]*to check/);
     await p.locator('#side .item', { hasText: 'Beta' }).click(); await p.getByLabel('Started by answer').selectOption({ label: 'Chapter 1: Go north' }); await shot('started-by'); assert.match(await p.locator('.linkrow').innerText(), /Chapter 1: Go north/);
     await p.locator('#side .item', { hasText: 'Alpha' }).click(); await p.locator('.node.ans', { hasText: 'Go south' }).click(); await p.getByLabel('Starts event').selectOption({ label: 'Chapter 2: Beta' }); await shot('starts'); assert.match(await p.locator('.node.ans', { hasText: 'Go south' }).innerText(), /Goes on to chapter 2/);
-    await btn('Remove link').click(); assert.equal(await p.locator('.linkrow').count(), 0);
+    const starts = p.getByLabel('Starts event'), shown = () => starts.locator('option:checked').innerText(); assert.equal(await shown(), 'Chapter 2: Beta');
+    await starts.selectOption(''); assert.equal(await shown(), 'None from this answer'); assert.match(await p.locator('.linkbox').innerText(), /chapter 3[\s\S]*can start by itself/);
     await p.locator('#side .item', { hasText: 'Gamma' }).click(); await p.getByLabel('Started by answer').selectOption({ label: 'Chapter 2: New answer' });
     await p.locator('#side .item', { hasText: 'Alpha' }).click(); await btn('Play event').click(); await p.locator('.ga button', { hasText: 'Go north' }).click(); assert.equal(await p.locator('.nextch').count(), 1); assert.match(await p.locator('.nextch').innerText(), /chapter 2: Beta/);
+    await btn('Edit').click(); await p.locator('.node.ans', { hasText: 'Go south' }).click(); assert.equal(await shown(), '■ Whole story ends'); await shot('ends-option');
+    await starts.selectOption({ label: 'Chapter 3: Gamma' }); await starts.locator('option:checked', { hasText: 'Chapter 3: Gamma' }).waitFor({ state: 'attached' }); assert.equal(await starts.locator('option').first().innerText(), '■ Whole story ends'); await shot('linked-option');
+    await starts.selectOption({ label: 'Chapter 2: Beta' }); assert.equal(await shown(), 'Chapter 2: Beta'); assert.equal(await p.locator('.linkrow').count(), 0);
+    const g = await p.locator('optgroup option', { hasText: 'Gamma' }).getAttribute('value'); await starts.selectOption(g); assert.equal(await p.locator('.linkrow').count(), 2); await btn('Remove link').first().click(); await btn('Open Chapter', false).waitFor(); await starts.selectOption('');
+    assert.equal(await shown(), '■ Whole story ends'); await btn('Play event').click(); await p.locator('.ga button', { hasText: 'Go north' }).click();
     await btn('Back one step').click(); await p.locator('.ga button', { hasText: 'Go south' }).click(); assert.equal(await p.locator('.nextch').count(), 0); assert.match(await p.locator('#panel').innerText(), /Chapter 2: Beta does not start/);
     await btn('See what starts it').click(); assert.equal(await p.locator('.linkrow').count(), 1);
     for (const t of ['Gamma', 'Beta', 'Alpha']) { await p.locator('#side .item', { hasText: t }).click(); await btn('Delete event').click(); }
