@@ -136,7 +136,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('This event').click(); await p.locator('.chapters button').nth(1).click(); assert.equal(await p.locator('[data-node="s:returns"]').count(), 1); await shot('chapter');
     await p.getByLabel('Chapters in total').fill('3'); assert.equal(await p.locator('#side .gap').count(), 1); await shot('gap');
     await p.locator('#side .gap').click(); await p.getByLabel('Event title').fill('The Third Visit'); await p.getByLabel('Which answer leads here?').selectOption({ label: 'Chapter 2: Ask for a good word' }); await shot('new-chapter'); await btn('Create event').click();
-    const third = await json(); assert.equal(third.steps.start.chapter, 3); assert.equal(third.steps.start.title, 'The Third Visit'); assert.equal(third.chain.chapters, 3); assert.match(third.entry.trigger.flag, /^example_[a-z0-9]{4}_envoy_part2_words$/);
+    const third = await json(); assert.equal(third.steps.start.chapter, 3); assert.equal(third.steps.start.title, 'The Third Visit'); assert.equal(third.chain.chapters, 3); assert.match(third.entry.trigger.flag, /^example_two_part_story_[a-z0-9]{4}_envoy_part2_words$/);
     assert.equal(await p.locator('.flaglink').count(), 2); assert.equal(await p.locator('#side .gap').count(), 0);
     await btn('Undo').click(); await btn('Undo').click(); assert.equal(await p.locator('#side .chrow').count(), 3); await btn('This event').click();
     await p.locator('.chapters button').nth(0).click();
@@ -256,11 +256,21 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); assert.ok(!await code.isChecked()); await btn('Cancel').click();
     await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
-  await ok('every opened example gets its own code', async () => {
+  await ok('opened examples follow the same id rule as a new mod', async () => {
     const ids = [];
     for (let i = 0; i < 2; i++) { await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent)); await btn('JSON').click(); await p.waitForFunction(old => { const t = document.querySelector('#json')?.value; return t && !old.includes(JSON.parse(t).id); }, ids); ids.push((await json()).id); }
-    assert.ok(ids.every(x => /^example_[a-z0-9]{4}_envoy_part1$/.test(x)) && ids[0] !== ids[1], ids.join());
+    assert.ok(ids.every(x => /^example_two_part_story_[a-z0-9]{4}_envoy_part1$/.test(x)) && ids[0] !== ids[1], ids.join());
     await btn('Problems', false).click(); assert.match(await p.locator('#panel').innerText(), /No problems|Nothing|preview/i); await p.locator('#side .item', { hasText: 'Mod details' }).click(); await p.getByText('Every id in this mod').waitFor();
+    // Without a code: only the mod name, in every example, with the links between chapters intact and nothing to fix.
+    await p.evaluate(() => localStorage.removeItem('orion-code'));
+    for (const x of examples) {
+      const start = 'example_' + x.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_'; await btn('Examples').click(); await btn(x.name, false).click(); await btn('Start again').or(p.locator('#side .item', { hasText: x.events[0].steps[x.events[0].start].title })).first().waitFor();
+      if (await btn('Start again').count()) await btn('Start again').click(); await p.waitForFunction(n => document.querySelector('.proj').textContent === 'Example: ' + n, x.name); await btn('JSON').click(); await p.waitForFunction(s => JSON.parse(document.querySelector('#json').value).id.startsWith(s), start);
+      const items = p.locator('#side .item:not(.addch,.gap)').filter({ hasNotText: 'Mod details' }), got = []; for (let i = 0; i < x.events.length; i++) { await items.nth(i).click(); got.push(await json()); }
+      assert.deepEqual(got.map(e => e.id).sort(), x.events.map(e => e.id.replace(/^example_/, start)).sort()); const text = JSON.stringify(got), flags = [...text.matchAll(/"flag":"(.*?)"/g)].map(m => m[1]); assert.ok(flags.every(f => f.startsWith(start) && text.split(`"${f}"`).length > 2), flags.join());
+      assert.equal(await p.locator('#side').getByText(/to fix/).count(), 0);
+    }
+    await p.evaluate(() => localStorage.setItem('orion-code', '1')); await shot('example-ids');
   });
   await ok('make the ids of an older mod unique, and undo it', async () => {
     const dir = path.join(tmp, 'older'), ev = path.join(dir, 'content/Definitions/Events'); fs.mkdirSync(ev, { recursive: true }); fs.writeFileSync(path.join(dir, 'orion.mod.json'), JSON.stringify({ ...manifest, id: 'com.example.older', name: 'Older Mod', author: 'Example' }));
@@ -347,7 +357,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('the example with two sequels plays each one', async () => {
-    await btn('Examples').click(); await btn('Two different sequels', false).click(); await p.waitForFunction(() => /sequels/.test(document.querySelector('.proj').textContent)); await btn('Whole chain').click(); await shot('sequels');
+    await btn('Examples').click(); await btn('Two different sequels', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /sequels/.test(document.querySelector('.proj').textContent)); await btn('Whole chain').click(); await shot('sequels');
     await btn('Play event').click();
     for (const [a, want] of [['Wake the sleepers', 'New Neighbours'], ['Take the spare parts', 'Rude Awakening'], ['Let it drift on', null]]) {
       await p.locator('.ga button', { hasText: a }).click(); assert.equal(await p.locator('.nextch').count(), want ? 1 : 0); if (want) { assert.match(await p.locator('.nextch').innerText(), new RegExp('chapter 2: ' + want)); await p.locator('.nextch').click(); assert.match(await p.locator('.gt').innerText(), new RegExp(want)); } await btn('Start over').click();
