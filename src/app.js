@@ -165,17 +165,16 @@
 
   // A random code in the ids is the modder's choice. The last choice is remembered for the next mod.
   const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
-  const idStart = () => { try { return localStorage.getItem('orion-ids') || 'author'; } catch { return 'author'; } };
+  const idStart = () => { try { return localStorage.getItem('orion-ids') === 'mod' ? 'mod' : 'author'; } catch { return 'author'; } };
   const cut40 = x => x.slice(0, 40).replace(/_+$/, '');
-  /* What the ids start with: the author, the mod or only a code. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
+  /* What the ids start with: the author or the mod. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
   function idChoice(author, mod, name, coded, now) {
-    const bare = now && C.bareCode(now), four = now && !bare ? now.slice(-4) : C.withCode('x').slice(2), six = bare ? now : C.withCode('');
+    const four = now ? now.slice(-4) : C.withCode('x').slice(2);
     const eg = h('p.hint'), code = h('input', { type: 'checkbox', checked: coded, onchange: () => draw() });
-    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name'], ['code', 'Only the random code']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
+    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
     const base = () => cut40(sel1.value === 'mod' ? C.slug(mod(), 'event_mod') : C.slug(author(), 'modder'));
-    const make = () => sel1.value === 'code' ? six : base() + (code.checked ? '_' + four : '');
+    const make = () => base() + (code.checked ? '_' + four : '');
     const draw = () => {
-      code.disabled = sel1.value === 'code'; if (code.disabled) code.checked = true;
       eg.replaceChildren('Key: ', h('code', { style: 'overflow-wrap:anywhere' }, make()));
     };
     draw();
@@ -366,7 +365,7 @@
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode(idStart() === 'code' ? '' : 'modder') : 'modder', 'imported-events'), false);
+      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -1084,7 +1083,7 @@
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
       const now = P.prefix.replace(coded === P.prefix ? /_?[^_]+$/ : /$^/, ''), author = cut40(C.slug(P.manifest.author, 'modder')), mod = cut40(C.slug(P.manifest.name, 'event_mod'));
-      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', !now && coded ? 'code' : now === mod && now !== author ? 'mod' : 'author', !!coded, coded);
+      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', now === mod && now !== author ? 'mod' : 'author', !!coded, coded);
       const d = dialog('What ids start with', c.el, [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: () => {
         d.close(); const q = C.planPrefix(P, c.make());
         if (!rowsOf(q).length && q.prefix === P.prefix) return toast('The ids already start with that.');

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="c3a34c778355">
+<meta name="app-version" content="8b442fc9da1f">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -247,12 +247,9 @@ const Core = (() => {
   }
 
   /* ---- a short random code in every id, so mods by different people never share one ---- */
-  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}';
-  // Without a name in front, the code must start with a letter and look like no word: letter, digit, three times.
-  const BARE = '(?:[a-z]\\d){3}', CODED = new RegExp(`(?:^${BARE}|_${CODE})$`), CODED_ID = new RegExp(`^(?:${BARE}|[a-z][a-z0-9_]*?_${CODE})(?=_)`), bareCode = x => new RegExp(`^${BARE}$`).test(x);
+  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}', CODED = new RegExp(`_${CODE}$`), CODED_ID = new RegExp(`^[a-z][a-z0-9_]*?_${CODE}(?=_)`);
   function withCode(name) {
     const abc = 'abcdefghijklmnopqrstuvwxyz0123456789'; let c;
-    if (!name) return [...crypto.getRandomValues(new Uint32Array(6))].map((n, i) => i % 2 ? n % 10 : abc[n % 26]).join('');
     // A letter and a digit at least, so a code is not mistaken for a word or a year.
     do c = [...crypto.getRandomValues(new Uint32Array(4))].map(n => abc[n % 36]).join(''); while (!CODED.test('_' + c));
     return name.slice(0, 40).replace(/_+$/, '') + '_' + c;
@@ -794,7 +791,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, bareCode, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
@@ -1071,17 +1068,16 @@ const Examples = (() => {
 
   // A random code in the ids is the modder's choice. The last choice is remembered for the next mod.
   const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
-  const idStart = () => { try { return localStorage.getItem('orion-ids') || 'author'; } catch { return 'author'; } };
+  const idStart = () => { try { return localStorage.getItem('orion-ids') === 'mod' ? 'mod' : 'author'; } catch { return 'author'; } };
   const cut40 = x => x.slice(0, 40).replace(/_+$/, '');
-  /* What the ids start with: the author, the mod or only a code. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
+  /* What the ids start with: the author or the mod. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
   function idChoice(author, mod, name, coded, now) {
-    const bare = now && C.bareCode(now), four = now && !bare ? now.slice(-4) : C.withCode('x').slice(2), six = bare ? now : C.withCode('');
+    const four = now ? now.slice(-4) : C.withCode('x').slice(2);
     const eg = h('p.hint'), code = h('input', { type: 'checkbox', checked: coded, onchange: () => draw() });
-    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name'], ['code', 'Only the random code']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
+    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
     const base = () => cut40(sel1.value === 'mod' ? C.slug(mod(), 'event_mod') : C.slug(author(), 'modder'));
-    const make = () => sel1.value === 'code' ? six : base() + (code.checked ? '_' + four : '');
+    const make = () => base() + (code.checked ? '_' + four : '');
     const draw = () => {
-      code.disabled = sel1.value === 'code'; if (code.disabled) code.checked = true;
       eg.replaceChildren('Key: ', h('code', { style: 'overflow-wrap:anywhere' }, make()));
     };
     draw();
@@ -1272,7 +1268,7 @@ const Examples = (() => {
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode(idStart() === 'code' ? '' : 'modder') : 'modder', 'imported-events'), false);
+      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -1990,7 +1986,7 @@ const Examples = (() => {
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
       const now = P.prefix.replace(coded === P.prefix ? /_?[^_]+$/ : /$^/, ''), author = cut40(C.slug(P.manifest.author, 'modder')), mod = cut40(C.slug(P.manifest.name, 'event_mod'));
-      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', !now && coded ? 'code' : now === mod && now !== author ? 'mod' : 'author', !!coded, coded);
+      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', now === mod && now !== author ? 'mod' : 'author', !!coded, coded);
       const d = dialog('What ids start with', c.el, [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: () => {
         d.close(); const q = C.planPrefix(P, c.make());
         if (!rowsOf(q).length && q.prefix === P.prefix) return toast('The ids already start with that.');

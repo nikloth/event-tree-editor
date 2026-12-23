@@ -60,12 +60,9 @@ const Core = (() => {
   }
 
   /* ---- a short random code in every id, so mods by different people never share one ---- */
-  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}';
-  // Without a name in front, the code must start with a letter and look like no word: letter, digit, three times.
-  const BARE = '(?:[a-z]\\d){3}', CODED = new RegExp(`(?:^${BARE}|_${CODE})$`), CODED_ID = new RegExp(`^(?:${BARE}|[a-z][a-z0-9_]*?_${CODE})(?=_)`), bareCode = x => new RegExp(`^${BARE}$`).test(x);
+  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}', CODED = new RegExp(`_${CODE}$`), CODED_ID = new RegExp(`^[a-z][a-z0-9_]*?_${CODE}(?=_)`);
   function withCode(name) {
     const abc = 'abcdefghijklmnopqrstuvwxyz0123456789'; let c;
-    if (!name) return [...crypto.getRandomValues(new Uint32Array(6))].map((n, i) => i % 2 ? n % 10 : abc[n % 26]).join('');
     // A letter and a digit at least, so a code is not mistaken for a word or a year.
     do c = [...crypto.getRandomValues(new Uint32Array(4))].map(n => abc[n % 36]).join(''); while (!CODED.test('_' + c));
     return name.slice(0, 40).replace(/_+$/, '') + '_' + c;
@@ -607,7 +604,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, bareCode, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
