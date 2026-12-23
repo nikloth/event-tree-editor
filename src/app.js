@@ -173,11 +173,11 @@
     const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name'], ['code', 'Only the random code']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
     const base = a => sel1.value === 'code' ? '' : cut40(sel1.value === 'mod' ? C.slug(mod(), a ? 'modname' : 'event_mod') : C.slug(author(), a ? 'yourname' : 'modder'));
     const useCode = () => code.checked || sel1.value === 'code';
-    // Event ids end in the event's own title, so the mod name is shown as the title of an event.
     const draw = () => {
       code.disabled = sel1.value === 'code'; if (code.disabled) code.checked = true;
-      const b = base(true), pre = !useCode() ? b : b ? b + '_k7x2' : 'k7x2m9', title = sel1.value !== 'mod' && mod().trim() || 'Drifting Cargo';
-      eg.replaceChildren(`An event called “${title}” gets the id `, h('code', { style: 'overflow-wrap:anywhere' }, C.prefixed(C.slug(title, 'event'), pre).slice(0, 96)));
+      const b = base(true), pre = !useCode() ? b : b ? b + '_k7x2' : 'k7x2m9';
+      const parts = [sel1.value === 'mod' ? 'mod name' : sel1.value === 'author' ? 'author name' : null, useCode() ? 'random code' : null, 'title of the event'].filter(Boolean);
+      eg.replaceChildren('Ids will look like ', h('code', { style: 'overflow-wrap:anywhere' }, pre + '_event_title'), h('br'), `That is: ${parts.join(' + ')}.`);
     };
     draw();
     return { draw, base, useCode, make: () => useCode() ? C.withCode(base()) : base(),

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="07406e704f53">
+<meta name="app-version" content="7bb4f916e8c1">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -1079,11 +1079,11 @@ const Examples = (() => {
     const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name'], ['code', 'Only the random code']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
     const base = a => sel1.value === 'code' ? '' : cut40(sel1.value === 'mod' ? C.slug(mod(), a ? 'modname' : 'event_mod') : C.slug(author(), a ? 'yourname' : 'modder'));
     const useCode = () => code.checked || sel1.value === 'code';
-    // Event ids end in the event's own title, so the mod name is shown as the title of an event.
     const draw = () => {
       code.disabled = sel1.value === 'code'; if (code.disabled) code.checked = true;
-      const b = base(true), pre = !useCode() ? b : b ? b + '_k7x2' : 'k7x2m9', title = sel1.value !== 'mod' && mod().trim() || 'Drifting Cargo';
-      eg.replaceChildren(`An event called “${title}” gets the id `, h('code', { style: 'overflow-wrap:anywhere' }, C.prefixed(C.slug(title, 'event'), pre).slice(0, 96)));
+      const b = base(true), pre = !useCode() ? b : b ? b + '_k7x2' : 'k7x2m9';
+      const parts = [sel1.value === 'mod' ? 'mod name' : sel1.value === 'author' ? 'author name' : null, useCode() ? 'random code' : null, 'title of the event'].filter(Boolean);
+      eg.replaceChildren('Ids will look like ', h('code', { style: 'overflow-wrap:anywhere' }, pre + '_event_title'), h('br'), `That is: ${parts.join(' + ')}.`);
     };
     draw();
     return { draw, base, useCode, make: () => useCode() ? C.withCode(base()) : base(),
