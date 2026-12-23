@@ -85,7 +85,7 @@ main>*{min-height:0;min-width:0}
 #side .chead b{font-weight:600}#side .chead small{display:block;color:var(--violet);font-size:12px}
 .chrow{display:flex;gap:6px;align-items:center;position:relative}.chrow .item,.chrow .gap{flex:1;min-width:0}
 .chrow>.chno{margin-left:4px;z-index:1}.chrow+.chrow::before{content:"";position:absolute;left:15px;top:-50%;height:100%;border-left:2px solid #4a4575}
-.gap{color:var(--muted);padding:9px;font-style:italic}
+#side .gap{border:1px dashed var(--line2);color:var(--cyan)}#side .gap:hover{border-color:var(--cyan)}
 #right{background:var(--panel);border-left:1px solid var(--line);display:grid;grid-template-rows:auto 1fr}
 #tabs{display:flex;border-bottom:1px solid var(--line);padding:0 8px}
 #tabs button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 11px;color:var(--muted)}

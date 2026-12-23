@@ -129,7 +129,11 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     }
     await btn('Whole chain').click(); assert.equal(await p.locator('.flaglink').count(), 1);
     await btn('This event').click(); await p.locator('.chapters button').nth(1).click(); assert.equal(await p.locator('[data-node="s:returns"]').count(), 1); await shot('chapter');
-    await p.getByLabel('Chapters in total').fill('3'); assert.equal(await p.locator('#side .gap').count(), 1); await btn('Undo').click(); assert.equal(await p.locator('#side .gap').count(), 0);
+    await p.getByLabel('Chapters in total').fill('3'); assert.equal(await p.locator('#side .gap').count(), 1); await shot('gap');
+    await p.locator('#side .gap').click(); await p.getByLabel('Event title').fill('The Third Visit'); await p.getByLabel('Which answer leads here?').selectOption({ label: 'Chapter 2: Ask for a good word' }); await shot('new-chapter'); await btn('Create event').click();
+    const third = await json(); assert.equal(third.steps.start.chapter, 3); assert.equal(third.steps.start.title, 'The Third Visit'); assert.equal(third.chain.chapters, 3); assert.equal(third.entry.trigger.flag, 'example_envoy_part2_words');
+    assert.equal(await p.locator('.flaglink').count(), 2); assert.equal(await p.locator('#side .gap').count(), 0);
+    await btn('Undo').click(); await btn('Undo').click(); assert.equal(await p.locator('#side .chrow').count(), 2); await btn('This event').click();
     await p.locator('.chapters button').nth(0).click();
     await p.locator('[data-node="s:stranded"]').click(); await p.getByLabel('Title', { exact: true }).fill('Changed'); await saved();
     await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => !/Changed/.test(document.querySelector('#side').textContent)); await p.waitForTimeout(700); await saved();

@@ -391,19 +391,36 @@
     if (k === 'wait') s.ticks = 360;
     if (fresh) { s.title = ''; s.text = ''; }
   }
-  function continueLater(ev, step, i) {
-    const c = ev.steps[step].choices[i], id = C.uid();
+  /* Makes the event for chapter ch. With an answer given, only empires that picked it get the event. */
+  function addChapter(ev, c, ch, title) {
+    const id = C.uid();
     edit(() => {
-      let f = (c.effects || []).find(e => e.type === 'set_flag' && e.flag);
-      if (!f) { f = { type: 'set_flag', flag: C.unique(C.slug(`${ev.id}_${c.id}`), C.allFlags(P.events)) }; (c.effects = c.effects || []).push(f); }
-      const nid = freshId(ev.id.replace(/_part_?\d+$/, '') + '_part' + (C.chapterOf(ev) + 1));
+      let f = null;
+      if (c) {
+        f = (c.effects || []).find(e => e.type === 'set_flag' && e.flag);
+        if (!f) { f = { type: 'set_flag', flag: C.unique(C.slug(`${ev.id}_${c.id}`), C.allFlags(P.events)) }; (c.effects = c.effects || []).push(f); }
+      }
+      const nid = freshId(ev.id.replace(/_part_?\d+$/, '') + '_part' + ch);
       if (!ev.chain) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), chains().map(x => x.id)), title: C.evTitle(ev), chapters: 1 };
-      const ch = C.chapterOf(ev) + 1; ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
-      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100, trigger: { type: 'has_flag', flag: f.flag } };
-      n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, chapter: ch, title: `${C.evTitle(ev)}, part ${ch}` };
-      P.events.push({ uid: id, data: n }); sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null };
+      ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
+      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100, ...(f ? { trigger: { type: 'has_flag', flag: f.flag } } : {}) };
+      n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, ...(ch > 1 ? { chapter: ch } : {}), title: title || `${C.evTitle(ev)}, part ${ch}` };
+      P.events.push({ uid: id, data: n }); sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null }; tab = 'edit';
     });
-    fit(); toast('New event made. It starts only for empires that picked this answer.');
+    fit(); toast(c ? 'New event made. It starts only for empires that picked this answer.' : 'New event made.');
+  }
+  const continueLater = (ev, step, i) => addChapter(ev, ev.steps[step].choices[i], C.chapterOf(ev) + 1);
+  function newChapter(chain, ch) {
+    const evs = chainEvents(chain.id), before = evs.filter(e => C.chapterOf(e.data) < ch).reverse(), answers = [];
+    before.forEach(({ data }) => Object.values(data.steps).forEach(s => (s.choices || []).forEach(c => answers.push({ data, c, label: `Chapter ${C.chapterOf(data)}: ${c.text || c.id}` }))));
+    const def = `${chain.title || C.evTitle(evs[0].data)}, part ${ch}`, name = h('input', { placeholder: def });
+    const from = h('select', null, answers.map((a, i) => h('option', { value: i }, a.label)), h('option', { value: '' }, 'No answer, it can start by itself'));
+    const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def); };
+    const d = dialog(`Create chapter ${ch}`, h('div', null, h('label.f', null, h('span', null, 'Event title'), name),
+      ch > 1 ? h('label.f', null, h('span', null, 'Which answer leads here?'), from, h('p.hint', null, answers.length ? 'Only empires that picked this answer get the new event.' : 'The earlier chapters have no answers yet, so the event can start by itself. Add an answer there first to link them.')) : null),
+    [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create event')]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } };
+    name.focus();
   }
   const chainEvents = id => P.events.filter(e => e.data.chain && e.data.chain.id === id).sort((a, b) => C.chapterOf(a.data) - C.chapterOf(b.data));
   const chapterText = ev => { const c = C.chaptersOf(ev); return (c.length > 1 ? 'Chapters ' : 'Chapter ') + c.join(', '); };
@@ -486,7 +503,7 @@
       ...chains().map(c => {
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
         // Chapters that no event tells yet, so a gap in the story is easy to see.
-        for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('div.gap', null, 'No event yet')]);
+        for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('button.item.gap', { onclick: () => newChapter(c, i) }, '+ Create event', h('small', null, `Chapter ${i} is empty`))]);
         return h('section.chain', { 'aria-label': 'Chain: ' + (c.title || c.id) },
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
           rows.sort((a, b) => a[0] - b[0]).map(([n, el]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true' }, String(n)), el)));
