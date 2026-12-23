@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="1c7a829ba049">
+<meta name="app-version" content="bef58376149a">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -927,7 +927,7 @@ const Examples = (() => {
   function travel(from, to) {
     if (!from.length) return;
     to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, rev }; sel = s.sel; lastKey = null; changed(); render();
+    P = { ...JSON.parse(s.json), preview: s.preview, rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
@@ -1043,8 +1043,24 @@ const Examples = (() => {
     manifest: { id: `com.${pre.replace(/_/g, '-')}.${folder}`, name: n, author: a, description: '', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] },
   });
 
+  /* The id of a new event follows its title. It stops at the first real export, because saved games then use the id. */
+  const idFollows = e => !!e.auto && !has(P.sent || {}, e.uid);
+  // Undo or a backup can reach back to before the export. An id that players may already have stays.
+  const keepSentIds = () => P.events.forEach(e => { if (e.auto && has(P.sent || {}, e.uid)) e.data.id = P.sent[e.uid]; });
+  function followTitle(e) {
+    const t = C.slug(C.evTitle(e.data), ''); if (!idFollows(e) || !t || !e.data.steps[e.data.start]?.title) return;
+    const id = C.unique(C.slug(C.prefixed(t, P.prefix), 'event'), P.events.filter(x => x !== e).map(x => x.data.id));
+    if (id !== e.data.id) edit(() => { e.data.id = id; }, { key: lastKey });
+  }
+  /* Events made before ids followed titles: only those still called "new event", in a mod that was never exported. */
+  async function adoptNewEvents(p) {
+    const left = p.events.filter(e => e.auto === undefined && C.hasCode(p, e.data.id) && /_[a-z0-9]{4}_new_event(_\d+)?$/.test(e.data.id));
+    if (!left.length || p.sent || !db || (await snapsOf(p.id)).some(s => /^Export /.test(s.label))) return;
+    left.forEach(e => { e.auto = true; });
+  }
   async function openProject(p, stored) {
     if (saveT) await autosave();
+    if (stored) await adoptNewEvents(p).catch(() => {});
     P = p; if (!stored) P.rev = 0;
     undo = []; redo = []; lastKey = null; play = lit = null; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
     const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
@@ -1100,7 +1116,7 @@ const Examples = (() => {
       h('table.tbl', null, list.map(s => h('tr', null,
         h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}`)),
         h('td', { style: 'text-align:right' },
-          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev }; if (!curEv()) selectFirst(); }); toast('Backup restored. Undo brings the newer version back.'); } }, 'Restore'), ' ',
+          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored. Undo brings the newer version back.'); } }, 'Restore'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
@@ -1114,6 +1130,7 @@ const Examples = (() => {
       if (!/^[\w-]+$/.test(P.folder) || !/^[\w-]+(\/[\w-]+)*$/.test(P.manifest.contentPath || '') || ids.some(i => !/^[\w-]+$/.test(i || '')) || new Set(ids).size < ids.length)
         return toast('Fix the event ids and the mod folder first: each event becomes a file with that name.', true);
       download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip(C.modFiles(P, test)));
+      if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
       toast('ZIP sent to your downloads');
     };
@@ -1170,7 +1187,7 @@ const Examples = (() => {
           if (saveT) await autosave(); await saving;
           const now = await tx('projects', 'readonly', o => o.get(proj.id));
           await putSnap(now, 'Before opening a file', false);
-          proj.rev = now.rev; await openProject(proj, true); changed(); return;
+          proj.rev = now.rev; proj.sent = { ...proj.sent, ...now.sent }; await openProject(proj, true); changed(); return;
         }
         proj.id = C.uid(); proj.manifest.name += ' (copy)';
       }
@@ -1179,7 +1196,7 @@ const Examples = (() => {
     if (manifest) {
       const own = C.slug(manifest.author, 'modder'), pre = C.codedPrefix({ prefix: own, manifest, events: evs }) || own, folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
       const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder);
-      p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs;
+      p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs; p.sent = Object.fromEntries(evs.map(e => [e.uid, e.data.id]));
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
       await openProject(p, false);
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
@@ -1242,7 +1259,7 @@ const Examples = (() => {
       const ev = emptyEvent(freshId(title)), id = C.uid(), n = Math.round(Number(count.value)); d.close();
       ev.steps[ev.start].title = title;
       if (chain.checked) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), old.map(c => c.id)), title: ctitle.value.trim() || title, chapters: n >= 1 ? n : 2 };
-      edit(() => { P.events.push({ uid: id, data: ev }); sel = { view: 'event', uid: id, node: ev.start, choice: null }; tab = 'edit'; }); fit();
+      edit(() => { P.events.push({ uid: id, data: ev, auto: true }); sel = { view: 'event', uid: id, node: ev.start, choice: null }; tab = 'edit'; }); fit();
       if (ev.chain) toast('This is chapter 1. The other chapters wait in the list on the left.');
     };
     const opt = (r, t, sub) => h('label.opt', null, r, h('span', null, t, h('small', null, sub)));
@@ -1273,12 +1290,12 @@ const Examples = (() => {
   function addChapter(ev, c, ch, title) {
     const id = C.uid();
     edit(() => {
-      const nid = freshId(ev.id.replace(/_part_?\d+$/, '') + '_part' + ch);
+      const nid = freshId(C.slug(title, '') || ev.id.replace(/_part_?\d+$/, '') + '_part' + ch);
       if (!ev.chain) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), chains().map(x => x.id)), title: C.evTitle(ev), chapters: 1 };
       ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
       const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100 };
       n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, ...(ch > 1 ? { chapter: ch } : {}), title: title || `${C.evTitle(ev)}, part ${ch}` };
-      P.events.push({ uid: id, data: n }); if (c) C.link(P.events, { uid: P.events.find(e => e.data === ev).uid, ev, c }, P.events[P.events.length - 1]);
+      P.events.push({ uid: id, data: n, auto: true }); if (c) C.link(P.events, { uid: P.events.find(e => e.data === ev).uid, ev, c }, P.events[P.events.length - 1]);
       sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null }; tab = 'edit';
     });
     fit(); toast(c ? 'New event made. It starts only for empires that picked this answer.' : 'New event made.');
@@ -1660,7 +1677,7 @@ const Examples = (() => {
       if (id === ev.id) return toast(typed === ev.id ? 'This id is already unique.' : 'The old id is back, with its code.');
       changeId(e, id, 'Generate a unique id?', pre);
     };
-    return [lab('Event id and file name', box, h('p.hint', null, 'Unique across all mods. Do not change it after you publish: saved games use it.')), note,
+    return [lab('Event id and file name', box, h('p.hint', null, idFollows(e) ? 'Follows the title until you export the mod. Saved games use this id, so it stays the same after that.' : 'Unique across all mods. Do not change it after you publish: saved games use it.')), note,
       // Pressing the button must not take the focus first: that would confirm half-typed text.
       h('div.row', { style: 'margin:8px 0 14px' }, h('button', { onpointerdown: x => x.preventDefault(), onmousedown: x => x.preventDefault(), onclick: make }, 'Generate unique id'))];
   }
@@ -1669,7 +1686,7 @@ const Examples = (() => {
     if (!id) { render(); return toast('An event needs an id. The old one is back.', true); }
     const sure = await ask(title, `${old} becomes ${id}. Are you sure? If you have published this mod, saved games that use the event lose track of it.`, [['Cancel', 0], ['Change id', 1, 1]]);
     if (sure !== 1) return render();
-    edit(() => { e.data.id = id; if (pre) P.prefix = pre; }); toast('Id changed. Undo brings the old one back.');
+    edit(() => { e.data.id = id; if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed. Undo brings the old one back.');
   }
   function entryPanel(ev, e) {
     ev.entry = ev.entry || { scope: 'faction' };
@@ -1701,7 +1718,7 @@ const Examples = (() => {
         h('p.hint', null, 'Title and chapters change in every event of the chain together.')] : null,
       h('h3', null, 'Event'),
       idBox(ev, e),
-      h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
+      h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d, auto: true }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
         h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
       extras(ev, C.KNOWN.event, 'ev'), extras(en, C.KNOWN.entry, 'en')];
   }
@@ -1715,7 +1732,7 @@ const Examples = (() => {
   function stepPanel(ev) {
     const n = sel.node, s = ev.steps[n], k = `s.${n}.`;
     const rename = v => { if (!v || (v !== n && has(ev.steps, v))) { toast(v ? 'Another step has that name.' : 'Use letters a–z, digits and _.', true); return render(); } edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }); };
-    const autoName = () => { if (/^step_\d+$/.test(n) && s.title && has(ev.steps, n) && ev.steps[n] === s) { const v = C.unique(C.slug(s.title, n).slice(0, 40), Object.keys(ev.steps)); if (v !== n) edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }, { key: k + 'title' }); } };
+    const autoName = () => { if (/^step_\d+$/.test(n) && s.title && has(ev.steps, n) && ev.steps[n] === s) { const v = C.unique(C.slug(s.title, n).slice(0, 40), Object.keys(ev.steps)); if (v !== n) edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }, { key: k + 'title' }); } if (sel.node === ev.start) followTitle(curEv()); };
     const opens = sel.choice ?? 0;
     return [editSwitch(ev),
       h('div.lbl', null, 'Kind of step'), h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
@@ -1856,7 +1873,7 @@ const Examples = (() => {
   /* ---- json ---- */
   function jsonPanel(ev, e) {
     const text = C.pretty(C.cleanEvent(ev)), a = h('textarea', { id: 'json', spellcheck: 'false', value: text, 'aria-label': 'Event JSON' });
-    const apply = () => { try { const v = C.checkShape(C.parseLoose(a.value)); edit(() => { e.data = v; }); toast('Applied'); } catch (x) { toast('Not applied. ' + x.message, true); } };
+    const apply = () => { try { const v = C.checkShape(C.parseLoose(a.value)); edit(() => { if (v.id !== e.data.id) e.auto = false; e.data = v; }); toast('Applied'); } catch (x) { toast('Not applied. ' + x.message, true); } };
     return [h('p.hint', { style: 'margin-bottom:8px' }, `This is what goes in ${ev.id}.json. You can edit it here too.`), a,
       h('div.row', { style: 'margin-top:8px' }, h('button.primary', { onclick: apply }, 'Apply changes'), h('button', { onclick: () => copy(a.value) }, 'Copy'), h('button', { onclick: () => download(safeName(ev.id) + '.json', new Blob([text], { type: 'application/json' })) }, 'Download'))];
   }
@@ -1870,7 +1887,7 @@ const Examples = (() => {
       const d = dialog('Make ids unique', h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
         h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
         h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rows.map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before unique ids', false).catch(() => {}); edit(() => C.applyUniqueIds(P, plan)); toast('Ids are unique now. Undo brings the old ones back.'); } }, 'Change ids')]);
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before unique ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, plan); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast('Ids are unique now. Undo brings the old ones back.'); } }, 'Change ids')]);
     };
     return [h('h3', null, 'Unique ids'), h('p.hint', null, 'Some ids in this mod have no random code yet, so another modder could end up with the same ones.'), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: run }, 'Make ids unique…'))];
   }

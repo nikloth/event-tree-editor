@@ -188,6 +188,24 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.equal(o.text, JSON.stringify(['com.K.m', ['K_one', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'base_game' }] }, [{ type: 'set_flag', flag: 'K_f' }, { type: 'set_flag', flag: 'K_loose' }]], ['K_two', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'K_f' }, { type: 'negate', children: [{ type: 'has_flag', flag: 'K_loose' }] }] }, [{ type: 'clear_flag', flag: 'K_f' }]]]));
     assert.deepEqual(o.again, [true, 0]); assert.ok(o.shared && o.codes && o.many > 290); assert.equal(o.linked, 1); assert.equal(o.words, null);
   });
+  await ok('the id follows the title until the mod is exported', async () => {
+    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Follow Mod'); await p.getByLabel('Author').fill('Test'); await btn('Create mod').click(); await btn('Create event').click();
+    const id = async () => (await json()).id, title = async t => { await p.locator('.node.step').first().click(); await btn('Edit').click(); await p.getByLabel('Title', { exact: true }).fill(t); await p.keyboard.press('Tab'); };
+    const pre = (await id()).replace(/new_event$/, ''); assert.match(pre, /^test_[a-z0-9]{4}_$/);
+    await title('Drifting Cargo'); assert.equal(await id(), pre + 'drifting_cargo'); await title(''); assert.equal(await id(), pre + 'drifting_cargo'); await title('Lost Ore'); assert.equal(await id(), pre + 'lost_ore');
+    // A second event with the same title gets a number.
+    await btn('+ New event').click(); await btn('Create event').click(); await title('Lost Ore'); assert.equal(await id(), pre + 'lost_ore_2');
+    await saved(); await btn('Export to ORION').click(); await down(() => btn('Export test version').click()); await btn('Close').click(); await title('Third Name'); assert.equal(await id(), pre + 'third_name');
+    await btn('Export to ORION').click(); await down(() => btn('Export ZIP', false).click()); await btn('Close').click(); await title('Fourth Name'); assert.equal(await id(), pre + 'third_name');
+    // Neither undo nor a reload may loosen it again.
+    while (await btn('Undo').isEnabled() && await p.locator('.node.step').count()) await btn('Undo').click(); while (!await p.locator('.node.step').count()) await btn('Redo').click();
+    assert.equal(await id(), pre + 'lost_ore'); await title('Fifth Name'); assert.equal(await id(), pre + 'lost_ore');
+    await saved(); await p.waitForTimeout(600); await p.reload(); await p.locator('.node').first().waitFor(); await title('Sixth Name'); assert.equal(await id(), pre + 'lost_ore');
+    // An event made after the export follows, until the person picks an id.
+    await btn('+ New event').click(); await btn('Create event').click(); await title('Late Arrival'); assert.equal(await id(), pre + 'late_arrival'); await btn('Edit').click(); await btn('Start rules').first().click();
+    await p.getByLabel('Event id', { exact: true }).fill(pre + 'mine'); await p.keyboard.press('Tab'); await btn('Change id').click(); await title('Other'); assert.equal(await id(), pre + 'mine');
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
   await ok('every opened example gets its own code', async () => {
     const ids = [];
     for (let i = 0; i < 2; i++) { await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent)); await btn('JSON').click(); await p.waitForFunction(old => { const t = document.querySelector('#json')?.value; return t && !old.includes(JSON.parse(t).id); }, ids); ids.push((await json()).id); }
