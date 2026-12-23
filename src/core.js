@@ -213,6 +213,22 @@ const Core = (() => {
     return { list: out, cut };
   }
 
+  /* Can an event start after what was played? true, false, or null when it hangs on things the preview cannot know. */
+  function canStart(ev, flags, canSet) {
+    const go = t => {
+      const kids = (t.children || []).map(go);
+      switch (t.type) {
+        case 'all': return kids.includes(false) ? false : kids.includes(null) ? null : true;
+        case 'any': return kids.includes(true) ? true : kids.includes(null) ? null : false;
+        case 'negate': return kids[0] == null ? null : !kids[0];
+        case 'has_flag': return flags.has(t.flag) ? true : canSet.has(t.flag) ? false : null;
+        case 'is_ai_controlled': return false;
+        default: return null;
+      }
+    };
+    return ev.entry?.trigger ? go(ev.entry.trigger) : true;
+  }
+
   /* ---- export ---- */
   function ordered(o, keys) {
     const r = {};
@@ -430,6 +446,6 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

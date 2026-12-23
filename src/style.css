@@ -110,6 +110,7 @@ main>*{min-height:0;min-width:0}
 .game .ga{padding:0 14px 14px;display:grid;gap:8px}
 .game .ga button{white-space:normal;text-align:left;padding:9px 12px}
 .game .ga small{display:block;color:var(--muted)}
+.game .nextch{border-color:var(--violet);background:#211e38}
 .tot{display:flex;gap:5px 12px;flex-wrap:wrap;font-size:13px}.tot .p{color:var(--green)}.tot .m{color:var(--red)}.tot .f{color:var(--violet);overflow-wrap:anywhere}
 .route{display:block;width:100%;text-align:left;white-space:normal;margin-bottom:7px;padding:9px 11px}
 .route.on{border-color:var(--yellow)}

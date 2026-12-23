@@ -141,6 +141,17 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
     await p.locator('#side .item').last().click(); assert.deepEqual(await json(), before);
   });
+  await ok('play goes on to the next chapter, or says why not', async () => {
+    await saved(); await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent));
+    const panel = () => p.locator('#panel').innerText();
+    await btn('Play event').click(); await p.locator('.ga button').nth(1).click(); assert.match(await panel(), /The story ends here[\s\S]*Chapter 2: The Envoy Returns does not start after these answers/); assert.equal(await p.locator('.nextch').count(), 0);
+    await btn('Back one step').click(); await p.locator('.ga button').first().click(); assert.match(await panel(), /This chapter ends here/); await shot('play-next');
+    await p.locator('.nextch').click(); assert.match(await panel(), /chapter 2 of 2[\s\S]*The Envoy Returns/); assert.equal(await p.locator('[data-node="s:returns"].lit').count(), 1);
+    await btn('Continue').click(); await p.locator('.ga button').first().click(); assert.match(await panel(), /The story ends here/); assert.match(await p.locator('.tot').innerText(), /Energy −100[\s\S]*Alloy \+200/);
+    await btn('Whole chain').click(); assert.equal(await p.locator('[data-node="s:stranded"].lit').count(), 1); await shot('play-chain');
+    for (let i = 0; i < 3; i++) await btn('Back one step').click(); assert.match(await panel(), /chapter 1 of 2[\s\S]*This chapter ends here/); await btn('Start over').click(); assert.equal(await p.locator('.ga button').count(), 2);
+    await btn('This event').click(); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
   await ok('start rules are easy to reach, also in a narrow window', async () => {
     await p.locator('#side .item').last().click(); await p.locator('.node.step').first().click(); await btn('Start rules').first().click(); await p.locator('#panel h2', { hasText: 'Start rules' }).waitFor(); await shot('start-rules');
     await btn('Story step').click(); assert.equal(await p.locator('.node.sel.step').count(), 1);

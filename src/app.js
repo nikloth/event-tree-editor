@@ -581,10 +581,10 @@
       ...(chain ? [h('div.chapters', null, h('b', null, chain.title || chain.id), chainEvents(chain.id).map(e => h('button', { class: e.uid === sel.uid ? 'on' : '', onclick: () => select(e.uid, 'entry') }, h('span.chno', null, C.chaptersOf(e.data).join(', ')), C.evTitle(e.data))))] : []));
     const stage = h('div', { id: 'stage' }), NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
     stage.append(svg);
-    const path = play ? play.path : lit, at = {}, y0 = all ? 84 : 24, HEAD = 58; let left = 24, height = 0;
+    const at = {}, y0 = all ? 84 : 24, HEAD = 58; let left = 24, height = 0;
     const line = (d, color, w, dash, cls) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color); p.setAttribute('stroke-width', w); if (dash) p.setAttribute('stroke-dasharray', dash); if (cls) p.setAttribute('class', cls); svg.append(p); };
     for (const { uid, data: ev } of list) {
-      const L = layout(ev), mine = uid === sel.uid, on = mine && path ? path : null;
+      const L = layout(ev), mine = uid === sel.uid, on = play ? play.paths[uid] || null : mine ? lit : null;
       if (all) svg.before(h('div.frame', { class: (ev.chain ? 'inchain' : '') + (mine ? ' cur' : ''), style: `left:${left - 14}px;top:14px;width:${L.w - GAP + 28}px;height:${HEAD + L.h + 6}px` },
         h('div.fh', null, ev.chain ? h('span.chno', null, C.chaptersOf(ev).join(', ')) : null, h('div', null, h('b', null, C.evTitle(ev)), h('small', null, ev.chain ? `${chapterText(ev)} of ${ev.chain.chapters}, ${ev.chain.title}` : 'Single event')))));
       const pos = {}; L.nodes.forEach(n => { pos[n.key] = n; n.ax = left + n.cc - W / 2; n.ay = y0 + n.level * ROW + HS / 2; at[uid + n.key] = n; });
@@ -618,20 +618,20 @@
     const plus = (x, y, title, fn) => h('button.plus', { style: `left:${x - 12}px;top:${y - 12}px`, title, 'aria-label': title, onclick: () => { sel.uid = uid; fn(); } }, '+');
     if (n.entry) {
       const en = ev.entry || {}, bits = []; C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
-      return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
+      return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
         h('b', null, 'Start rules'), h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
         h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step];
     if (n.choice != null) {
       const c = s.choices[n.choice], fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).map(e => h('span', { class: /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
-      const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
+      const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
         h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect', c.next ? '' : ' · ends story'))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
       return out;
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
-    const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
+    const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
       h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', null, s.text || (s.kind === 'wait' ? '' : 'No text yet')))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
     if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
@@ -853,20 +853,44 @@
   const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p);
   const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
   function playPanel(ev) {
-    const start = () => ({ step: has(ev.steps, ev.start) ? ev.start : null, path: ['s:' + ev.start], total: {}, ticks: 0, hist: [] });
-    if (!play) { play = start(); renderTree(); }
+    const begin = uid => { const d = P.events.find(e => e.uid === uid).data; return { uid, step: has(d.steps, d.start) ? d.start : null, path: has(d.steps, d.start) ? ['s:' + d.start] : [] }; };
+    const start = uid => { const b = begin(uid); return { ...b, first: uid, played: [uid], paths: { [uid]: b.path }, total: {}, ticks: 0, hist: [] }; };
+    if (!play) { play = start(sel.uid); renderTree(); }
     const s = play.step && has(ev.steps, play.step) ? ev.steps[play.step] : null;
-    const go = (next, add = [], t = play.total, w = 0) => { const { hist, ...now } = play; play = { step: next || null, path: [...play.path, ...add, ...(next ? ['s:' + next] : [])], total: t, ticks: play.ticks + w, hist: [...hist, now] }; render(); const nd = document.querySelector(`[data-node="${CSS.escape(play.path[play.path.length - 1])}"]`); nd?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+    const show = uid => { const moved = uid !== sel.uid; if (moved) sel = { ...sel, uid, node: 'entry', choice: null }; render(); if (moved && sel.view === 'event') fit();
+      const k = play.path[play.path.length - 1], nd = k && document.querySelector(`[data-uid="${uid}"][data-node="${CSS.escape(k)}"]`); nd?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+    const keep = () => { const { hist, ...now } = play; return [...hist, now]; };
+    const go = (next, add = [], t = play.total, w = 0) => { const path = [...play.path, ...add, ...(next ? ['s:' + next] : [])]; play = { ...play, step: next || null, path, paths: { ...play.paths, [play.uid]: path }, total: t, ticks: play.ticks + w, hist: keep() }; show(play.uid); };
+    const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, hist: keep() }; show(uid); };
     const nx = s ? [...new Set(C.nextsOf(s))] : [];
+    const ended = () => {
+      const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), canSet = new Set();
+      P.events.filter(e => play.played.includes(e.uid)).forEach(e => C.eachEffect(e.data, x => x.type === 'set_flag' && canSet.add(x.flag)));
+      const ch = ev.chain ? Math.max(...C.chaptersOf(ev)) : 0, open = [], shut = [];
+      for (const e of P.events) {
+        if (play.played.includes(e.uid)) continue;
+        const later = ev.chain && e.data.chain?.id === ev.chain.id && C.chapterOf(e.data) >= ch; let mine = false;
+        C.walkTrigger(e.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && flags.has(t.flag)) mine = true; });
+        const can = C.canStart(e.data, flags, canSet);
+        if (can === false ? later : later || mine) (can === false ? shut : open).push({ e, can, mine });
+      }
+      const label = e => (e.data.chain ? `chapter ${C.chapterOf(e.data)}: ` : '') + C.evTitle(e.data), by = (a, b) => C.chapterOf(a.e.data) - C.chapterOf(b.e.data);
+      const gap = ev.chain && ch < ev.chain.chapters && !P.events.some(e => e.data.chain?.id === ev.chain.id && C.chaptersOf(e.data).some(c => c > ch));
+      return [h('span.hint', null, open.length ? (ev.chain ? 'This chapter ends here.' : 'This event ends here.') : 'The story ends here.'),
+        open.sort(by).map(({ e, can, mine }) => h('button.nextch', { onclick: () => goEvent(e.uid) }, 'Continue to ' + label(e), h('small', null, (mine ? 'Unlocked by your answers.' : 'Can start by itself.') + (can === null ? ' It has other start rules that the game will check.' : '')))),
+        shut.sort(by).map(({ e }) => h('span.hint', null, `${label(e)[0].toUpperCase() + label(e).slice(1)} does not start after these answers.`)),
+        gap ? h('span.hint', null, `Chapter ${ch + 1} has no event yet.`) : null];
+    };
     return [
+      play.played.length > 1 || ev.chain ? h('div.lbl', null, ev.chain ? `${ev.chain.title}, ${chapterText(ev).toLowerCase()} of ${ev.chain.chapters}` : C.evTitle(ev)) : null,
       h('div.game', null, s ? [h('div.gt', null, fill(s.title) || (s.kind === 'wait' ? 'Time passes' : play.step)), h('div.gb', null, fill(s.text) || (s.kind === 'wait' ? `${C.time(s.ticks)} go by.` : '')),
         h('div.ga', null, s.kind === 'choice' ? (s.choices || []).map((c, i) => h('button', { onclick: () => go(c.next, [`c:${play.step}:${i}`], C.tally({ ...play.total }, c)) }, c.text || '(no text)', h('small', null, c.preview || ''), (c.costs || []).length ? h('small', null, 'Cost: ' + c.costs.map(x => `${x.amount} ${x.resource}`).join(', ')) : null))
-          : nx.length ? nx.map(x => h('button', { onclick: () => go(x, [], play.total, s.kind === 'wait' ? s.ticks || 0 : 0) }, nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : h('span.hint', null, 'The story ends here.'))]
-        : h('div.gb', null, 'The story ends here.')),
+          : nx.length ? nx.map(x => h('button', { onclick: () => go(x, [], play.total, s.kind === 'wait' ? s.ticks || 0 : 0) }, nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : ended())]
+        : h('div.ga', { style: 'padding-top:14px' }, ended())),
       h('h3', null, 'So far' + (play.ticks ? `, ${C.time(play.ticks)} later` : '')), totals(play.total),
-      h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; render(); } }, 'Back one step'), h('button', { onclick: () => { play = start(); render(); } }, 'Start over')),
+      h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; show(play.uid); } }, 'Back one step'), h('button', { onclick: () => { play = start(play.first); show(play.uid); } }, 'Start over')),
       h('details', null, h('summary', null, 'Names used here'), lab('Empire', h('input', { value: names.f, onchange: e => { names.f = e.target.value; render(); } })), lab('Planet', h('input', { value: names.p, onchange: e => { names.p = e.target.value; render(); } }))),
-      h('p.hint', null, 'This shows your text and links. It does not check start conditions or run the game.')];
+      h('p.hint', null, 'This follows your text, links and flags. Chance, waiting time and other start rules are left to the game.')];
   }
   /* ---- compare ---- */
   function routesPanel(ev) {
