@@ -200,6 +200,7 @@
   async function openExample(x) {
     const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
+    C.applyUniqueIds(p, C.planUniqueIds(p)); // everyone gets the same examples, so each copy needs its own code
     if (saveT) await autosave(); await saving;
     const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
     if (old) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="9de47c68e871">
+<meta name="app-version" content="ca4f83d09ad3">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -1027,6 +1027,7 @@ const Examples = (() => {
   async function openExample(x) {
     const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
+    C.applyUniqueIds(p, C.planUniqueIds(p)); // everyone gets the same examples, so each copy needs its own code
     if (saveT) await autosave(); await saving;
     const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
     if (old) {

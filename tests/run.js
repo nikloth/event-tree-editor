@@ -134,7 +134,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('This event').click(); await p.locator('.chapters button').nth(1).click(); assert.equal(await p.locator('[data-node="s:returns"]').count(), 1); await shot('chapter');
     await p.getByLabel('Chapters in total').fill('3'); assert.equal(await p.locator('#side .gap').count(), 1); await shot('gap');
     await p.locator('#side .gap').click(); await p.getByLabel('Event title').fill('The Third Visit'); await p.getByLabel('Which answer leads here?').selectOption({ label: 'Chapter 2: Ask for a good word' }); await shot('new-chapter'); await btn('Create event').click();
-    const third = await json(); assert.equal(third.steps.start.chapter, 3); assert.equal(third.steps.start.title, 'The Third Visit'); assert.equal(third.chain.chapters, 3); assert.equal(third.entry.trigger.flag, 'example_envoy_part2_words');
+    const third = await json(); assert.equal(third.steps.start.chapter, 3); assert.equal(third.steps.start.title, 'The Third Visit'); assert.equal(third.chain.chapters, 3); assert.match(third.entry.trigger.flag, /^example_[a-z0-9]{4}_envoy_part2_words$/);
     assert.equal(await p.locator('.flaglink').count(), 2); assert.equal(await p.locator('#side .gap').count(), 0);
     await btn('Undo').click(); await btn('Undo').click(); assert.equal(await p.locator('#side .chrow').count(), 3); await btn('This event').click();
     await p.locator('.chapters button').nth(0).click();
@@ -182,8 +182,16 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.equal(o.text, JSON.stringify(['com.K.m', ['K_one', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'base_game' }] }, [{ type: 'set_flag', flag: 'K_f' }, { type: 'set_flag', flag: 'K_loose' }]], ['K_two', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'K_f' }, { type: 'negate', children: [{ type: 'has_flag', flag: 'K_loose' }] }] }, [{ type: 'clear_flag', flag: 'K_f' }]]]));
     assert.deepEqual(o.again, [true, 0]); assert.ok(o.shared && o.codes && o.many > 290); assert.equal(o.linked, 1); assert.equal(o.words, null);
   });
+  await ok('every opened example gets its own code', async () => {
+    const ids = [];
+    for (let i = 0; i < 2; i++) { await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent)); await btn('JSON').click(); await p.waitForFunction(old => { const t = document.querySelector('#json')?.value; return t && !old.includes(JSON.parse(t).id); }, ids); ids.push((await json()).id); }
+    assert.ok(ids.every(x => /^example_[a-z0-9]{4}_envoy_part1$/.test(x)) && ids[0] !== ids[1], ids.join());
+    await btn('Problems', false).click(); assert.match(await p.locator('#panel').innerText(), /No problems|Nothing|preview/i); await p.locator('#side .item', { hasText: 'Mod details' }).click(); await p.getByText('Every id in this mod starts with').waitFor();
+  });
   await ok('make the ids of an older mod unique, and undo it', async () => {
-    await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent));
+    const dir = path.join(tmp, 'older'), ev = path.join(dir, 'content/Definitions/Events'); fs.mkdirSync(ev, { recursive: true }); fs.writeFileSync(path.join(dir, 'orion.mod.json'), JSON.stringify({ ...manifest, id: 'com.example.older', name: 'Older Mod', author: 'Example' }));
+    for (const i of [0, 1]) fs.writeFileSync(path.join(ev, `example_envoy_part${i + 1}.json`), JSON.stringify(example('chain', i))); execFileSync('zip', ['-qr', path.join(tmp, 'older.zip'), 'older'], { cwd: tmp });
+    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), path.join(tmp, 'older.zip')); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Older Mod');
     await btn('Mod details', false).click(); await btn('Make ids unique…').click(); await p.locator('dialog').getByText('Only do this before you publish').waitFor(); await shot('unique'); await btn('Change ids').click(); await p.getByText('Every id in this mod starts with').waitFor(); await shot('unique-done');
     await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); const e = await json(); assert.match(e.id, /^example_[a-z0-9]{4}_envoy_part2$/); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “Repair the ship”/);
     await btn('Undo').click(); await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); assert.equal((await json()).id, 'example_envoy_part2');
