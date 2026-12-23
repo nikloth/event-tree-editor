@@ -141,6 +141,21 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
     await p.locator('#side .item').last().click(); assert.deepEqual(await json(), before);
   });
+  await ok('start rules are easy to reach, also in a narrow window', async () => {
+    await p.locator('#side .item').last().click(); await p.locator('.node.step').first().click(); await btn('Start rules').first().click(); await p.locator('#panel h2', { hasText: 'Start rules' }).waitFor(); await shot('start-rules');
+    await btn('Story step').click(); assert.equal(await p.locator('.node.sel.step').count(), 1);
+    await p.setViewportSize({ width: 760, height: 700 }); await p.locator('[data-node="entry"]').click(); const y = await p.locator('#panel h2').evaluate(e => e.getBoundingClientRect().top); assert.ok(y >= 0 && y < 500, 'panel at ' + y); await shot('narrow');
+    await p.setViewportSize({ width: 1500, height: 900 });
+  });
+  await ok('a new event can start a chain or join one', async () => {
+    await btn('+ New event').click(); await p.getByLabel('Event title').fill('First Light'); assert.ok(!await p.getByLabel('Chain title').isVisible());
+    await p.getByRole('radio', { name: /^Chain/ }).check(); await p.getByLabel('Number of chapters').fill('3'); await shot('new-chain'); await btn('Create event').click();
+    const a = await json(); assert.deepEqual(a.chain, { id: a.id + '_chain', title: 'First Light', chapters: 3 }); assert.equal(await p.locator('#side .gap').count(), 2);
+    await btn('+ New event').click(); await p.getByLabel('Event title').fill('Second Light'); await p.getByRole('radio', { name: /^Chain/ }).check(); await p.getByLabel('Which chain?').selectOption({ label: 'Add to: First Light' }); await btn('Next').click();
+    assert.equal(await p.getByLabel('Event title').inputValue(), 'Second Light'); await btn('Create event').click();
+    const b = await json(); assert.equal(b.steps.start.title, 'Second Light'); assert.equal(b.steps.start.chapter, 2); assert.deepEqual(b.chain, a.chain); assert.equal(await p.locator('#side .gap').count(), 1);
+    await btn('Undo').click(); await btn('Undo').click(); await btn('This event').click();
+  });
   await ok('big, looping and shared trees draw without overlaps', async () => {
     const steps = {}, N = 40; for (let i = 0; i < N; i++) steps['s' + i] = i % 3 === 2 ? { kind: 'action', title: 'S' + i, next: 's' + ((i * 7 + 1) % N) } : { kind: 'choice', title: 'S' + i, fallback: 'a', choices: ['a', 'b', 'c'].map((id, j) => ({ id, text: id, preview: 'x', ...(j < 2 ? { next: 's' + ((i * (j + 2) + 1) % N) } : {}) })) };
     const f = path.join(tmp, 'big.json'); fs.writeFileSync(f, JSON.stringify({ schema_version: 1, id: 'big_one', start: 's0', entry: { scope: 'faction' }, steps }));

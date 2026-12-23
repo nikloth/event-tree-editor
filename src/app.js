@@ -154,6 +154,7 @@
   /* ================= dialogs ================= */
   function dialog(title, body, foot = []) {
     const d = h('dialog', { onclose: () => d.remove() }, h('h2', null, title), body, h('div.foot', null, foot));
+    const close = d.close.bind(d); d.close = () => { close(); d.remove(); }; // gone at once, also when another window opens next
     document.body.append(d); d.showModal(); return d;
   }
   const ask = (title, text, btns) => new Promise(ok => {
@@ -363,17 +364,32 @@
   const emptyEvent = id => ({ schema_version: 1, id, start: 'start', entry: { scope: 'faction' }, steps: { start: { kind: 'choice', title: '', text: '', choices: [] } } });
   function newEvent() {
     const used = P.events.map(e => C.evTitle(e.data)); let def = 'New Event'; for (let i = 2; used.includes(def); i++) def = 'New Event ' + i;
-    const name = h('input', { placeholder: def });
+    const name = h('input', { placeholder: def, oninput: () => { ctitle.placeholder = name.value.trim() || def; } });
+    const old = chains(), kind = v => h('input', { type: 'radio', name: 'evkind', value: v, checked: v === 'single', onchange: () => show() });
+    const single = kind('single'), chain = kind('chain'), ctitle = h('input', { placeholder: def }), count = h('input', { type: 'number', min: 2, step: 1, value: 2 });
+    const which = h('select', { onchange: () => show() }, h('option', { value: '' }, 'A new chain'), old.map((c, i) => h('option', { value: i }, 'Add to: ' + (c.title || c.id))));
+    const fresh = h('div.two', null, lab('Chain title', ctitle), lab('Number of chapters', count, h('p.hint', null, 'You can change this later.')));
+    const more = h('div.group', { style: 'margin:0 0 12px 6px' }, old.length ? lab('Which chain?', which) : null, fresh), ok = h('button.primary', { onclick: () => create() });
+    const show = () => { const add = chain.checked && which.value !== ''; more.hidden = !chain.checked; fresh.hidden = add; ok.textContent = add ? 'Next' : 'Create event'; };
     const create = () => {
-      const title = name.value.trim() || def, ev = emptyEvent(freshId(title)), id = C.uid(); d.close();
+      const title = name.value.trim() || def;
+      if (chain.checked && which.value !== '') {
+        const c = old[which.value], told = chainEvents(c.id).flatMap(e => C.chaptersOf(e.data)); let ch = 1; while (told.includes(ch)) ch++;
+        d.close(); return newChapter(c, ch, name.value.trim());
+      }
+      const ev = emptyEvent(freshId(title)), id = C.uid(), n = Math.round(Number(count.value)); d.close();
       ev.steps[ev.start].title = title;
+      if (chain.checked) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), old.map(c => c.id)), title: ctitle.value.trim() || title, chapters: n >= 1 ? n : 2 };
       edit(() => { P.events.push({ uid: id, data: ev }); sel = { view: 'event', uid: id, node: ev.start, choice: null }; tab = 'edit'; }); fit();
+      if (ev.chain) toast('This is chapter 1. The other chapters wait in the list on the left.');
     };
-    const d = dialog('New event', h('div', null, h('label.f', null, h('span', null, 'Event title'), name),
+    const opt = (r, t, sub) => h('label.opt', null, r, h('span', null, t, h('small', null, sub)));
+    const d = dialog('New event', h('div', null, lab('Event title', name),
+      h('div', { role: 'radiogroup', 'aria-label': 'Kind of event', style: 'margin-bottom:12px' }, opt(single, 'Single event', 'One story that stands on its own.'), opt(chain, 'Chain', 'A longer story told by several events, one per chapter.')), more,
       h('p.hint', null, 'New to this? ', h('button.link', { onclick: () => { d.close(); examplesDialog(); } }, 'Look at an example'))),
-    [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: create }, 'Create event')]);
-    d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); create(); } };
-    name.focus();
+    [h('button', { onclick: () => d.close() }, 'Cancel'), ok]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); create(); } };
+    show(); name.focus();
   }
   function addStep(ev, link, kind = 'choice') {
     const names = Object.keys(ev.steps), n = C.unique('step_' + (names.length + 1), names);
@@ -410,10 +426,10 @@
     fit(); toast(c ? 'New event made. It starts only for empires that picked this answer.' : 'New event made.');
   }
   const continueLater = (ev, step, i) => addChapter(ev, ev.steps[step].choices[i], C.chapterOf(ev) + 1);
-  function newChapter(chain, ch) {
+  function newChapter(chain, ch, title = '') {
     const evs = chainEvents(chain.id), before = evs.filter(e => C.chapterOf(e.data) < ch).reverse(), answers = [];
     before.forEach(({ data }) => Object.values(data.steps).forEach(s => (s.choices || []).forEach(c => answers.push({ data, c, label: `Chapter ${C.chapterOf(data)}: ${c.text || c.id}` }))));
-    const def = `${chain.title || C.evTitle(evs[0].data)}, part ${ch}`, name = h('input', { placeholder: def });
+    const def = `${chain.title || C.evTitle(evs[0].data)}, part ${ch}`, name = h('input', { placeholder: def, value: title });
     const from = h('select', null, answers.map((a, i) => h('option', { value: i }, a.label)), h('option', { value: '' }, 'No answer, it can start by itself'));
     const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def); };
     const d = dialog(`Create chapter ${ch}`, h('div', null, h('label.f', null, h('span', null, 'Event title'), name),
@@ -436,6 +452,8 @@
     sel = { view: sel.view === 'all' ? 'all' : sel.view === 'chain' && sameChain ? 'chain' : 'event', uid, node, choice };
     if (node === 'entry' || choice != null || tab === 'json' || tab === 'problems') tab = 'edit'; else if (tab !== 'play') tab = 'edit';
     render(); if (switched && sel.view === 'event') fit();
+    // Stacked layout: the panel sits below the tree, so bring it up.
+    if (matchMedia('(max-width:820px)').matches) $('#right').scrollIntoView({ block: 'start' });
   }
 
   /* ================= drawing: frame ================= */
@@ -601,7 +619,7 @@
     if (n.entry) {
       const en = ev.entry || {}, bits = []; C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
-        h('span.kind', null, 'Start rules'), h('b', null, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
+        h('b', null, 'Start rules'), h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
         h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step];
@@ -742,6 +760,13 @@
           : row(t, setRoot, 't.'),
       h('div.row', null, h('button.link', { onclick: () => add({ type: 'tick_at_least', tick: C.YEAR }) }, '+ Condition'), hasHuman ? null : h('button.link', { onclick: () => add(human()) }, '+ Only human players')));
   }
+  // Both halves of an event stay one click away, also when the tree is scrolled.
+  const lastStep = {};
+  function editSwitch(ev) {
+    const on = sel.node === 'entry', back = has(ev.steps, lastStep[sel.uid]) ? lastStep[sel.uid] : ev.start; if (!on) lastStep[sel.uid] = sel.node;
+    return h('div.seg.wide', null, h('button', { class: on ? 'on' : '', onclick: () => select(sel.uid, 'entry') }, 'Start rules'),
+      h('button', { class: on ? '' : 'on', disabled: !has(ev.steps, back), onclick: () => on && select(sel.uid, back) }, on ? 'Story step' : 'Step: ' + (ev.steps[sel.node].title || sel.node)));
+  }
   function entryPanel(ev, e) {
     ev.entry = ev.entry || { scope: 'faction' };
     const en = ev.entry, ch = ev.chain, cs = chains();
@@ -749,7 +774,7 @@
       oninput: x => { edit(() => { const v = Math.round(x.target.value * 10); if (x.target.value === '' || v === 1000) delete en.chance; else en.chance = v; }, { key: 'chance', light: true }); hint.textContent = chanceHint(); } });
     const chanceHint = () => !en.chance ? 'Always starts when it can.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
     const hint = h('span.hint', null, chanceHint());
-    return [slot({ entry: true }), h('h2', null, 'When does it start?'),
+    return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'),
       lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => { en.scope = v; }), 'scope')),
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
       lab('How often', pick(en.repeat || 'once_per_empire', [['once_per_empire', 'Once per empire'], ['repeatable', 'Can happen again']], v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
@@ -782,8 +807,8 @@
     const rename = v => { if (!v || (v !== n && has(ev.steps, v))) { toast(v ? 'Another step has that name.' : 'Use letters a–z, digits and _.', true); return render(); } edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }); };
     const autoName = () => { if (/^step_\d+$/.test(n) && s.title && has(ev.steps, n) && ev.steps[n] === s) { const v = C.unique(C.slug(s.title, n).slice(0, 40), Object.keys(ev.steps)); if (v !== n) edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }, { key: k + 'title' }); } };
     const opens = sel.choice ?? 0;
-    return [
-      h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
+    return [editSwitch(ev),
+      h('div.lbl', null, 'Kind of step'), h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
       has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
       slot({ step: n }),
       s.kind === 'wait' ? [h('div.lbl', null, 'Wait for'), h('div.line', { style: 'margin-bottom:12px' }, timeIn(s, 'ticks', k + 'ticks'))] : null,
