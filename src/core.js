@@ -138,6 +138,8 @@ const Core = (() => {
     return [...f].sort();
   }
   const chapterOf = ev => ev.steps[ev.start]?.chapter || 1;
+  /* All chapters an event tells: the one it opens in, and any a later step moves on to. */
+  const chaptersOf = ev => [...new Set([chapterOf(ev), ...Object.values(ev.steps).map(s => s.chapter).filter(posInt)])].sort((a, b) => a - b);
   const evTitle = ev => ev.steps[ev.start]?.title || ev.id || 'Untitled event';
 
   /* ---- words for the player ---- */
@@ -428,6 +430,6 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, evTitle, time, fxShort, describeChoice, tally, routes,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

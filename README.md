@@ -13,8 +13,8 @@ To work offline, download `index.html` and open it with a double-click. There is
 ## What it does
 
 - **Examples:** three finished mini-mods to open, play and take apart: one decision, a branching story and a two-part story.
-- **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. **All events** shows the whole mod, with dashed lines from an answer to the later event it unlocks.
-- **Play:** click through the event as a player would. Your path lights up in the tree.
+- **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
+- **Play event:** click through the event as a player would. Your path lights up in the tree.
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
 - **Continue in a new event later:** on any answer, makes the next chapter with its flag and chain filled in.

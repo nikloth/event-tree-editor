@@ -70,8 +70,21 @@ main>*{min-height:0;min-width:0}
 .node.lit{border-color:var(--yellow)}
 .plus{position:absolute;z-index:1;padding:0;width:24px;height:24px;border-radius:12px;line-height:20px;text-align:center;color:var(--muted);background:var(--bg)}
 .plus:hover{color:var(--text)}
-.evname{position:absolute;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.evname small{color:var(--muted);font-weight:400;margin-left:8px}
+.chno{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#2b2748;border:1px solid var(--violet);color:#e4e1fb;font-size:12px;font-weight:600}
+.frame{position:absolute;border:1px dashed var(--line2);border-radius:10px;background:#0c0f11}
+.frame.inchain{border:1px solid #4a4575}.frame.cur{border-color:var(--text)}
+.fh{display:flex;gap:9px;align-items:center;padding:9px 13px;line-height:1.3}
+.fh>div{min-width:0}.fh b,.fh small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fh small{color:var(--muted);font-size:12px}
+.fh .chno{min-width:28px;height:28px;border-radius:14px;font-size:14px}
+.chapters{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.chapters>b{margin-right:4px;font-weight:600}
+.chapters button{display:flex;gap:7px;align-items:center;padding:3px 11px 3px 5px;border-radius:15px;max-width:260px;overflow:hidden}
+.chapters button.on{border-color:var(--violet);background:#211e38}
+#side .chain{border:1px solid #4a4575;border-radius:8px;padding:4px;margin:10px 0}
+#side .chead{display:block;width:100%;text-align:left;white-space:normal;background:none;border-color:transparent;padding:5px 7px}
+#side .chead b{font-weight:600}#side .chead small{display:block;color:var(--violet);font-size:12px}
+.chrow{display:flex;gap:6px;align-items:center;position:relative}.chrow .item,.chrow .gap{flex:1;min-width:0}
+.chrow>.chno{margin-left:4px;z-index:1}.chrow+.chrow::before{content:"";position:absolute;left:15px;top:-50%;height:100%;border-left:2px solid #4a4575}
+.gap{color:var(--muted);padding:9px;font-style:italic}
 #right{background:var(--panel);border-left:1px solid var(--line);display:grid;grid-template-rows:auto 1fr}
 #tabs{display:flex;border-bottom:1px solid var(--line);padding:0 8px}
 #tabs button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 11px;color:var(--muted)}

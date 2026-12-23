@@ -71,7 +71,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   });
   await shot('tree');
   await ok('play lights up the path', async () => {
-    await btn('Play').click(); await btn('Continue').click(); await p.locator('.ga button').first().click(); await shot('play');
+    await btn('Play event').click(); await btn('Continue').click(); await p.locator('.ga button').first().click(); await shot('play');
     assert.match(await p.locator('.tot').innerText(), /Energy −100/); assert.ok(await p.locator('.node.dim').count() > 0);
     await btn('Skip ahead').click(); await p.locator('.ga button').first().click(); assert.match(await p.locator('#panel').innerText(), /The story ends here/);
   });
@@ -79,7 +79,9 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await ok('continue in a new event builds a valid chain', async () => {
     await p.locator('[data-node="c:payoff:1"]').click(); await btn('Continue in a new event later…').click(); 
     const e = await json(); assert.deepEqual(e.steps, { start: { kind: 'choice', chapter: 2, title: 'Silent Beacon, part 2', choices: [] } });
-    await p.locator('[data-node="s:start"]').click(); await btn('+ Add answer').click(); await btn('All events').click(); await shot('all');
+    await p.locator('[data-node="s:start"]').click(); await btn('+ Add answer').click(); await shot('chain');
+    assert.equal(await p.locator('.frame').count(), 2); assert.equal(await p.locator('#stage svg ~ .frame').count(), 0, 'frames cover the lines'); assert.equal(await p.locator('#side .chain .chrow').count(), 2); assert.equal(await p.locator('.chapters button').count(), 2);
+    await btn('All events').click();
     assert.equal(await p.locator('.flaglink').count(), 1); await btn('Problems', false).click();
     assert.equal(await p.locator('.prob.error').count(), 0, await p.locator('#panel').innerText());
   });
@@ -125,7 +127,10 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
       await btn('Examples').click(); await shot('examples'); await btn(name, false).click(); await p.waitForFunction(t => document.querySelector('.proj').textContent === 'Example: ' + t, name);
       assert.equal(await p.locator('#side .item').count(), n + 1); await btn('Problems').click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0, await p.locator('#panel').innerText()); await saved();
     }
-    await btn('All events').click(); assert.equal(await p.locator('.flaglink').count(), 1); await btn('This event').click();
+    await btn('Whole chain').click(); assert.equal(await p.locator('.flaglink').count(), 1);
+    await btn('This event').click(); await p.locator('.chapters button').nth(1).click(); assert.equal(await p.locator('[data-node="s:returns"]').count(), 1); await shot('chapter');
+    await p.getByLabel('Chapters in total').fill('3'); assert.equal(await p.locator('#side .gap').count(), 1); await btn('Undo').click(); assert.equal(await p.locator('#side .gap').count(), 0);
+    await p.locator('.chapters button').nth(0).click();
     await p.locator('[data-node="s:stranded"]').click(); await p.getByLabel('Title', { exact: true }).fill('Changed'); await saved();
     await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => !/Changed/.test(document.querySelector('#side').textContent)); await p.waitForTimeout(700); await saved();
     await btn('Examples').click(); await btn('Branching story', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /Branching/.test(document.querySelector('.proj').textContent)); await shot('example');

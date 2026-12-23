@@ -401,10 +401,12 @@
       const ch = C.chapterOf(ev) + 1; ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
       const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100, trigger: { type: 'has_flag', flag: f.flag } };
       n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, chapter: ch, title: `${C.evTitle(ev)}, part ${ch}` };
-      P.events.push({ uid: id, data: n }); sel = { view: 'event', uid: id, node: 'start', choice: null };
+      P.events.push({ uid: id, data: n }); sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null };
     });
     fit(); toast('New event made. It starts only for empires that picked this answer.');
   }
+  const chainEvents = id => P.events.filter(e => e.data.chain && e.data.chain.id === id).sort((a, b) => C.chapterOf(a.data) - C.chapterOf(b.data));
+  const chapterText = ev => { const c = C.chaptersOf(ev); return (c.length > 1 ? 'Chapters ' : 'Chapter ') + c.join(', '); };
   const chains = () => { const m = new Map(); P.events.forEach(e => { const c = e.data.chain; if (c && c.id && !m.has(c.id)) m.set(c.id, c); }); return [...m.values()]; };
   const syncChain = c => P.events.forEach(e => { if (e.data.chain && e.data.chain.id === c.id && e.data.chain !== c) e.data.chain = clone(c); });
   function selectFirst() { const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
@@ -413,7 +415,8 @@
     if (node !== 'entry' && !has(e.data.steps, node)) node = has(e.data.steps, sel.node) ? sel.node : 'entry';
     const switched = uid !== sel.uid || sel.view === 'mod';
     if (uid !== sel.uid) { play = null; lit = null; }
-    sel = { view: sel.view === 'all' ? 'all' : 'event', uid, node, choice };
+    const from = curEv(), sameChain = from && from.data.chain && e.data.chain && from.data.chain.id === e.data.chain.id;
+    sel = { view: sel.view === 'all' ? 'all' : sel.view === 'chain' && sameChain ? 'chain' : 'event', uid, node, choice };
     if (node === 'entry' || choice != null || tab === 'json' || tab === 'problems') tab = 'edit'; else if (tab !== 'play') tab = 'edit';
     render(); if (switched && sel.view === 'event') fit();
   }
@@ -474,18 +477,25 @@
   function renderSide() {
     const it = (on, fn, a, b, badge) => h('button.item', { class: on ? 'on' : '', onclick: fn }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
-    const evItem = e => it(sel.uid === e.uid && sel.view !== 'mod', () => { sel.view = sel.view === 'all' ? 'all' : 'event'; select(e.uid, 'entry'); }, C.evTitle(e.data), e.data.chain ? `Chapter ${C.chapterOf(e.data)}` : e.data.id, badge(p => p.uid === e.uid));
+    const evItem = e => it(sel.uid === e.uid && sel.view !== 'mod', () => select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid));
     const loose = P.events.filter(e => !e.data.chain);
     $('#side').replaceChildren(
       it(sel.view === 'mod', () => { sel = { ...sel, view: 'mod' }; render(); }, 'Mod details', `Version ${P.manifest.version || '?'}`, badge(p => p.mod)),
       h('div', { style: 'margin:10px 0' }, h('button.primary', { style: 'width:100%', onclick: newEvent }, '+ New event')),
-      ...chains().map(c => [h('div.grp', null, c.title || c.id), ...P.events.filter(e => e.data.chain?.id === c.id).sort((a, b) => C.chapterOf(a.data) - C.chapterOf(b.data)).map(evItem)]).flat(),
+      ...chains().map(c => {
+        const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
+        // Chapters that no event tells yet, so a gap in the story is easy to see.
+        for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('div.gap', null, 'No event yet')]);
+        return h('section.chain', { 'aria-label': 'Chain: ' + (c.title || c.id) },
+          h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
+          rows.sort((a, b) => a[0] - b[0]).map(([n, el]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true' }, String(n)), el)));
+      }),
       ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());
   }
   function renderTabs() {
     const n = problems.filter(p => p.lvl !== 'info').length;
-    $('#tabs').replaceChildren(...[['edit', 'Edit'], ['play', 'Play'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].map(([k, l]) =>
+    $('#tabs').replaceChildren(...[['edit', 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].map(([k, l]) =>
       h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
 
@@ -522,19 +532,25 @@
     return { nodes, edges, w: x, h: (max + 1) * ROW };
   }
   function renderTree() {
-    const v = $('#view'), all = sel.view === 'all', list = all ? P.events : [curEv()].filter(Boolean);
+    const v = $('#view'), cur = curEv(), chain = cur && cur.data.chain;
+    if (sel.view === 'chain' && !chain) sel.view = 'event';
+    const sorted = () => { const seen = new Set(); return P.events.flatMap(e => { const id = e.data.chain?.id; if (!id) return [e]; if (seen.has(id)) return []; seen.add(id); return chainEvents(id); }); };
+    const all = sel.view !== 'event', list = sel.view === 'all' ? sorted() : sel.view === 'chain' ? chainEvents(chain.id) : [cur].filter(Boolean);
+    const viewBtn = (id, label) => h('button', { class: sel.view === id ? 'on' : '', onclick: () => { sel.view = id; render(); fit(); } }, label);
     v.className = '';
     $('#bar').replaceChildren(
-      h('div.seg', null, h('button', { class: all ? '' : 'on', onclick: () => { sel.view = 'event'; render(); fit(); } }, 'This event'), h('button', { class: all ? 'on' : '', onclick: () => { sel.view = 'all'; render(); fit(); } }, 'All events')),
+      h('div.seg', null, viewBtn('event', 'This event'), chain ? viewBtn('chain', 'Whole chain') : null, viewBtn('all', 'All events')),
       h('div.seg', null, h('button', { 'aria-label': 'Zoom out', onclick: () => setZoom(zoom / 1.2) }, '−'), h('button', { onclick: fit }, 'Fit'), h('button', { 'aria-label': 'Zoom in', onclick: () => setZoom(zoom * 1.2) }, '+')),
-      h('div.legend', null, Object.entries(C.KINDS).map(([k, l]) => h('span.k-' + k, null, h('i'), l))));
+      h('div.legend', null, Object.entries(C.KINDS).map(([k, l]) => h('span.k-' + k, null, h('i'), l))),
+      ...(chain ? [h('div.chapters', null, h('b', null, chain.title || chain.id), chainEvents(chain.id).map(e => h('button', { class: e.uid === sel.uid ? 'on' : '', onclick: () => select(e.uid, 'entry') }, h('span.chno', null, C.chaptersOf(e.data).join(', ')), C.evTitle(e.data))))] : []));
     const stage = h('div', { id: 'stage' }), NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
     stage.append(svg);
-    const path = play ? play.path : lit, at = {}, y0 = all ? 56 : 24; let left = 24, height = 0;
+    const path = play ? play.path : lit, at = {}, y0 = all ? 84 : 24, HEAD = 58; let left = 24, height = 0;
     const line = (d, color, w, dash, cls) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color); p.setAttribute('stroke-width', w); if (dash) p.setAttribute('stroke-dasharray', dash); if (cls) p.setAttribute('class', cls); svg.append(p); };
     for (const { uid, data: ev } of list) {
       const L = layout(ev), mine = uid === sel.uid, on = mine && path ? path : null;
-      if (all) stage.append(h('div.evname', { style: `left:${left}px;top:20px;max-width:${L.w - GAP}px` }, C.evTitle(ev), h('small', null, ev.chain ? `${ev.chain.title}, chapter ${C.chapterOf(ev)}` : '')));
+      if (all) svg.before(h('div.frame', { class: (ev.chain ? 'inchain' : '') + (mine ? ' cur' : ''), style: `left:${left - 14}px;top:14px;width:${L.w - GAP + 28}px;height:${HEAD + L.h + 6}px` },
+        h('div.fh', null, ev.chain ? h('span.chno', null, C.chaptersOf(ev).join(', ')) : null, h('div', null, h('b', null, C.evTitle(ev)), h('small', null, ev.chain ? `${chapterText(ev)} of ${ev.chain.chapters}, ${ev.chain.title}` : 'Single event')))));
       const pos = {}; L.nodes.forEach(n => { pos[n.key] = n; n.ax = left + n.cc - W / 2; n.ay = y0 + n.level * ROW + HS / 2; at[uid + n.key] = n; });
       for (const [a, b, isBack] of L.edges) {
         const p = pos[a], q = pos[b], x1 = p.ax + W / 2, x2 = q.ax + W / 2, y1 = p.ay + p.h / 2, y2 = q.ay - q.h / 2, m = Math.max(20, (y2 - y1) / 2), rx = Math.max(p.ax, q.ax) + W + 30;
@@ -580,7 +596,7 @@
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
     const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
-      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : null), h('b', null, s.title || n.step), h('span.txt', null, s.text || (s.kind === 'wait' ? '' : 'No text yet')))];
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', null, s.text || (s.kind === 'wait' ? '' : 'No text yet')))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
     if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
     return out;
@@ -601,7 +617,7 @@
   function fit() {
     const w = $('#world'), v = $('#view'); if (!w) return;
     setZoom(Math.max(.65, Math.min(1, v.clientWidth / w.dataset.w, v.clientHeight / w.dataset.h)), true);
-    v.scrollTop = 0; const e = document.querySelector('[data-node=entry]'); v.scrollLeft = sel.view === 'all' || !e ? 0 : (e.offsetLeft + W / 2) * zoom - v.clientWidth / 2;
+    v.scrollTop = 0; const e = document.querySelector('[data-node=entry]'); v.scrollLeft = sel.view !== 'event' || !e ? 0 : (e.offsetLeft + W / 2) * zoom - v.clientWidth / 2;
   }
   // Keeps the selected box on screen when the selection moves, also to a box that was just made.
   let shown = '';
