@@ -1,5 +1,5 @@
 // Joins src/ into one file that opens with a double-click. Run: node build.js
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), crypto = require('crypto'), path = require('path');
 const read = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 const html = read('index.html')
   .replace('/*STYLE*/', () => '\n' + read('style.css'))
@@ -7,5 +7,8 @@ const html = read('index.html')
   .replace('/*CORE*/', () => '\n' + read('core.js'))
   .replace('/*EXAMPLES*/', () => '\n' + read('examples.js'))
   .replace('/*APP*/', () => '\n' + read('app.js'));
-fs.writeFileSync(path.join(__dirname, 'index.html'), html);
+// The version is a fingerprint of the page. Open pages compare theirs with version.json to notice an update.
+const version = crypto.createHash('sha256').update(html).digest('hex').slice(0, 12);
+fs.writeFileSync(path.join(__dirname, 'index.html'), html.replace('__VERSION__', version));
+fs.writeFileSync(path.join(__dirname, 'version.json'), JSON.stringify({ version }) + '\n');
 console.log('Built index.html', (html.length / 1024).toFixed(0) + ' KB');

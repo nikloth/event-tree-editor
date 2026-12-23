@@ -448,16 +448,17 @@
     if (!full) { fillProblems(); const pj = $('#top .proj'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
+    const upd = newer ? [h('button.update', { title: 'Saves your work and loads the new version', onclick: applyUpdate }, 'Update available')] : [];
     $('#top').replaceChildren(
       h('button', { onclick: projectsDialog }, 'Mods'), h('button', { onclick: examplesDialog }, 'Examples'),
       ...(P ? [
-        h('span.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()),
+        h('span.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()), ...upd,
         h('button', { 'data-u': 'u', title: 'Undo (Ctrl+Z)', disabled: !undo.length, onclick: () => travel(undo, redo) }, 'Undo'),
         h('button', { 'data-u': 'r', title: 'Redo (Ctrl+Y)', disabled: !redo.length, onclick: () => travel(redo, undo) }, 'Redo'),
         h('button', { onclick: importMenu }, 'Import'),
         h('button', { onclick: backupsDialog }, 'Backups'),
         h('button', { title: 'Save a project file on your computer (Ctrl+S). Shift-click to choose a new file.', onclick: e => saveFile(e.shiftKey) }, 'Save file'),
-        h('button.primary', { onclick: exportDialog }, 'Export to ORION')] : [h('span.status', { class: saveBad ? 'bad' : '' }, saveBad ? saveState : '')]));
+        h('button.primary', { onclick: exportDialog }, 'Export to ORION')] : [h('span.status', { class: saveBad ? 'bad' : '' }, saveBad ? saveState : ''), ...upd]));
   }
   function importMenu() {
     const d = dialog('Import', h('div', null,
@@ -853,6 +854,31 @@
       h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: pickImage }, P.preview ? 'Change picture' : 'Choose picture'), P.preview ? h('button.danger', { onclick: () => edit(() => { P.preview = null; }) }, 'Remove') : null)));
   }
 
+  /* ================= updates (website only) ================= */
+  const VERSION = $('meta[name=app-version]')?.content;
+  let newer = null;
+  async function checkUpdate() {
+    if (!/^https?:$/.test(location.protocol)) return; // a downloaded copy never calls out
+    try {
+      const r = await fetch('version.json', { cache: 'no-store' }), v = r.ok && (await r.json()).version;
+      const was = newer; newer = v && v !== VERSION ? v : null;
+      if (was !== newer) renderTop();
+    } catch { /* offline: try again later */ }
+  }
+  async function applyUpdate() {
+    const j = $('#json'), e = curEv();
+    if (j && e && j.value !== C.pretty(C.cleanEvent(e.data)) && await ask('Your JSON changes are not applied', 'They are lost if you update now.', [['Go back', 0], ['Update anyway', 1]]) !== 1) return;
+    if (P) await autosave();
+    if (saveBad || blocked) return toast('Your work could not be saved in this browser. Use Save file first, then reload the page.', true);
+    try {
+      // Refreshes the browser's own copy, so the reload does not bring the old page back.
+      const r = await fetch(location.href.split('#')[0], { cache: 'reload' });
+      if (!r.ok || !(await r.text()).includes(`content="${newer}"`)) return toast('The new version is still on its way. Try again in a few minutes.');
+    } catch { return toast('No connection. Try again later.', true); }
+    location.reload();
+  }
+  setInterval(checkUpdate, 10 * 60e3); addEventListener('focus', checkUpdate);
+
   /* ================= keys and start ================= */
   addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || !P || document.querySelector('dialog')) return;
@@ -867,5 +893,6 @@
     let last = null; try { last = localStorage.getItem('orion-last'); } catch {}
     const p = db && last ? await tx('projects', 'readonly', o => o.get(last)).catch(() => null) : null;
     if (p) await openProject(p, true); else render();
+    checkUpdate();
   })();
 })();

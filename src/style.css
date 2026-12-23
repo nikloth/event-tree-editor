@@ -32,6 +32,7 @@ header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(-
 header .proj{font-weight:600;font-size:15px;max-width:300px;overflow:hidden;text-overflow:ellipsis}
 header .status{color:var(--muted);font-size:12.5px;flex:1;min-width:120px}
 header .status.bad{color:var(--red)}
+button.update{background:#173a2a;border-color:var(--green);color:#d8f5e3}
 main{display:grid;grid-template-columns:230px minmax(0,1fr) 440px;min-height:0}
 main>*{min-height:0;min-width:0}
 #side{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:10px}

@@ -8,7 +8,7 @@ Write [ORION event mods](https://www.loworbitgames.com/modding/) as a branching 
 
 **[Open Event Tree Editor](https://nikloth.github.io/event-tree-editor/)** in your browser. Your mods stay in your own browser; nothing is uploaded.
 
-To work offline, download `index.html` and open it with a double-click. There is nothing to install. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
+To work offline, download `index.html` and open it with a double-click. There is nothing to install, but a downloaded copy does not update itself. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
 
 ## What it does
 
@@ -31,6 +31,10 @@ To work offline, download `index.html` and open it with a double-click. There is
 
 Clearing the browser's site data removes the first two, so use **Save file** for anything you want to keep.
 
+## Updates
+
+The website shows an **Update available** button when there is a new version. It saves your work, then loads the new version. Mods and backups stay where they are.
+
 ## Limits
 
 - It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Random branches, research projects, anomalies and crises are not described there. Add those under **Extra fields** or in the **JSON** tab.
@@ -50,7 +54,7 @@ Mods you make with it are yours. You can copy the built-in examples into your ow
 
 ## Development
 
-The page is built from `src/`:
+The page and `version.json` are built from `src/`. Commit both, or the site will not offer the update:
 
 ```bash
 node build.js

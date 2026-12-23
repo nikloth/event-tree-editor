@@ -145,6 +145,21 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.equal(n, 0); assert.equal(await p.locator('.node.step').count(), N); await btn('Compare').click(); assert.ok(await p.locator('.route').count() > 5);
   });
   await ok('controls stay inside the side panel', async () => { await p.locator('[data-node="entry"]').click(); await btn('+ Condition').click(); assert.ok(await p.evaluate(() => { const x = document.querySelector('#panel'); return x.scrollWidth <= x.clientWidth; })); });
+  await ok('the website offers an update and keeps the work', async () => {
+    const root = path.join(__dirname, '..'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), v1 = JSON.parse(fs.readFileSync(path.join(root, 'version.json'))).version, v2 = 'newversion01';
+    assert.ok(html.includes(`content="${v1}"`), 'run node build.js first');
+    let page = v1, info = v1;
+    const srv = require('http').createServer((q, r) => { const j = q.url.includes('version.json'); r.setHeader('content-type', j ? 'application/json' : 'text/html'); r.setHeader('cache-control', 'max-age=600'); r.end(j ? JSON.stringify({ version: info }) : html.replace(v1, page)); });
+    await new Promise(r => srv.listen(0, r));
+    const q = await ctx.newPage(); q.setDefaultTimeout(5000); q.on('pageerror', e => errors.push(e.stack)); const b2 = n => q.getByRole('button', { name: n }), look = () => q.evaluate(() => dispatchEvent(new Event('focus')));
+    await q.goto(`http://localhost:${srv.address().port}/`); await b2('Look at an example').click(); await b2('One decision').click(); await q.locator('[data-node="s:found"]').click();
+    await look(); await q.waitForTimeout(200); assert.equal(await b2('Update available').count(), 0);
+    info = v2; await look(); await b2('Update available').waitFor(); if (shots) await q.screenshot({ path: path.join(shots, 'update.png') });
+    await b2('Update available').click(); await q.getByText('still on its way').waitFor();
+    page = v2; await q.getByLabel('Title', { exact: true }).fill('Typed just before'); await b2('Update available').click();
+    await q.waitForFunction(v => document.querySelector('meta[name=app-version]').content === v && /Typed just before/.test(document.querySelector('#side').textContent), v2);
+    await q.waitForTimeout(200); assert.equal(await b2('Update available').count(), 0); await q.close(); srv.closeAllConnections(); srv.close();
+  });
   await ok('no errors in the page', async () => assert.deepEqual(errors, []));
   console.log(passed, 'passed'); await b.close(); fs.rmSync(tmp, { recursive: true });
 })().catch(e => { console.error(e); process.exit(1); });
