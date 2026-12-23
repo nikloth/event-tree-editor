@@ -26,14 +26,14 @@ To work offline, download `index.html` and open it with a double-click. There is
 | | Where | When |
 |---|---|---|
 | Autosave | This browser | After every change |
-| Backups | This browser | On opening, every 10 minutes of work, on save and export, or by hand |
+| Backups | This browser | On opening, before an update, every 10 minutes of work, on save and export, or by hand |
 | Save file (Ctrl+S) | Your disk | When you press it |
 
 Clearing the browser's site data removes the first two, so use **Save file** for anything you want to keep.
 
 ## Updates
 
-The website shows an **Update available** button when there is a new version. It saves your work, then loads the new version. Mods and backups stay where they are.
+The website shows an **Update available** button when there is a new version. It saves your work first, and does not update if saving fails. The new version then backs up every mod before it changes anything.
 
 ## Limits
 

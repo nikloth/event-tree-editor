@@ -233,7 +233,7 @@
     const list = await snapsOf(P.id), label = h('input', { placeholder: 'Name, for example: before rewrite' });
     const d = dialog('Backups', h('div', null,
       h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
-      h('p.hint', null, 'Backups are made by themselves when you open a mod, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
+      h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
       h('table.tbl', null, list.map(s => h('tr', null,
         h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}`)),
         h('td', { style: 'text-align:right' },
@@ -857,6 +857,20 @@
   /* ================= updates (website only) ================= */
   const VERSION = $('meta[name=app-version]')?.content;
   let newer = null;
+  const UPDATE_LABEL = 'Before an update';
+  /* First start of a new version: back up every mod before this version changes anything. */
+  async function backupBeforeNewVersion() {
+    let last = null; try { last = localStorage.getItem('orion-version'); } catch {}
+    if (!db || last === VERSION) return;
+    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
+    for (const p of await getAll('projects')) {
+      const list = await snapsOf(p.id);
+      if (!list[0] || body(list[0].data) !== body(p)) await putSnap(p, UPDATE_LABEL, false);
+      const old = list.filter(s => s.label === UPDATE_LABEL).slice(9);
+      if (old.length) await tx('snaps', 'readwrite', o => old.forEach(s => o.delete(s.id)));
+    }
+    try { localStorage.setItem('orion-version', VERSION); } catch {}
+  }
   async function checkUpdate() {
     if (!/^https?:$/.test(location.protocol)) return; // a downloaded copy never calls out
     try {
@@ -890,6 +904,7 @@
   });
   (async () => {
     try { db = await openDb(); navigator.storage?.persist?.().catch(() => {}); } catch { status('This browser gives no storage. Use Save file often.', true); }
+    await backupBeforeNewVersion().catch(e => toast('Could not make a backup for this new version. Use Save file. ' + (e?.message || ''), true));
     let last = null; try { last = localStorage.getItem('orion-last'); } catch {}
     const p = db && last ? await tx('projects', 'readonly', o => o.get(last)).catch(() => null) : null;
     if (p) await openProject(p, true); else render();
