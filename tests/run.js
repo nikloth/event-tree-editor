@@ -19,7 +19,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await p.goto(page0);
 
   await ok('core: the examples have no errors and survive export unchanged', async () => {
-    const evs = [example('decision'), example('branching'), example('chain'), example('chain', 1)];
+    const evs = [example('decision'), example('branching'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i))];
     const r = await p.evaluate(([evs, m]) => ({ v: Core.validate({ manifest: m, folder: 'traders-event', events: evs.map((data, i) => ({ uid: 'u' + i, data })) }), out: evs.map(Core.cleanEvent) }), [evs, manifest]);
     assert.deepEqual(r.v.filter(x => x.lvl === 'error'), []); assert.deepEqual(r.out, evs);
   });
@@ -240,6 +240,15 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.match(await box('Rob the ship'), /→ “The Envoy's Revenge”/); assert.match(await box('Safe Travels'), /→ “The Envoy Returns”/); assert.match(await box('Repair the ship'), /→ “The Envoy Returns”/);
     await p.locator('#side .item', { hasText: 'The Stranded Envoy' }).click(); await btn('Compare').click(); assert.match(await p.locator('#panel').innerText(), /Goes on to “The Envoy's Revenge”/);
     await btn('This event').click(); await btn('Fit').click(); await shot('two-second-event');
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
+  await ok('the example with two sequels plays each one', async () => {
+    await btn('Examples').click(); await btn('Two different sequels', false).click(); await p.waitForFunction(() => /sequels/.test(document.querySelector('.proj').textContent)); await btn('Whole chain').click(); await shot('sequels');
+    await btn('Play event').click();
+    for (const [a, want] of [['Wake the sleepers', 'New Neighbours'], ['Take the spare parts', 'Rude Awakening'], ['Let it drift on', null]]) {
+      await p.locator('.ga button', { hasText: a }).click(); assert.equal(await p.locator('.nextch').count(), want ? 1 : 0); if (want) { assert.match(await p.locator('.nextch').innerText(), new RegExp('chapter 2: ' + want)); await p.locator('.nextch').click(); assert.match(await p.locator('.gt').innerText(), new RegExp(want)); } await btn('Start over').click();
+    }
+    await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('joining a chain takes a free chapter, and a new first step keeps it', async () => {

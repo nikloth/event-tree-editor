@@ -65,5 +65,38 @@ const Examples = (() => {
         },
       }],
     },
+    {
+      key: 'sequels', name: 'Two different sequels', about: 'Three events, where each answer in the first leads to its own chapter 2.',
+      shows: 'Two flags that lead to two different events, both chapter 2, and an answer that ends the whole story. Look at it under Whole chain.',
+      events: [{
+        schema_version: 1, id: 'example_sleepers_part1', start: 'found',
+        entry: { scope: 'faction', chance: 100, trigger: human },
+        chain: { id: 'example_sleepers', title: 'The Sleeping Ship', chapters: 2 },
+        steps: {
+          found: { kind: 'choice', title: 'The Sleeping Ship', text: 'An old colony ship drifts into the space of {faction_name}. Its engines are cold, but four hundred sleepers are still alive on board.', fallback: 'leave', choices: [
+            { id: 'wake', text: 'Wake the sleepers', preview: 'Costs 100 Food. They will need time to settle.', costs: cost('Food', 100), effects: [{ type: 'set_flag', flag: 'example_sleepers_woken' }] },
+            { id: 'strip', text: 'Take the spare parts', preview: 'Gain 150 Alloy. Someone may notice.', effects: [gain('Alloy', 150), { type: 'set_flag', flag: 'example_sleepers_robbed' }] },
+            { id: 'leave', text: 'Let it drift on', preview: 'Nothing happens.' }] },
+        },
+      }, {
+        schema_version: 1, id: 'example_sleepers_part2_woken', start: 'settled',
+        entry: { scope: 'faction', chance: 100, trigger: { type: 'has_flag', flag: 'example_sleepers_woken' } },
+        chain: { id: 'example_sleepers', title: 'The Sleeping Ship', chapters: 2 },
+        steps: {
+          settled: { kind: 'choice', chapter: 2, title: 'New Neighbours', text: 'The sleepers have found homes among the people of {faction_name}. Now they ask how they can repay you.', fallback: 'teach', choices: [
+            { id: 'teach', text: 'Teach us what you know', preview: 'Gain 200 Science.', effects: [gain('Science', 200)] },
+            { id: 'nothing', text: 'You owe us nothing', preview: 'Approval rises by 10.', effects: [{ type: 'increase_approval', amount: 10 }] }] },
+        },
+      }, {
+        schema_version: 1, id: 'example_sleepers_part2_robbed', start: 'found_out',
+        entry: { scope: 'faction', chance: 100, trigger: { type: 'has_flag', flag: 'example_sleepers_robbed' } },
+        chain: { id: 'example_sleepers', title: 'The Sleeping Ship', chapters: 2 },
+        steps: {
+          found_out: { kind: 'choice', chapter: 2, title: 'Rude Awakening', text: 'The colony ship woke its crew by itself. They have counted their spare parts, and they know who took them.', fallback: 'deny', choices: [
+            { id: 'pay', text: 'Pay for the parts', preview: 'Costs 150 Minerals. Approval rises by 5.', costs: cost('Minerals', 150), effects: [{ type: 'increase_approval', amount: 5 }] },
+            { id: 'deny', text: 'Deny everything', preview: 'Approval falls by 10.', effects: [{ type: 'decrease_approval', amount: 10 }] }] },
+        },
+      }],
+    },
   ];
 })();
