@@ -230,24 +230,40 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     // No nagging without a code, and the button does not sneak one in.
     await btn('Start rules').first().click(); assert.equal(await p.getByText('does not have the code').isVisible(), false); await p.getByLabel('Event id', { exact: true }).fill('zzz'); await btn('Make id from title').click(); await btn('Change id').click(); await p.waitForFunction(() => document.querySelector('[data-k=evid]').value === 'test_two_zzz');
     const mod = () => p.evaluate(() => 0).then(() => p.locator('#side .item', { hasText: 'Mod details' }).click()), before = async () => { await p.locator('#side .item', { hasText: 'Alpha, part 2' }).click(); return JSON.stringify(await json()); }, plain = await before();
-    await mod(); await p.getByText('Off. Ids start with test_two').waitFor(); await btn('Make ids unique…').click(); await btn('Change ids').click(); await p.getByText('On. Every id in this mod').waitFor(); await shot('code-on');
+    await mod(); await p.getByText('Ids start with test_two, without').waitFor(); await btn('Make ids unique…').click(); await btn('Change ids').click(); await p.getByText('Every id in this mod').waitFor(); await shot('code-on');
     const coded = await before(); assert.match(JSON.parse(coded).id, /^test_two_[a-z0-9]{4}_zzz$/); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “New answer”/);
-    await mod(); await btn('Remove the code…').click(); await btn('Change ids').click(); await p.getByText('Off. Ids start with test_two').waitFor(); assert.equal(await before(), plain); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “New answer”/);
+    await mod(); await btn('Change what ids start with…').click(); await box.uncheck(); await btn('Continue').click(); await btn('Change ids').click(); await p.getByText('Ids start with test_two, without').waitFor(); assert.equal(await before(), plain); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “New answer”/);
     // The choice is remembered for the next mod.
     await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); assert.ok(!await box.isChecked()); await box.check(); await p.evaluate(() => localStorage.setItem('orion-codes', '1')); await btn('Cancel').click();
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
+  await ok('ids can start with the author, the mod or only a code, for new and existing mods', async () => {
+    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Quiet Mod'); await p.getByLabel('Author').fill('Test Two');
+    const code = p.getByLabel('Add a random code'), from = p.getByLabel('Ids start with'), says = async re => assert.match(await p.locator('dialog').innerText(), re);
+    await code.uncheck(); await from.selectOption('mod'); await says(/“Drifting Cargo” gets the id quiet_mod_drifting_cargo/); await code.check(); await says(/quiet_mod_k7x2_drifting_cargo/); await shot('ids-mod');
+    await code.uncheck(); await from.selectOption('code'); await says(/gets the id k7x2m9_quiet_mod/); assert.ok(await code.isChecked() && await code.isDisabled()); await shot('ids-code'); await btn('Create mod').click();
+    await p.getByLabel('Event title').fill('Alpha'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click(); assert.match((await json()).id, /^([a-z]\d){3}_alpha$/); await btn('Edit').click(); await btn('+ Add answer').click(); await p.getByLabel('Starts event').selectOption('+');
+    const mod = () => p.locator('#side .item', { hasText: 'Mod details' }).click();
+    // Event, chain, flag and mod id move together, and the answer still starts the next chapter.
+    const check = async re => { await p.locator('#side .item', { hasText: 'Alpha, part 2' }).click(); const e = await json(); assert.match(await p.locator('.node.entry', { hasText: 'After' }).innerText(), /After “New answer”/);
+      const a = [e.id, e.chain.id, e.entry.trigger.flag].map(x => x.replace(/_alpha.*/, '')); assert.match(a[0], re); assert.equal(new Set(a).size, 1); await mod(); assert.equal(await p.getByLabel('Mod id').inputValue(), `com.${a[0].replace(/_/g, '-')}.quiet-mod`); return a[0]; };
+    const change = async (to, coded) => { await btn('Change what ids start with…').click(); await from.selectOption(to); if (to !== 'code') await code.setChecked(coded); await btn('Continue').click(); await btn('Change ids').click(); };
+    const one = await check(/^([a-z]\d){3}$/); assert.equal(await p.getByLabel('Author').inputValue(), 'Test Two'); await shot('ids-details'); await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'code'); await btn('Continue').click(); assert.equal(await check(/./), one);
+    for (const [to, coded, re] of [['mod', false, /^quiet_mod$/], ['mod', true, /^quiet_mod_[a-z0-9]{4}$/], ['author', false, /^test_two$/], ['code', true, /^([a-z]\d){3}$/], ['author', true, /^test_two_[a-z0-9]{4}$/], ['author', false, /^test_two$/], ['mod', false, /^quiet_mod$/]]) { await change(to, coded); await check(re); }
+    await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); assert.ok(!await code.isChecked()); await btn('Cancel').click();
+    await p.evaluate(() => { localStorage.removeItem('orion-ids'); localStorage.setItem('orion-codes', '1'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('every opened example gets its own code', async () => {
     const ids = [];
     for (let i = 0; i < 2; i++) { await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent)); await btn('JSON').click(); await p.waitForFunction(old => { const t = document.querySelector('#json')?.value; return t && !old.includes(JSON.parse(t).id); }, ids); ids.push((await json()).id); }
     assert.ok(ids.every(x => /^example_[a-z0-9]{4}_envoy_part1$/.test(x)) && ids[0] !== ids[1], ids.join());
-    await btn('Problems', false).click(); assert.match(await p.locator('#panel').innerText(), /No problems|Nothing|preview/i); await p.locator('#side .item', { hasText: 'Mod details' }).click(); await p.getByText('On. Every id in this mod').waitFor();
+    await btn('Problems', false).click(); assert.match(await p.locator('#panel').innerText(), /No problems|Nothing|preview/i); await p.locator('#side .item', { hasText: 'Mod details' }).click(); await p.getByText('Every id in this mod').waitFor();
   });
   await ok('make the ids of an older mod unique, and undo it', async () => {
     const dir = path.join(tmp, 'older'), ev = path.join(dir, 'content/Definitions/Events'); fs.mkdirSync(ev, { recursive: true }); fs.writeFileSync(path.join(dir, 'orion.mod.json'), JSON.stringify({ ...manifest, id: 'com.example.older', name: 'Older Mod', author: 'Example' }));
     for (const i of [0, 1]) fs.writeFileSync(path.join(ev, `example_envoy_part${i + 1}.json`), JSON.stringify(example('chain', i))); execFileSync('zip', ['-qr', path.join(tmp, 'older.zip'), 'older'], { cwd: tmp });
     await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), path.join(tmp, 'older.zip')); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Older Mod');
-    await btn('Mod details', false).click(); await btn('Make ids unique…').click(); await p.locator('dialog').getByText('Only do this before you publish').waitFor(); await shot('unique'); await btn('Change ids').click(); await p.getByText('On. Every id in this mod').waitFor(); await shot('unique-done');
+    await btn('Mod details', false).click(); await btn('Make ids unique…').click(); await p.locator('dialog').getByText('Only do this before you publish').waitFor(); await shot('unique'); await btn('Change ids').click(); await p.getByText('Every id in this mod').waitFor(); await shot('unique-done');
     await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); const e = await json(); assert.match(e.id, /^example_[a-z0-9]{4}_envoy_part2$/); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “Repair the ship”/);
     await btn('Undo').click(); await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); assert.equal((await json()).id, 'example_envoy_part2');
     await btn('Backups').click(); await p.getByText('Before new ids').waitFor(); await btn('Close').click();
@@ -267,7 +283,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.locator('.node.step').click(); await p.getByLabel('Title', { exact: true }).fill('Found Again'); await btn('Start rules').first().click(); await btn('Generate unique id').click(); await btn('Change id').click(); await is(id.replace('lost_code', 'found_again'));
     await btn('Undo').click(); await btn('Undo').click(); await btn('Start rules').first().click(); await is(id);
     await btn('Mod details', false).click(); const f = p.locator('[data-k=prefix]'), pre = await f.inputValue(); await f.fill('test_author'); await p.keyboard.press('Tab');
-    await p.getByRole('button', { name: /^(Restore code|Make ids unique…)$/ }).click(); await p.locator('dialog').getByRole('button', { name: /^(Restore code|Change ids)$/ }).click(); await p.getByText('On. Every id in this mod').waitFor(); assert.equal(await f.inputValue(), pre);
+    await p.getByRole('button', { name: /^(Restore code|Make ids unique…)$/ }).click(); await p.locator('dialog').getByRole('button', { name: /^(Restore code|Change ids)$/ }).click(); await p.getByText('Every id in this mod').waitFor(); assert.equal(await f.inputValue(), pre);
     await p.locator('#side .item', { hasText: 'Lost Code' }).click(); assert.equal((await json()).id, id); await btn('Edit').click(); await btn('Start rules').first().click(); await btn('Delete event').click();
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });

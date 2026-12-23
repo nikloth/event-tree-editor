@@ -165,28 +165,42 @@
 
   // A random code in the ids is the modder's choice. The last choice is remembered for the next mod.
   const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
-  function newProject() {
-    const code = h('input', { type: 'checkbox', checked: wantsCode(), onchange: () => sample() }), eg = h('p.hint');
+  const idStart = () => { try { return localStorage.getItem('orion-ids') || 'author'; } catch { return 'author'; } };
+  const cut40 = x => x.slice(0, 40).replace(/_+$/, '');
+  /* What the ids start with: the author, the mod or only a code. `author` and `mod` are functions, so the example follows what is typed. */
+  function idChoice(author, mod, name, coded) {
+    const eg = h('p.hint'), code = h('input', { type: 'checkbox', checked: coded, onchange: () => draw() });
+    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name'], ['code', 'Only the random code']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
+    const base = a => sel1.value === 'code' ? '' : cut40(sel1.value === 'mod' ? C.slug(mod(), a ? 'modname' : 'event_mod') : C.slug(author(), a ? 'yourname' : 'modder'));
+    const useCode = () => code.checked || sel1.value === 'code';
     // Event ids end in the event's own title, so the mod name is shown as the title of an event.
-    const sample = () => {
-      const title = name.value.trim() || 'Drifting Cargo', pre = C.slug(author.value, 'yourname').slice(0, 40).replace(/_+$/, '') + (code.checked ? '_k7x2' : '');
+    const draw = () => {
+      code.disabled = sel1.value === 'code'; if (code.disabled) code.checked = true;
+      const b = base(true), pre = !useCode() ? b : b ? b + '_k7x2' : 'k7x2m9', title = sel1.value !== 'mod' && mod().trim() || 'Drifting Cargo';
       eg.replaceChildren(`An event called “${title}” gets the id `, h('code', { style: 'overflow-wrap:anywhere' }, C.prefixed(C.slug(title, 'event'), pre).slice(0, 96)));
     };
+    draw();
+    return { draw, base, useCode, make: () => useCode() ? C.withCode(base()) : base(),
+      remember: () => { try { localStorage.setItem('orion-codes', useCode() ? '1' : '0'); localStorage.setItem('orion-ids', sel1.value); } catch {} },
+      el: h('div', null, h('div.lbl', null, 'Ids start with'), h('div', { style: 'margin-bottom:12px' }, sel1),
+        h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))), eg) };
+  }
+  function newProject() {
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
+    const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
     const go = () => {
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
-      try { localStorage.setItem('orion-codes', code.checked ? '1' : '0'); } catch {}
-      const own = C.slug(a, 'modder'), pre = code.checked ? C.withCode(own) : own.slice(0, 40).replace(/_+$/, ''), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
+      ids.remember();
+      const pre = ids.make(), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
       d.close(); openProject(p, false).then(() => newEvent());
     };
     const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
-      h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))),
-      eg),
+      ids.el),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
-    name.oninput = author.oninput = sample; sample();
+    name.oninput = author.oninput = ids.draw;
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
   }
   const blankProject = (n, a, pre, folder) => ({
@@ -353,7 +367,7 @@
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), false);
+      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode(idStart() === 'code' ? '' : 'modder') : 'modder', 'imported-events'), false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -1069,12 +1083,20 @@
         [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done + ' Undo brings the old ids back.'); } }, 'Change ids')]);
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
-    const remove = btn('Remove the code…', () => run(C.planPlainIds(P), 'Remove the code from the ids', 'The code is gone.'));
-    const head = h('h3', null, 'Random code in ids (optional)');
-    if (!coded) return [head, h('p.hint', null, `Off. Ids start with ${P.prefix}. That works well, as long as no other modder uses the same name. A code makes sure of it.`), row(btn('Make ids unique…', add))];
-    if (rowsOf(plan).length) return [head, h('p.hint', null, `On, but some ids do not start with ${coded}.`), row(btn('Make ids unique…', add), remove)];
-    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), remove)];
-    return [head, h('p.hint', null, `On. Every id in this mod starts with ${coded}, so it will not clash with other mods.`), row(remove)];
+    const choose = btn('Change what ids start with…', () => {
+      const now = P.prefix.replace(coded === P.prefix ? /_?[^_]+$/ : /$^/, ''), author = cut40(C.slug(P.manifest.author, 'modder')), mod = cut40(C.slug(P.manifest.name, 'event_mod'));
+      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', !now && coded ? 'code' : now === mod && now !== author ? 'mod' : 'author', !!coded);
+      const d = dialog('What ids start with', c.el, [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: () => {
+        d.close(); const keep = coded && c.useCode() && c.base() === coded.replace(/_?[^_]+$/, ''), q = C.planPrefix(P, keep ? coded : c.make());
+        if (!rowsOf(q).length && q.prefix === P.prefix) return toast('The ids already start with that.');
+        run(q, 'Change the ids?', `Ids start with ${q.prefix} now.`);
+      } }, 'Continue')]);
+    });
+    const head = h('h3', null, 'What ids start with');
+    if (!coded) return [head, h('p.hint', null, `Ids start with ${P.prefix}, without a random code. That works well, as long as no other mod uses the same name.`), row(btn('Make ids unique…', add), choose)];
+    if (rowsOf(plan).length) return [head, h('p.hint', null, `Ids start with ${coded}, but some do not have it yet.`), row(btn('Make ids unique…', add), choose)];
+    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), choose)];
+    return [head, h('p.hint', null, `Every id in this mod starts with ${coded}. The random code keeps them apart from other mods.`), row(choose)];
   }
   function renderMod() {
     const m = P.manifest, v = $('#view'); v.className = 'form'; $('#bar').replaceChildren(h('b', null, 'Mod details'));

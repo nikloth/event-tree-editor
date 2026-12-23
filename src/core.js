@@ -60,9 +60,12 @@ const Core = (() => {
   }
 
   /* ---- a short random code in every id, so mods by different people never share one ---- */
-  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}', CODED = new RegExp(`_${CODE}$`), CODED_ID = new RegExp(`^[a-z][a-z0-9_]*?_${CODE}(?=_)`);
+  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}';
+  // Without a name in front, the code must start with a letter and look like no word: letter, digit, three times.
+  const BARE = '(?:[a-z]\\d){3}', CODED = new RegExp(`(?:^${BARE}|_${CODE})$`), CODED_ID = new RegExp(`^(?:${BARE}|[a-z][a-z0-9_]*?_${CODE})(?=_)`), bareCode = x => new RegExp(`^${BARE}$`).test(x);
   function withCode(name) {
     const abc = 'abcdefghijklmnopqrstuvwxyz0123456789'; let c;
+    if (!name) return [...crypto.getRandomValues(new Uint32Array(6))].map((n, i) => i % 2 ? n % 10 : abc[n % 26]).join('');
     // A letter and a digit at least, so a code is not mistaken for a word or a year.
     do c = [...crypto.getRandomValues(new Uint32Array(4))].map(n => abc[n % 36]).join(''); while (!CODED.test('_' + c));
     return name.slice(0, 40).replace(/_+$/, '') + '_' + c;
@@ -84,36 +87,25 @@ const Core = (() => {
   }
   const hasCode = (p, id) => { const c = codedPrefix(p); return !!c && String(id).startsWith(c + '_'); };
   const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); Object.values(o).forEach(x => flagUses(x, cb)); } };
-  /* Which ids would change to carry the code. Flags that nothing here sets belong to the game or another mod and stay. */
-  function planUniqueIds(p) {
-    const from = p.prefix, to = codedPrefix(p) || withCode(from);
-    const rename = ids => {
-      const map = {}, taken = ids.filter(x => x.startsWith(to + '_'));
-      for (const id of new Set(ids)) {
-        if (!id || id.startsWith(to + '_')) continue;
-        const n = unique(prefixed(id, to, from).slice(0, 96), taken);
-        map[id] = n; taken.push(n);
-      }
+  /* Which ids would change so that all start with `to`. Flags that nothing here sets belong to the game or another mod and stay, unless they carry this mod's code. */
+  function planPrefix(p, to) {
+    const code = codedPrefix(p), froms = [...new Set([code, p.prefix].filter(Boolean))].sort((a, b) => b.length - a.length);
+    const change = id => {
+      const from = froms.find(x => id.startsWith(x + '_'));
+      if (id.startsWith(to + '_') && !(from && from.length > to.length)) return id;
+      return (from ? to + id.slice(from.length) : prefixed(id, to)).slice(0, 96);
+    };
+    const rename = all => {
+      const ids = [...new Set(all.filter(Boolean))], map = {}, taken = ids.filter(x => change(x) === x);
+      for (const id of ids) { const n = change(id); if (n !== id) taken.push(map[id] = unique(n, taken)); }
       return map;
     };
-    const set = []; p.events.forEach(e => flagUses(e.data, x => x.type === 'set_flag' && set.push(x.flag)));
-    const old = `com.${from.replace(/_/g, '-')}.`, mid = p.manifest.id || '';
-    return { prefix: to, modId: from !== to && mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
-      events: rename(p.events.map(e => e.data.id)), flags: rename(set), chains: rename(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
+    const flags = []; p.events.forEach(e => flagUses(e.data, x => (x.type === 'set_flag' || (code && x.flag.startsWith(code + '_'))) && flags.push(x.flag)));
+    const mid = p.manifest.id || '', part = x => `com.${x.replace(/_/g, '-')}.`, old = froms.map(part).find(x => mid.startsWith(x));
+    return { prefix: to, modId: old ? part(to) + mid.slice(old.length) : mid,
+      events: rename(p.events.map(e => e.data.id)), flags: rename(flags), chains: rename(p.events.map(e => e.data.chain?.id)) };
   }
-  /* The way back: the same ids without the code. Null when the mod has none. */
-  function planPlainIds(p) {
-    const from = codedPrefix(p); if (!from) return null;
-    const to = from.replace(/_[^_]+$/, ''), cut = ids => {
-      const map = {}, taken = ids.filter(x => !x.startsWith(from + '_'));
-      for (const id of new Set(ids)) if (id.startsWith(from + '_')) { const n = unique(to + id.slice(from.length), taken); map[id] = n; taken.push(n); }
-      return map;
-    };
-    const flags = []; p.events.forEach(e => flagUses(e.data, x => flags.push(x.flag)));
-    const old = `com.${from.replace(/_/g, '-')}.`, mid = p.manifest.id || '';
-    return { prefix: to, modId: mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
-      events: cut(p.events.map(e => e.data.id)), flags: cut(flags), chains: cut(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
-  }
+  const planUniqueIds = p => planPrefix(p, codedPrefix(p) || withCode(p.prefix));
   function applyUniqueIds(p, plan) {
     const to = (map, id) => has(map, id) ? map[id] : id;
     p.prefix = plan.prefix; p.manifest.id = plan.modId;
@@ -615,7 +607,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPlainIds, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, bareCode, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
