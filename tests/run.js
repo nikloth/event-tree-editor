@@ -148,6 +148,11 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     const n = await p.locator('.node').evaluateAll(ns => { const a = ns.map(n => n.getBoundingClientRect()); let c = 0; a.forEach((x, i) => a.slice(i + 1).forEach(y => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) c++; })); return c; });
     assert.equal(n, 0); assert.equal(await p.locator('.node.step').count(), N); await btn('Compare').click(); assert.ok(await p.locator('.route').count() > 5);
   });
+  await ok('every window from the top bar has a visible way out', async () => {
+    for (const [open, close] of [['Mods', 'Close'], ['Examples', 'Close'], ['Import', 'Cancel'], ['Backups', 'Close'], ['Export to ORION', 'Close'], ['+ New event', 'Cancel'], ['About and license', 'Close']]) {
+      await btn(open).click(); await p.locator('dialog').getByRole('button', { name: close, exact: true }).click(); assert.equal(await p.locator('dialog').count(), 0, open);
+    }
+  });
   await ok('controls stay inside the side panel', async () => { await p.locator('[data-node="entry"]').click(); await btn('+ Condition').click(); assert.ok(await p.evaluate(() => { const x = document.querySelector('#panel'); return x.scrollWidth <= x.clientWidth; })); });
   await ok('the website offers an update and keeps the work', async () => {
     const root = path.join(__dirname, '..'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), v1 = JSON.parse(fs.readFileSync(path.join(root, 'version.json'))).version, v2 = 'newversion01';

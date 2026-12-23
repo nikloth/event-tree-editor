@@ -202,7 +202,7 @@
     if (saveT) await autosave(); await saving;
     const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
     if (old) {
-      const a = await ask('You have opened this example before', 'Go on with your version, or start again from the original? Your version goes to Backups.', [['Start again', 'new'], ['Open my version', 'old', 1]]);
+      const a = await ask('You have opened this example before', 'Go on with your version, or start again from the original? Your version goes to Backups.', [['Cancel', null], ['Start again', 'new'], ['Open my version', 'old', 1]]);
       if (!a) return;
       if (a === 'old') return openProject(old, true);
       await putSnap(old, 'Before starting again', false); p.rev = old.rev; await openProject(p, true); return changed();
@@ -225,7 +225,7 @@
             d.close(); render(); projectsDialog();
           } }, 'Delete')))))
         : h('p', null, 'No mods in this browser yet.')),
-    [h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New event mod')]);
+    [h('button', { onclick: () => d.close() }, 'Close'), h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New event mod')]);
   }
   async function backupsDialog() {
     if (!db) return toast('This browser gives no storage, so there are no backups. Use Save file.', true);
