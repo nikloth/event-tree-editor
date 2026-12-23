@@ -17,6 +17,8 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   const saved = () => p.waitForFunction(() => /Autosave(d| on)/.test(document.querySelector('#top .status')?.textContent));
   const json = async () => { await btn('JSON').click(); return JSON.parse(await p.locator('#json').inputValue()); };
   await p.goto(page0);
+  // Most tests use the author name and a code; the default has a test of its own.
+  await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); });
 
   await ok('core: the examples have no errors and survive export unchanged', async () => {
     const evs = [example('decision'), example('branching'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i))];
@@ -234,13 +236,14 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     const coded = await before(); assert.match(JSON.parse(coded).id, /^test_two_[a-z0-9]{4}_zzz$/); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “New answer”/);
     await mod(); await btn('Change what ids start with…').click(); await box.uncheck(); await btn('Continue').click(); await btn('Change ids').click(); await p.getByText('Ids start with test_two, without').waitFor(); assert.equal(await before(), plain); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “New answer”/);
     // The choice is remembered for the next mod.
-    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); assert.ok(!await box.isChecked()); await box.check(); await p.evaluate(() => localStorage.setItem('orion-codes', '1')); await btn('Cancel').click();
+    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); assert.ok(!await box.isChecked()); await box.check(); await p.evaluate(() => localStorage.setItem('orion-code', '1')); await btn('Cancel').click();
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
-  await ok('ids can start with the author or the mod, for new and existing mods', async () => {
+  await ok('ids can start with the author, the mod or both, for new and existing mods', async () => {
     await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Quiet Mod'); await p.getByLabel('Author').fill('Test Two');
     const code = p.getByLabel('Add a random code'), from = p.getByLabel('Ids start with'), says = async re => assert.match(await p.locator('dialog').innerText(), re);
-    await code.uncheck(); await from.selectOption('mod'); await says(/Key: quiet_mod\s/); await code.check(); await says(/Key: quiet_mod_[a-z0-9]{4}\s/); await shot('ids-mod');
+    await btn('Cancel').click(); await p.evaluate(() => { localStorage.removeItem('orion-key'); localStorage.removeItem('orion-code'); }); await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Quiet Mod'); await p.getByLabel('Author').fill('Test Two');
+    assert.equal(await from.inputValue(), 'mod'); assert.ok(!await code.isChecked()); await says(/Key: quiet_mod\s/); await shot('ids-default'); await from.selectOption('both'); await code.check(); await says(/Key: test_two_quiet_mod_[a-z0-9]{4}\s/); await shot('ids-both'); await code.uncheck(); await says(/Key: test_two_quiet_mod\s/); await from.selectOption('mod'); await says(/Key: quiet_mod\s/); await code.check(); await says(/Key: quiet_mod_[a-z0-9]{4}\s/); await shot('ids-mod');
     const key = await p.locator('dialog code').innerText(); await btn('Create mod').click();
     await p.getByLabel('Event title').fill('Alpha'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click(); assert.equal((await json()).id, key + '_alpha'); await btn('Edit').click(); await btn('+ Add answer').click(); await p.getByLabel('Starts event').selectOption('+');
     const mod = () => p.locator('#side .item', { hasText: 'Mod details' }).click();
@@ -249,9 +252,9 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
       const a = [e.id, e.chain.id, e.entry.trigger.flag].map(x => x.replace(/_alpha.*/, '')); assert.match(a[0], re); assert.equal(new Set(a).size, 1); await mod(); assert.equal(await p.getByLabel('Mod id').inputValue(), `com.${a[0].replace(/_/g, '-')}.quiet-mod`); return a[0]; };
     let promised; const change = async (to, coded) => { await btn('Change what ids start with…').click(); await from.selectOption(to); await code.setChecked(coded); promised = await p.locator('dialog code').innerText(); await btn('Continue').click(); await btn('Change ids').click(); };
     const one = await check(/^quiet_mod_[a-z0-9]{4}$/); assert.equal(await p.getByLabel('Author').inputValue(), 'Test Two'); await shot('ids-details'); await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); await btn('Continue').click(); assert.equal(await check(/./), one);
-    for (const [to, coded, re] of [['mod', false, /^quiet_mod$/], ['mod', true, /^quiet_mod_[a-z0-9]{4}$/], ['author', false, /^test_two$/], ['author', true, /^test_two_[a-z0-9]{4}$/], ['author', false, /^test_two$/], ['mod', false, /^quiet_mod$/]]) { await change(to, coded); assert.equal(await check(re), promised); }
+    for (const [to, coded, re] of [['mod', false, /^quiet_mod$/], ['mod', true, /^quiet_mod_[a-z0-9]{4}$/], ['author', false, /^test_two$/], ['both', true, /^test_two_quiet_mod_[a-z0-9]{4}$/], ['author', true, /^test_two_[a-z0-9]{4}$/], ['both', false, /^test_two_quiet_mod$/], ['author', false, /^test_two$/], ['mod', false, /^quiet_mod$/]]) { await change(to, coded); assert.equal(await check(re), promised); }
     await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); assert.ok(!await code.isChecked()); await btn('Cancel').click();
-    await p.evaluate(() => { localStorage.removeItem('orion-ids'); localStorage.setItem('orion-codes', '1'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+    await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('every opened example gets its own code', async () => {
     const ids = [];

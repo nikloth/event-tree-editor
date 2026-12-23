@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="8b442fc9da1f">
+<meta name="app-version" content="b80d03764392">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -1067,22 +1067,24 @@ const Examples = (() => {
   });
 
   // A random code in the ids is the modder's choice. The last choice is remembered for the next mod.
-  const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
-  const idStart = () => { try { return localStorage.getItem('orion-ids') === 'mod' ? 'mod' : 'author'; } catch { return 'author'; } };
-  const cut40 = x => x.slice(0, 40).replace(/_+$/, '');
-  /* What the ids start with: the author or the mod. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
+  const wantsCode = () => { try { return localStorage.getItem('orion-code') === '1'; } catch { return false; } };
+  const idStart = () => { try { return localStorage.getItem('orion-key') || 'mod'; } catch { return 'mod'; } };
+  const cutTo = (x, n) => x.slice(0, n).replace(/_+$/, '');
+  /* Both names are kept short enough to leave room for the event's title. */
+  const idName = (kind, author, mod) => { const a = C.slug(author, 'modder'), m = C.slug(mod, 'event_mod'); return kind === 'both' ? cutTo(a, 20) + '_' + cutTo(m, 24) : cutTo(kind === 'mod' ? m : a, 40); };
+  /* What the ids start with: the author, the mod or both. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
   function idChoice(author, mod, name, coded, now) {
     const four = now ? now.slice(-4) : C.withCode('x').slice(2);
     const eg = h('p.hint'), code = h('input', { type: 'checkbox', checked: coded, onchange: () => draw() });
-    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
-    const base = () => cut40(sel1.value === 'mod' ? C.slug(mod(), 'event_mod') : C.slug(author(), 'modder'));
+    const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['mod', 'Mod name'], ['both', 'Author and mod name'], ['author', 'Author name']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
+    const base = () => idName(sel1.value, author(), mod());
     const make = () => base() + (code.checked ? '_' + four : '');
     const draw = () => {
       eg.replaceChildren('Key: ', h('code', { style: 'overflow-wrap:anywhere' }, make()));
     };
     draw();
     return { draw, make,
-      remember: () => { try { localStorage.setItem('orion-codes', code.checked ? '1' : '0'); localStorage.setItem('orion-ids', sel1.value); } catch {} },
+      remember: () => { try { localStorage.setItem('orion-code', code.checked ? '1' : '0'); localStorage.setItem('orion-key', sel1.value); } catch {} },
       el: h('div', null, h('div.lbl', null, 'Ids start with'), h('div', { style: 'margin-bottom:12px' }, sel1),
         h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))), eg) };
   }
@@ -1985,8 +1987,8 @@ const Examples = (() => {
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
-      const now = P.prefix.replace(coded === P.prefix ? /_?[^_]+$/ : /$^/, ''), author = cut40(C.slug(P.manifest.author, 'modder')), mod = cut40(C.slug(P.manifest.name, 'event_mod'));
-      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', now === mod && now !== author ? 'mod' : 'author', !!coded, coded);
+      const now = P.prefix.replace(coded === P.prefix ? /_?[^_]+$/ : /$^/, ''), kind = ['mod', 'author', 'both'].find(x => now === idName(x, P.manifest.author, P.manifest.name)) || 'mod';
+      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', kind, !!coded, coded);
       const d = dialog('What ids start with', c.el, [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: () => {
         d.close(); const q = C.planPrefix(P, c.make());
         if (!rowsOf(q).length && q.prefix === P.prefix) return toast('The ids already start with that.');

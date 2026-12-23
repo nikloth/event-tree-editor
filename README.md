@@ -19,7 +19,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Problems:** checks the rules in the public guide as you type.
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
-- **Unique ids, if you want them:** a new mod can put a short random code in its ids, so mods by different people do not clash. Ids start with your author name or the mod's name. You choose when you make the mod, and can change it later in **Mod details**, before you publish. The rest of an event's id follows its title until you export the mod.
+- **Ids you choose:** ids start with the mod's name. You can use your author name instead, or both, and add a short random code so mods by different people do not clash. Change it any time before you publish, in **Mod details**. The rest of an event's id follows its title until you export the mod.
 - **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes chance and waiting time so events start quickly.
 - **Import:** event JSON files, mod ZIPs, mod folders and project files. You can also drop files on the page.
 
