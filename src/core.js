@@ -231,7 +231,7 @@ const Core = (() => {
       const finish = (end, p = path, k = picks, t = total) => out.push({ path: p, picks: k, total: t, ticks, end });
       if (!has(ev.steps, name)) return finish('Broken link: ' + name);
       const s = ev.steps[name], here = [...path, 's:' + name];
-      if (seen.includes(name)) return finish('Loops back to ' + (s.title || name), here);
+      if (seen.includes(name)) { finish('Loops back to ' + (s.title || name), here); out[out.length - 1].loop = true; return; }
       const seen2 = [...seen, name];
       if (s.kind === 'choice') {
         (s.choices || []).forEach((c, i) => {
@@ -263,6 +263,35 @@ const Core = (() => {
       }
     };
     return ev.entry?.trigger ? go(ev.entry.trigger) : true;
+  }
+
+  /* What can follow once an event has ended with these flags set: sure (yes), or only after certain earlier chapters (maybe). */
+  function follows(events, e, flags) {
+    const ev = e.data, ch = Math.max(...chaptersOf(ev)), chain = ev.chain?.id, inChain = x => chain && x.data.chain?.id === chain;
+    const have = new Set([...flags, ...needs(ev)]), earlier = new Set(), yes = [], maybe = [];
+    events.forEach(x => { if (x !== e && !(inChain(x) && chapterOf(x.data) >= ch)) eachEffect(x.data, f => f.type === 'set_flag' && earlier.add(f.flag)); });
+    const never = { has: f => !earlier.has(f) };
+    for (const x of events) {
+      if (x === e) continue;
+      const n = needs(x.data), hit = n.some(f => flags.has(f)), later = inChain(x) && chapterOf(x.data) > ch;
+      if (!(hit || later) || canStart(x.data, have, never) === false) continue;
+      (hit || !n.length ? yes : maybe).push(x);
+    }
+    const by = (a, b) => chapterOf(a.data) - chapterOf(b.data);
+    return { yes: yes.sort(by), maybe: maybe.sort(by) };
+  }
+  const flagsOf = total => new Set(Object.keys(total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2)));
+  /* For every place where an event can end: does the whole story end there, or does something follow? */
+  function outcomes(events, e) {
+    const map = {};
+    for (const x of routes(e.data, 500).list) {
+      if (x.loop || !x.path.length) continue;
+      const key = x.path[x.path.length - 1], o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, flagsOf(x.total));
+      if (f.yes.length) o.goes = true; else o.ends = true;
+      if (f.maybe.length && !f.yes.length) o.goes = true;
+      (f.yes.length ? f.yes : f.maybe).forEach(n => o.next.add(n));
+    }
+    return map;
   }
 
   /* ---- export ---- */
@@ -485,6 +514,6 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, needs, answersOf, linksInto, linksFrom, link, unlink,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

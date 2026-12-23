@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="50bdde0d432e">
+<meta name="app-version" content="7faec36b1ad4">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -110,7 +110,8 @@ main>*{min-height:0;min-width:0}
 .line input.num:not([type=radio]):not([type=checkbox]){width:96px;flex:none}.line select,.line input{flex:1}
 .linkbox{border:1px solid #4a4575;border-radius:7px;background:#15132a;padding:9px 11px;margin:0 0 14px}.linkbox .lbl{color:#c9c4f2}
 .linkrow{display:flex;gap:4px;align-items:center;margin-bottom:6px}.linkrow .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;background:#211e38;border-color:#4a4575}
-.node .starts{color:#bdb6f5}
+.node .starts,.out.starts{color:#bdb6f5}
+.out{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.out.fin{color:#f4f7f9}.out.maybe{color:var(--yellow)}
 .group{border-left:2px solid var(--line2);padding:4px 0 4px 10px;margin:0 0 8px}
 .prob{display:block;width:100%;text-align:left;white-space:normal;margin-bottom:6px;border-left:3px solid var(--red)}
 .prob.warn{border-left-color:var(--yellow)}.prob.info{border-left-color:var(--cyan)}
@@ -414,7 +415,7 @@ const Core = (() => {
       const finish = (end, p = path, k = picks, t = total) => out.push({ path: p, picks: k, total: t, ticks, end });
       if (!has(ev.steps, name)) return finish('Broken link: ' + name);
       const s = ev.steps[name], here = [...path, 's:' + name];
-      if (seen.includes(name)) return finish('Loops back to ' + (s.title || name), here);
+      if (seen.includes(name)) { finish('Loops back to ' + (s.title || name), here); out[out.length - 1].loop = true; return; }
       const seen2 = [...seen, name];
       if (s.kind === 'choice') {
         (s.choices || []).forEach((c, i) => {
@@ -446,6 +447,35 @@ const Core = (() => {
       }
     };
     return ev.entry?.trigger ? go(ev.entry.trigger) : true;
+  }
+
+  /* What can follow once an event has ended with these flags set: sure (yes), or only after certain earlier chapters (maybe). */
+  function follows(events, e, flags) {
+    const ev = e.data, ch = Math.max(...chaptersOf(ev)), chain = ev.chain?.id, inChain = x => chain && x.data.chain?.id === chain;
+    const have = new Set([...flags, ...needs(ev)]), earlier = new Set(), yes = [], maybe = [];
+    events.forEach(x => { if (x !== e && !(inChain(x) && chapterOf(x.data) >= ch)) eachEffect(x.data, f => f.type === 'set_flag' && earlier.add(f.flag)); });
+    const never = { has: f => !earlier.has(f) };
+    for (const x of events) {
+      if (x === e) continue;
+      const n = needs(x.data), hit = n.some(f => flags.has(f)), later = inChain(x) && chapterOf(x.data) > ch;
+      if (!(hit || later) || canStart(x.data, have, never) === false) continue;
+      (hit || !n.length ? yes : maybe).push(x);
+    }
+    const by = (a, b) => chapterOf(a.data) - chapterOf(b.data);
+    return { yes: yes.sort(by), maybe: maybe.sort(by) };
+  }
+  const flagsOf = total => new Set(Object.keys(total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2)));
+  /* For every place where an event can end: does the whole story end there, or does something follow? */
+  function outcomes(events, e) {
+    const map = {};
+    for (const x of routes(e.data, 500).list) {
+      if (x.loop || !x.path.length) continue;
+      const key = x.path[x.path.length - 1], o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, flagsOf(x.total));
+      if (f.yes.length) o.goes = true; else o.ends = true;
+      if (f.maybe.length && !f.yes.length) o.goes = true;
+      (f.yes.length ? f.yes : f.maybe).forEach(n => o.next.add(n));
+    }
+    return map;
   }
 
   /* ---- export ---- */
@@ -668,7 +698,7 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, needs, answersOf, linksInto, linksFrom, link, unlink,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
 </script>
@@ -1282,7 +1312,7 @@ const Examples = (() => {
 
   /* ================= drawing: tree ================= */
   // Trees grow downwards: "level" is the row, "cc" the middle of a box from left to right.
-  const ROW = 126, W = 208, HS = 88, HA = 62, GAP = 18;
+  const ROW = 126, W = 208, HS = 88, HA = 78, GAP = 18;
   function layout(ev) {
     const steps = ev.steps, kidsOf = n => { const s = steps[n]; return s.kind === 'choice' && s.choices ? null : [...new Set(C.nextsOf(s))].filter(x => has(steps, x)); };
     // Longest way from the start decides the column, so a shared ending sits after everything that leads to it.
@@ -1329,7 +1359,7 @@ const Examples = (() => {
     const at = {}, y0 = all ? 84 : 24, HEAD = 58; let left = 24, height = 0;
     const line = (d, color, w, dash, cls) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color); p.setAttribute('stroke-width', w); if (dash) p.setAttribute('stroke-dasharray', dash); if (cls) p.setAttribute('class', cls); svg.append(p); };
     for (const { uid, data: ev } of list) {
-      const L = layout(ev), mine = uid === sel.uid, on = play ? play.paths[uid] || null : mine ? lit : null;
+      const L = layout(ev), outs = C.outcomes(P.events, P.events.find(e => e.uid === uid)), mine = uid === sel.uid, on = play ? play.paths[uid] || null : mine ? lit : null;
       if (all) svg.before(h('div.frame', { class: (ev.chain ? 'inchain' : '') + (mine ? ' cur' : ''), style: `left:${left - 14}px;top:14px;width:${L.w - GAP + 28}px;height:${HEAD + L.h + 6}px` },
         h('div.fh', null, ev.chain ? h('span.chno', null, C.chaptersOf(ev).join(', ')) : null, h('div', null, h('b', null, C.evTitle(ev)), h('small', null, ev.chain ? `${chapterText(ev)} of ${ev.chain.chapters}, ${ev.chain.title}` : 'Single event')))));
       const pos = {}; L.nodes.forEach(n => { pos[n.key] = n; n.ax = left + n.cc - W / 2; n.ay = y0 + n.level * ROW + HS / 2; at[uid + n.key] = n; });
@@ -1339,7 +1369,7 @@ const Examples = (() => {
         line(isBack ? `M${p.ax + W},${p.ay} C${rx},${p.ay} ${rx},${q.ay} ${q.ax + W},${q.ay}` : `M${x1},${y1} C${x1},${y1 + m} ${x2},${y2 - m} ${x2},${y2}`,
           good ? '#e2c05f' : '#4a5b65', good ? 3 : 1.5, isBack ? '5 4' : null);
       }
-      for (const n of L.nodes) stage.append(...nodeEls(uid, ev, n, on));
+      for (const n of L.nodes) stage.append(...nodeEls(uid, ev, n, on, outs));
       left += L.w + 50; height = Math.max(height, L.h);
     }
     // Which answer unlocks which event.
@@ -1356,7 +1386,15 @@ const Examples = (() => {
     const ww = left, hh = y0 + height + 10; world.dataset.w = ww; world.dataset.h = hh; stage.style.width = ww + 'px'; stage.style.height = hh + 'px';
     v.replaceChildren(list.length ? world : h('div.empty', null, 'Make an event to see its tree here.')); setZoom(zoom, true); [v.scrollLeft, v.scrollTop] = keep;
   }
-  function nodeEls(uid, ev, n, path) {
+  const nextName = e => e.data.chain ? `chapter ${C.chapterOf(e.data)}` : `“${C.evTitle(e.data)}”`;
+  /* o comes from C.outcomes. The same words are used in the tree, the answer form and Compare. */
+  function outcomeText(o, ev) {
+    if (!o) return null;
+    const next = [...o.next].map(nextName).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2).join(' or ').replace(/^(chapter \d+ or )chapter /, '$1');
+    return !o.goes ? { cls: 'fin', text: ev.chain ? '■ Whole story ends' : '■ Story ends' } : !o.ends ? { cls: 'starts', text: `→ Goes on to ${next}` } : { cls: 'maybe', text: `◆ Ends or goes to ${next}`, why: 'It depends on the answers picked before this.' };
+  }
+  const outcomeEl = (o, ev) => { const t = outcomeText(o, ev); return t && h('span.out', { class: t.cls, title: t.why || '' }, t.text); };
+  function nodeEls(uid, ev, n, path, outs) {
     const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
     const dim = path && path.length && !n.entry && !path.includes(n.key) ? ' dim' : path && path.length ? ' lit' : '';
     const bad = f => problems.some(p => p.lvl === 'error' && p.uid === uid && f(p)) ? ' bad' : '';
@@ -1369,15 +1407,15 @@ const Examples = (() => {
     }
     const s = ev.steps[n.step];
     if (n.choice != null) {
-      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + (x => x.data.chain ? 'starts chapter ' + C.chapterOf(x.data) : 'starts ' + C.evTitle(x.data))(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
+      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => c.next || e.type !== 'set_flag' || !starts.some(x => C.needs(x.data).includes(e.flag))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + (x => x.data.chain ? 'chapter ' + C.chapterOf(x.data) : 'starts ' + C.evTitle(x.data))(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
       const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
-        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect', c.next || starts.length ? '' : ' · ends story'))];
+        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect'), c.next ? null : outcomeEl(outs[n.key], ev))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
       return out;
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
     const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
-      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', null, s.text || (s.kind === 'wait' ? '' : 'No text yet')))];
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
     if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
     return out;
@@ -1583,10 +1621,12 @@ const Examples = (() => {
   function startsBox(ev, n, c, i, k) {
     const a = { uid: sel.uid, ev, c }, on = C.linksFrom(P.events, sel.uid, c), ch = C.chapterOf(ev), same = e => ev.chain && e.data.chain?.id === ev.chain.id;
     const rest = P.events.filter(e => e.uid !== sel.uid && !on.includes(e) && C.needs(e.data).length < 2 && !(same(e) && C.chapterOf(e.data) <= ch)).sort((x, y) => (same(y) ? 1 : 0) - (same(x) ? 1 : 0) || C.chapterOf(x.data) - C.chapterOf(y.data));
+    const out = c.next ? null : outcomeText(C.outcomes(P.events, P.events.find(e => e.uid === sel.uid))[`c:${n}:${i}`], ev);
     return h('div.linkbox', null, h('div.lbl', null, ev.chain ? 'Starts the next chapter' : 'Starts another event later'),
       on.map(e => linkRow('→ ' + evLabel(e), () => select(e.uid, 'entry'), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
       h('select', { 'data-k': k + 'starts', 'aria-label': 'Starts event', value: '', onchange: x => { const v = x.target.value; if (v === '+') return continueLater(ev, n, i); const e = P.events.find(y => y.uid === v); if (e) { edit(() => C.link(P.events, a, e)); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`); } } },
-        h('option', { value: '' }, on.length ? 'Start one more…' : 'Nothing, choose…'), rest.map(e => h('option', { value: e.uid }, evLabel(e))), h('option', { value: '+' }, `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`)));
+        h('option', { value: '' }, on.length ? 'Start one more…' : 'Nothing, choose…'), rest.map(e => h('option', { value: e.uid }, evLabel(e))), h('option', { value: '+' }, `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`)),
+      out ? h('p.hint', null, 'After this answer: ', h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : '') : null);
   }
   /* Answers in other events that start this one. */
   function startedByBox(e) {
@@ -1671,9 +1711,10 @@ const Examples = (() => {
   }
   /* ---- compare ---- */
   function routesPanel(ev) {
-    const r = C.routes(ev);
+    const r = C.routes(ev), me = P.events.find(e => e.data === ev);
+    const after = x => { const f = C.follows(P.events, me, C.flagsOf(x.total)); return { goes: !!(f.yes.length || f.maybe.length), ends: !f.yes.length, next: new Set(f.yes.length ? f.yes : f.maybe) }; };
     return [h('h2', null, `${r.list.length}${r.cut ? '+' : ''} way${r.list.length === 1 ? '' : 's'} through`), h('p.hint', { style: 'margin-bottom:12px' }, 'What each set of answers adds up to. Click one to light it up in the tree.'),
-      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${C.time(x.ticks)}` : ''}`)); }),
+      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${C.time(x.ticks)}` : ''}`), x.loop ? null : outcomeEl(after(x), ev)); }),
       r.cut ? h('p.hint', null, `Only the first ${r.list.length} are listed.`) : null];
   }
   /* ---- json ---- */

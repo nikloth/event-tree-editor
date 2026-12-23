@@ -160,13 +160,28 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     for (const t of ['Beta', 'Gamma']) { await p.locator('#side .gap').first().click(); await p.getByLabel('Event title').fill(t); await p.getByLabel('Which answer leads here?').selectOption(''); await btn('Create event').click(); await btn('+ Add answer').click(); }
     assert.match(await p.locator('#side .chain').innerText(), /Beta[\s\S]*to check[\s\S]*Gamma[\s\S]*to check/);
     await p.locator('#side .item', { hasText: 'Beta' }).click(); await p.getByLabel('Started by answer').selectOption({ label: 'Chapter 1: Go north' }); await shot('started-by'); assert.match(await p.locator('.linkrow').innerText(), /Chapter 1: Go north/);
-    await p.locator('#side .item', { hasText: 'Alpha' }).click(); await p.locator('.node.ans', { hasText: 'Go south' }).click(); await p.getByLabel('Starts event').selectOption({ label: 'Chapter 2: Beta' }); await shot('starts'); assert.match(await p.locator('.node.ans', { hasText: 'Go south' }).innerText(), /starts chapter 2/);
+    await p.locator('#side .item', { hasText: 'Alpha' }).click(); await p.locator('.node.ans', { hasText: 'Go south' }).click(); await p.getByLabel('Starts event').selectOption({ label: 'Chapter 2: Beta' }); await shot('starts'); assert.match(await p.locator('.node.ans', { hasText: 'Go south' }).innerText(), /Goes on to chapter 2/);
     await btn('Remove link').click(); assert.equal(await p.locator('.linkrow').count(), 0);
     await p.locator('#side .item', { hasText: 'Gamma' }).click(); await p.getByLabel('Started by answer').selectOption({ label: 'Chapter 2: New answer' });
     await p.locator('#side .item', { hasText: 'Alpha' }).click(); await btn('Play event').click(); await p.locator('.ga button', { hasText: 'Go north' }).click(); assert.equal(await p.locator('.nextch').count(), 1); assert.match(await p.locator('.nextch').innerText(), /chapter 2: Beta/);
     await btn('Back one step').click(); await p.locator('.ga button', { hasText: 'Go south' }).click(); assert.equal(await p.locator('.nextch').count(), 0); assert.match(await p.locator('#panel').innerText(), /Chapter 2: Beta does not start/);
     await btn('See what starts it').click(); assert.equal(await p.locator('.linkrow').count(), 1);
     for (const t of ['Gamma', 'Beta', 'Alpha']) { await p.locator('#side .item', { hasText: t }).click(); await btn('Delete event').click(); }
+  });
+  await ok('every ending says if the whole story ends or what follows', async () => {
+    const out = await p.evaluate(() => {
+      const ch = n => ({ chain: { id: 'c', title: 'C', chapters: 3 }, n }), c = (id, x) => ({ id, text: id, preview: 'x', ...x }), set = f => ({ effects: [{ type: 'set_flag', flag: f }] });
+      const mk = (uid, n, trigger, steps) => ({ uid, data: { schema_version: 1, id: uid, start: 's', entry: { scope: 'faction', ...(trigger ? { trigger } : {}) }, chain: ch().chain, steps: { ...steps, s: { kind: 'choice', chapter: n, title: uid, fallback: 'x', choices: steps.s } } } }), need = flag => ({ type: 'has_flag', flag });
+      const E = [mk('one', 1, null, { s: [c('go', { ...set('f2'), next: 'end' }), c('x', { next: 'end' }), c('stop'), c('skip', set('f3'))], end: { kind: 'end', title: 'e' } }),
+        mk('two', 2, need('f2'), { s: [c('on', set('f3')), c('x')] }), mk('three', 3, need('f3'), { s: [c('x')] })];
+      return E.map(e => Object.fromEntries(Object.entries(Core.outcomes(E, e)).map(([k, o]) => [k, (o.goes ? 'goes ' + [...o.next].map(x => x.uid) : '') + (o.ends ? ' ends' : '')])));
+    });
+    // Chapter 1 has an answer that skips to chapter 3, so leaving chapter 2 without its flag may still go on.
+    assert.deepEqual(out, [{ 's:end': 'goes two ends', 'c:s:2': ' ends', 'c:s:3': 'goes three' }, { 'c:s:0': 'goes three', 'c:s:1': 'goes three ends' }, { 'c:s:0': ' ends' }]);
+    await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await btn('Whole chain').click();
+    const t = x => p.locator('.node', { hasText: x }).last().innerText(); assert.match(await t('Turn them away'), /Whole story ends/); assert.match(await t('Safe Travels'), /Goes on to chapter 2/); assert.match(await t('Accept the cargo'), /Whole story ends/); await shot('endings');
+    await btn('This event').click(); await btn('Compare').click(); assert.match(await p.locator('.route').first().innerText(), /Goes on to chapter 2/); assert.match(await p.locator('.route').nth(1).innerText(), /Whole story ends/); await shot('compare-chain');
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('joining a chain takes a free chapter, and a new first step keeps it', async () => {
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Delta'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click();
