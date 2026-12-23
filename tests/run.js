@@ -232,6 +232,16 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('This event').click(); await btn('Compare').click(); assert.match(await p.locator('.route').first().innerText(), /Goes on to chapter 2/); assert.match(await p.locator('.route').nth(1).innerText(), /Whole story ends/); await shot('compare-chain');
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
+  await ok('two events in one chapter are told apart by title', async () => {
+    await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await btn('Whole chain').click();
+    const box = x => p.locator('.node:not([data-node=entry])', { hasText: x }).last().innerText(); assert.match(await box('Safe Travels'), /Goes on to chapter 2/);
+    await p.locator('.node.step', { hasText: 'Decision' }).first().click(); await btn('+ Add answer').click(); await p.getByLabel('What the player clicks').fill('Rob the ship'); await p.keyboard.press('Tab');
+    await p.getByLabel('Starts event').selectOption('+'); await p.getByLabel('Title', { exact: true }).fill("The Envoy's Revenge"); await p.keyboard.press('Tab'); await btn('Fit').click(); await shot('two-second');
+    assert.match(await box('Rob the ship'), /→ “The Envoy's Revenge”/); assert.match(await box('Safe Travels'), /→ “The Envoy Returns”/); assert.match(await box('Repair the ship'), /→ “The Envoy Returns”/);
+    await p.locator('#side .item', { hasText: 'The Stranded Envoy' }).click(); await btn('Compare').click(); assert.match(await p.locator('#panel').innerText(), /Goes on to “The Envoy's Revenge”/);
+    await btn('This event').click(); await btn('Fit').click(); await shot('two-second-event');
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
   await ok('joining a chain takes a free chapter, and a new first step keeps it', async () => {
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Delta'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click();
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Echo'); await btn('Create event').click(); await btn('Start rules').first().click(); await p.getByLabel('Part of a longer story').selectOption({ label: 'Delta' });

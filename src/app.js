@@ -611,14 +611,20 @@
     const ww = left, hh = y0 + height + 10; world.dataset.w = ww; world.dataset.h = hh; stage.style.width = ww + 'px'; stage.style.height = hh + 'px';
     v.replaceChildren(list.length ? world : h('div.empty', null, 'Make an event to see its tree here.')); setZoom(zoom, true); [v.scrollLeft, v.scrollTop] = keep;
   }
-  const nextName = e => e.data.chain ? `chapter ${C.chapterOf(e.data)}` : `“${C.evTitle(e.data)}”`;
+  /* A chapter number is enough, unless two events of the chain share it. */
+  const sharesChapter = e => P.events.some(x => x !== e && x.data.chain?.id === e.data.chain.id && C.chapterOf(x.data) === C.chapterOf(e.data));
+  const nextName = e => e.data.chain && !sharesChapter(e) ? `chapter ${C.chapterOf(e.data)}` : `“${C.evTitle(e.data)}”`;
   /* o comes from C.outcomes. The same words are used in the tree, the answer form and Compare. */
   function outcomeText(o, ev) {
     if (!o) return null;
     const next = [...o.next].map(nextName).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2).join(' or ').replace(/^(chapter \d+ or )chapter /, '$1');
     return !o.goes ? { cls: 'fin', text: ev.chain ? '■ Whole story ends' : '■ Story ends' } : !o.ends ? { cls: 'starts', text: `→ Goes on to ${next}` } : { cls: 'maybe', text: `◆ Ends or goes to ${next}`, why: 'It depends on the answers picked before this.' };
   }
-  const outcomeEl = (o, ev) => { const t = outcomeText(o, ev); return t && h('span.out', { class: t.cls, title: t.why || '' }, t.text); };
+  const outcomeEl = (o, ev, short) => {
+    const t = outcomeText(o, ev); if (!t) return null;
+    // Boxes in the tree are narrow, so a title there stands without the words before it.
+    return h('span.out', { class: t.cls, title: [t.text, t.why].filter(Boolean).join('. ') }, short && t.cls === 'starts' ? t.text.replace(/Goes on to (?=“)/, '') : t.text);
+  };
   function nodeEls(uid, ev, n, path, outs) {
     const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
     const dim = path && path.length && !n.entry && !path.includes(n.key) ? ' dim' : path && path.length ? ' lit' : '';
@@ -632,15 +638,15 @@
     }
     const s = ev.steps[n.step];
     if (n.choice != null) {
-      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => c.next || e.type !== 'set_flag' || !starts.some(x => C.needs(x.data).includes(e.flag))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + (x => x.data.chain ? 'chapter ' + C.chapterOf(x.data) : 'starts ' + C.evTitle(x.data))(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
+      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => c.next || e.type !== 'set_flag' || !starts.some(x => C.needs(x.data).includes(e.flag))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
       const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
-        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect'), c.next ? null : outcomeEl(outs[n.key], ev))];
+        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect'), c.next ? null : outcomeEl(outs[n.key], ev, true))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
       return out;
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
     const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
-      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev))];
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
     if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
     return out;
