@@ -73,12 +73,20 @@ const Core = (() => {
     const cut = [from, CODED.test(to) ? to.replace(/_[^_]+$/, '') : to, 'yourname'].find(x => id.startsWith(x + '_'));
     return `${to}_${cut ? id.slice(cut.length + 1) : id}`;
   }
-  /* The coded prefix that all these events share, or null. */
-  function sharedPrefix(events) { const a = events.map(e => CODED_ID.exec(e.data.id)?.[0]); return a[0] && a.every(x => x === a[0]) ? a[0] : null; }
+  /* The mod's code. If it was removed from the name field, look for it in the mod id and the events before making a new one. */
+  function codedPrefix(p) {
+    if (CODED.test(p.prefix)) return p.prefix;
+    const m = /^com\.([a-z0-9-]+)\./.exec(p.manifest.id || ''), mod = m && m[1].replace(/-/g, '_');
+    if (mod && CODED.test(mod) && ID_RE.test(mod)) return mod;
+    const n = {}; p.events.forEach(e => { const x = CODED_ID.exec(e.data.id)?.[0]; if (x) n[x] = (n[x] || 0) + 1; });
+    const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+    return top && n[top] * 2 >= p.events.length ? top : null;
+  }
+  const hasCode = (p, id) => { const c = codedPrefix(p); return !!c && String(id).startsWith(c + '_'); };
   const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); Object.values(o).forEach(x => flagUses(x, cb)); } };
   /* Which ids would change to carry the code. Flags that nothing here sets belong to the game or another mod and stay. */
   function planUniqueIds(p) {
-    const from = p.prefix, to = CODED.test(from) ? from : withCode(from);
+    const from = p.prefix, to = codedPrefix(p) || withCode(from);
     const rename = ids => {
       const map = {}, taken = ids.filter(x => x.startsWith(to + '_'));
       for (const id of new Set(ids)) {
@@ -556,7 +564,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, sharedPrefix, planUniqueIds, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

@@ -92,7 +92,10 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.deepEqual(l, ['star-stories/content/Definitions/Events/test_author_silent_beacon.json', 'star-stories/content/Definitions/Events/test_author_silent_beacon_part2.json', 'star-stories/orion.mod.json']);
   });
   await ok('save a project file, reload the page, work is still there', async () => {
-    proj = await down(() => btn('Save file').click()); await saved(); await p.reload(); await p.locator('.node').first().waitFor(); assert.match(await p.locator('#side').innerText(), /The payoff|Silent|Opening/);
+    proj = await down(() => btn('Save file').click()); await saved();
+    // The backup is written just after the download starts, so wait for it before leaving the page.
+    const stored = () => p.evaluate(() => new Promise((ok, no) => { const r = indexedDB.open('orion-event-manager'); r.onerror = no; r.onsuccess = () => { const q = r.result.transaction('snaps').objectStore('snaps').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.some(s => s.label === 'Saved')); }; }; }));
+    for (let i = 0; i < 50 && !await stored(); i++) await p.waitForTimeout(50); await p.reload(); await p.locator('.node').first().waitFor(); assert.match(await p.locator('#side').innerText(), /The payoff|Silent|Opening/);
   });
   await ok('restore a backup', async () => {
     await btn('Delete event').click(); await saved(); await btn('Backups').click(); await p.locator('dialog table').waitFor(); await shot('backups');
@@ -174,7 +177,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
       const has = flag => ({ type: 'has_flag', flag }), set = flag => ({ type: 'set_flag', flag });
       const q = { prefix: 'nik', manifest: { id: 'com.nik.m' }, events: [ev('nik_one', [has('base_game')], [set('nik_f'), set('loose')]), ev('two', [has('nik_f'), { type: 'negate', children: [has('loose')] }], [{ type: 'clear_flag', flag: 'nik_f' }])] };
       const plan = Core.planUniqueIds(q); Core.applyUniqueIds(q, plan); const k = plan.prefix, again = Core.planUniqueIds(q), codes = Array.from({ length: 300 }, () => Core.withCode('nik'));
-      return { k, text: JSON.stringify([q.manifest.id, ...q.events.map(e => [e.data.id, e.data.chain.id, e.data.entry.trigger, e.data.steps.s.choices[0].effects])]).replaceAll(k, 'K').replaceAll(k.replace('_', '-'), 'K'), again: [again.prefix === k, Object.keys({ ...again.events, ...again.flags, ...again.chains }).length], shared: Core.sharedPrefix(q.events) === k, linked: Core.linksInto(q.events, q.events[1]).length, codes: codes.every(c => /^nik_[a-z0-9]{4}$/.test(c)), many: new Set(codes).size, words: Core.sharedPrefix([ev('nik_test_a', [], []), ev('nik_2026_a', [], [])]) };
+      return { k, text: JSON.stringify([q.manifest.id, ...q.events.map(e => [e.data.id, e.data.chain.id, e.data.entry.trigger, e.data.steps.s.choices[0].effects])]).replaceAll(k, 'K').replaceAll(k.replace('_', '-'), 'K'), again: [again.prefix === k, Object.keys({ ...again.events, ...again.flags, ...again.chains }).length], shared: Core.codedPrefix({ ...q, prefix: 'nik' }) === k, linked: Core.linksInto(q.events, q.events[1]).length, codes: codes.every(c => /^nik_[a-z0-9]{4}$/.test(c)), many: new Set(codes).size, words: Core.codedPrefix({ prefix: 'nik', manifest: { id: 'com.nik.m' }, events: [ev('nik_test_a', [], []), ev('nik_2026_a', [], [])] }) };
     });
     assert.equal(o.text, JSON.stringify(['com.K.m', ['K_one', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'base_game' }] }, [{ type: 'set_flag', flag: 'K_f' }, { type: 'set_flag', flag: 'K_loose' }]], ['K_two', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'K_f' }, { type: 'negate', children: [{ type: 'has_flag', flag: 'K_loose' }] }] }, [{ type: 'clear_flag', flag: 'K_f' }]]]));
     assert.deepEqual(o.again, [true, 0]); assert.ok(o.shared && o.codes && o.many > 290); assert.equal(o.linked, 1); assert.equal(o.words, null);
@@ -185,6 +188,19 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); const e = await json(); assert.match(e.id, /^example_[a-z0-9]{4}_envoy_part2$/); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “Repair the ship”/);
     await btn('Undo').click(); await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); assert.equal((await json()).id, 'example_envoy_part2');
     await btn('Backups').click(); await p.getByText('Before unique ids').waitFor(); await btn('Close').click();
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
+  await ok('a lost code can be put back, for one event and for the mod', async () => {
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Star Stories' }).first().getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => /Star Stories/.test(document.querySelector('.proj').textContent));
+    await btn('+ New event').click(); await p.getByLabel('Event title').fill('Lost Code'); await btn('Create event').click(); const id = (await json()).id;
+    await btn('Edit').click(); await btn('Start rules').first().click(); assert.equal(await btn('Generate unique id').count(), 0);
+    const box = p.getByLabel('Event id', { exact: true }), is = v => p.waitForFunction(x => document.querySelector('[data-k=evid]').value === x, v), type = async v => { await box.fill(v); await p.keyboard.press('Tab'); };
+    await type('test_author_lost_code'); await p.getByText('Are you sure?').waitFor(); await btn('Cancel').click(); await is(id); await type(''); await is(id);
+    await type('test_author_lost_code'); await btn('Change id').click(); await shot('lost-code'); await btn('Generate unique id').click(); await shot('sure'); await btn('Cancel').click(); await is('test_author_lost_code');
+    await btn('Generate unique id').click(); await btn('Change id').click(); await is(id);
+    await btn('Mod details', false).click(); const f = p.locator('[data-k=prefix]'), pre = await f.inputValue(); await f.fill('test_author'); await p.keyboard.press('Tab');
+    await p.getByRole('button', { name: /^(Restore code|Make ids unique…)$/ }).click(); await p.locator('dialog').getByRole('button', { name: /^(Restore code|Change ids)$/ }).click(); await p.getByText('Every id in this mod starts with').waitFor(); assert.equal(await f.inputValue(), pre);
+    await p.locator('#side .item', { hasText: 'Lost Code' }).click(); assert.equal((await json()).id, id); await btn('Edit').click(); await btn('Start rules').first().click(); await btn('Delete event').click();
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('every ending says if the whole story ends or what follows', async () => {

@@ -315,7 +315,7 @@
       return openProject(proj, false);
     }
     if (manifest) {
-      const pre = C.sharedPrefix(evs) || C.slug(manifest.author, 'modder'), folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
+      const own = C.slug(manifest.author, 'modder'), pre = C.codedPrefix({ prefix: own, manifest, events: evs }) || own, folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
       const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder);
       p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs;
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
@@ -774,6 +774,13 @@
     return h('div.seg.wide', null, h('button', { class: on ? 'on' : '', onclick: () => select(sel.uid, 'entry') }, 'Start rules'),
       h('button', { class: on ? '' : 'on', disabled: !has(ev.steps, back), onclick: () => on && select(sel.uid, back) }, on ? 'Story step' : 'Step: ' + (ev.steps[sel.node].title || sel.node)));
   }
+  async function changeId(e, id, title, pre) {
+    const old = e.data.id;
+    if (!id) { render(); return toast('An event needs an id. The old one is back.', true); }
+    const sure = await ask(title, `${old} becomes ${id}. Are you sure? If you have published this mod, saved games that use the event lose track of it.`, [['Cancel', 0], ['Change id', 1, 1]]);
+    if (sure !== 1) return render();
+    edit(() => { e.data.id = id; if (pre) P.prefix = pre; }); toast('Id changed. Undo brings the old one back.');
+  }
   function entryPanel(ev, e) {
     ev.entry = ev.entry || { scope: 'faction' };
     const en = ev.entry, ch = ev.chain, cs = chains();
@@ -803,7 +810,9 @@
           has(ev.steps, ev.start) ? lab('This event opens in chapter', h('input', { type: 'number', min: 1, 'data-k': 'echap', value: C.chapterOf(ev), oninput: x => edit(() => { const s = ev.steps[ev.start], v = Number(x.target.value); if (v > 1) s.chapter = v; else delete s.chapter; }, { key: 'echap', light: true }) })) : null),
         h('p.hint', null, 'Title and chapters change in every event of the chain together.')] : null,
       h('h3', null, 'Event'),
-      lab('Event id and file name', name(ev.id, 'evid', v => edit(() => { ev.id = v; }), 'Event id'), h('p.hint', null, 'Unique across all mods. Do not change it after you publish: saved games use it.')),
+      lab('Event id and file name', name(ev.id, 'evid', v => changeId(e, v, 'Change the event id?'), 'Event id'), h('p.hint', null, 'Unique across all mods. Do not change it after you publish: saved games use it.')),
+      C.hasCode(P, ev.id) ? null : h('div.inl.warn', null, 'This id has no random code, so another mod could use the same one.', h('div', { style: 'margin-top:8px' }, h('button', { onclick: () => {
+        const pre = C.codedPrefix(P) || C.withCode(P.prefix); changeId(e, C.unique(C.prefixed(ev.id, pre).slice(0, 96), P.events.filter(x => x !== e).map(x => x.data.id)), 'Generate a unique id?', pre); } }, 'Generate unique id'))),
       h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
         h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
       extras(ev, C.KNOWN.event, 'ev'), extras(en, C.KNOWN.entry, 'en')];
@@ -953,6 +962,7 @@
     const plan = C.planUniqueIds(P), rows = [plan.events, plan.chains, plan.flags].flatMap((m, i) => Object.entries(m).map(([a, b]) => [['Event', 'Chain', 'Flag'][i], a, b]));
     if (plan.modId !== P.manifest.id) rows.unshift(['Mod', P.manifest.id, plan.modId]);
     if (!rows.length && plan.prefix === P.prefix) return [h('h3', null, 'Unique ids'), h('p.hint', null, `Every id in this mod starts with ${P.prefix}, so it will not clash with other mods.`)];
+    if (!rows.length) return [h('h3', null, 'Unique ids'), h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } } }, 'Restore code'))];
     const run = () => {
       const d = dialog('Make ids unique', h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
         h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
