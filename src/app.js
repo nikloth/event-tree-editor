@@ -1,0 +1,855 @@
+/* App: storage, editing and drawing. */
+(() => {
+  const C = Core, { has, isObj, clone } = C;
+  const $ = s => document.querySelector(s);
+  function h(tag, props, ...kids) {
+    const [t, ...cls] = tag.split('.'), el = document.createElement(t || 'div');
+    if (cls.length) el.className = cls.join(' ');
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k.startsWith('on')) el[k] = v;
+      else if (k === 'class') el.className += ' ' + v;
+      else if (k === 'style') el.style.cssText = v;
+      else if (['value', 'checked', 'disabled'].includes(k)) continue;
+      else el.setAttribute(k, v);
+    }
+    el.append(...kids.flat(9).filter(x => x != null && x !== false));
+    for (const k of ['value', 'checked', 'disabled']) if (props && props[k] != null) el[k] = props[k];
+    return el;
+  }
+  let toastT;
+  function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; clearTimeout(toastT); toastT = setTimeout(() => { t.textContent = ''; }, bad ? 7000 : 3500); }
+  const when = t => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const clock = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  /* ================= storage ================= */
+  let db = null;
+  const openDb = () => new Promise((ok, no) => {
+    const r = indexedDB.open('orion-event-manager', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('projects', { keyPath: 'id' });
+      r.result.createObjectStore('snaps', { keyPath: 'id' }).createIndex('project', 'project');
+      r.result.createObjectStore('handles');
+    };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  const tx = (store, mode, fn) => new Promise((ok, no) => {
+    if (!db) return no(new Error('no browser storage'));
+    const t = db.transaction(store, mode), r = fn(t.objectStore(store));
+    t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error);
+  });
+  const getAll = s => tx(s, 'readonly', o => o.getAll());
+  const snapsOf = id => tx('snaps', 'readonly', o => o.index('project').getAll(id)).then(a => a.sort((x, y) => y.time - x.time));
+
+  let P = null;              // open project
+  let sel = { view: 'event', uid: null, node: 'entry', choice: null };
+  let tab = 'edit', zoom = 1, play = null, lit = null, problems = [];
+  let undo = [], redo = [], lastKey = null, lastAt = 0;
+  let saveT = null, saveState = '', saveBad = false, fileAt = 0, fileDirty = true, lastSnap = 0, blocked = false;
+
+  const curEv = () => P && P.events.find(e => e.uid === sel.uid);
+  const freeze = () => { const { preview, ...rest } = P; return { json: JSON.stringify(rest), preview, sel: { ...sel } }; };
+
+  /* Every change goes through here. key groups typing into one undo step. */
+  function edit(fn, { key = null, light = false } = {}) {
+    const now = Date.now();
+    if (!(key && key === lastKey && now - lastAt < 1500)) { undo.push(freeze()); if (undo.length > 200) undo.shift(); }
+    lastKey = key; lastAt = now; redo = [];
+    fn(); changed(); light ? renderLight() : render();
+  }
+  function changed() {
+    P.updated = Date.now(); fileDirty = true;
+    if (play) play = null; lit = null;
+    clearTimeout(saveT); saveT = setTimeout(autosave, 400);
+    status('Saving…');
+  }
+  function travel(from, to) {
+    if (!from.length) return;
+    to.push(freeze()); const s = from.pop(), rev = P.rev;
+    P = { ...JSON.parse(s.json), preview: s.preview, rev }; sel = s.sel; lastKey = null; changed(); render();
+  }
+  function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
+  const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
+
+  let saving = Promise.resolve();
+  function autosave() { clearTimeout(saveT); saveT = null; return saving = saving.then(doSave); }
+  async function doSave() {
+    if (!P || blocked) return;
+    const p = P, base = p.rev || 0, copy = clone(p); copy.rev = base + 1;
+    let clash = false;
+    try {
+      await new Promise((ok, no) => {
+        if (!db) return no(new Error('This browser gives no storage. Use Save file.'));
+        const t = db.transaction('projects', 'readwrite'), s = t.objectStore('projects'), g = s.get(p.id);
+        g.onsuccess = () => { if (g.result && (g.result.rev || 0) !== base) clash = true; else s.put(copy); };
+        t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
+      });
+      if (clash) {
+        blocked = true; status('Not saved: open in another tab', true);
+        const a = await ask('This project was changed in another tab', 'Which version do you want to keep? The other one goes to Backups.', [['Use this tab', 'mine', 1], ['Load the other', 'theirs']]);
+        const other = await tx('projects', 'readonly', o => o.get(p.id));
+        blocked = false;
+        if (a === 'mine' && other) { await putSnap(other, 'Version from the other tab', false); P.rev = other.rev || 0; return doSave(); }
+        if (a === 'theirs' && other) { await putSnap(P, 'Version from this tab', false); return openProject(other, true); }
+        if (!other) { P.rev = 0; return doSave(); }
+        blocked = true; return status('Not saved: open in another tab. Reload this page.', true);
+      }
+      p.rev = base + 1;
+      if (P && P.id === p.id && P !== p) P.rev = p.rev;
+      if (P && P.id === p.id && !saveT) status('Autosaved ' + clock(Date.now()));
+      if (Date.now() - lastSnap > 10 * 60e3) await snapshot('Automatic', true);
+    } catch (e) { status('Not saved in browser. Use Save file. ' + (e?.message || ''), true); }
+  }
+  async function putSnap(p, label, auto) {
+    const { rev, ...data } = clone(p);
+    await tx('snaps', 'readwrite', o => o.put({ id: C.uid(), project: p.id, time: Date.now(), label, auto, data }));
+  }
+  async function snapshot(label, auto) {
+    if (!db || !P) return false;
+    const list = await snapsOf(P.id);
+    lastSnap = Date.now();
+    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
+    if (auto && list[0] && body(list[0].data) === body(P)) return false;
+    await putSnap(P, label, auto);
+    const old = list.filter(s => s.auto).slice(39);
+    if (old.length) await tx('snaps', 'readwrite', o => old.forEach(s => o.delete(s.id)));
+    return true;
+  }
+  addEventListener('pagehide', () => { if (saveT) autosave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && saveT) autosave(); });
+  addEventListener('beforeunload', e => { if (saveT || saveBad) { if (saveT) autosave(); e.preventDefault(); } });
+
+  /* ---- project file on disk ---- */
+  // This and the database name keep the tool's first name: changing them would lose people's saved mods.
+  const FORMAT = 'orion-event-manager';
+  const projectText = p => { const { rev, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: d }, null, 2); };
+  const safeName = s => (s || 'mod').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'mod';
+  function download(name, blob) {
+    const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  }
+  async function saveFile(asNew) {
+    if (!P) return;
+    const p = P, name = safeName(p.folder) + '.orion-project.json';
+    let did = false;
+    if (window.showSaveFilePicker) {
+      try {
+        let hnd = asNew ? null : await tx('handles', 'readonly', o => o.get(p.id)).catch(() => null);
+        if (hnd && (await hnd.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await hnd.requestPermission({ mode: 'readwrite' })) !== 'granted') hnd = null;
+        if (!hnd) hnd = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'ORION project', accept: { 'application/json': ['.json'] } }] });
+        const stamp = p.updated, w = await hnd.createWritable(); await w.write(projectText(p)); await w.close();
+        await tx('handles', 'readwrite', o => o.put(hnd, p.id)).catch(() => {});
+        did = true; fileDirty = P.updated !== stamp; toast('Saved to ' + hnd.name);
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+        if (!asNew) await tx('handles', 'readwrite', o => o.delete(p.id)).catch(() => {});
+      }
+    }
+    if (!did) { download(name, new Blob([projectText(p)], { type: 'application/json' })); fileDirty = false; toast('Project file sent to your downloads'); }
+    fileAt = Date.now();
+    await autosave(); await snapshot('Saved', false).catch(() => {});
+    status(saveState, saveBad);
+  }
+
+  /* ================= dialogs ================= */
+  function dialog(title, body, foot = []) {
+    const d = h('dialog', { onclose: () => d.remove() }, h('h2', null, title), body, h('div.foot', null, foot));
+    document.body.append(d); d.showModal(); return d;
+  }
+  const ask = (title, text, btns) => new Promise(ok => {
+    let r = null;
+    const d = dialog(title, h('p', null, text), btns.map(([l, v, pri]) => h('button', { class: pri ? 'primary' : '', onclick: () => { r = v; d.close(); } }, l)));
+    d.onclose = () => { d.remove(); ok(r); };
+  });
+
+  function newProject() {
+    const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
+    const go = () => {
+      const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
+      try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
+      const pre = C.slug(a, 'modder'), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
+      const p = blankProject(n, a, pre, folder);
+      d.close(); openProject(p, false).then(() => newEvent());
+    };
+    const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
+      h('label.f', null, h('span', null, 'Author'), author, h('p.hint', null, 'Also put in front of event names, so they never clash with other mods.'))),
+      [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
+  }
+  const blankProject = (n, a, pre, folder) => ({
+    id: C.uid(), prefix: pre, folder, preview: null, updated: Date.now(), events: [],
+    manifest: { id: `com.${pre.replace(/_/g, '-')}.${folder}`, name: n, author: a, description: '', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] },
+  });
+
+  async function openProject(p, stored) {
+    if (saveT) await autosave();
+    P = p; if (!stored) P.rev = 0;
+    undo = []; redo = []; lastKey = null; play = lit = null; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
+    const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
+    try { localStorage.setItem('orion-last', P.id); } catch {}
+    status(stored ? 'Autosave on' : 'Saving…');
+    render(); fit();
+    if (!stored) { lastSnap = Date.now(); await autosave(); } else await snapshot('When opened', true).catch(() => {});
+  }
+  function examplesDialog() {
+    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'),
+      Examples.map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows)))),
+    [h('button', { onclick: () => d.close() }, 'Close')]);
+  }
+  async function openExample(x) {
+    const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
+    p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
+    if (saveT) await autosave(); await saving;
+    const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
+    if (old) {
+      const a = await ask('You have opened this example before', 'Go on with your version, or start again from the original? Your version goes to Backups.', [['Start again', 'new'], ['Open my version', 'old', 1]]);
+      if (!a) return;
+      if (a === 'old') return openProject(old, true);
+      await putSnap(old, 'Before starting again', false); p.rev = old.rev; await openProject(p, true); return changed();
+    }
+    return openProject(p, false);
+  }
+  async function projectsDialog() {
+    if (saveT) await autosave();
+    const list = db ? (await getAll('projects')).sort((a, b) => b.updated - a.updated) : [];
+    const d = dialog('Your mods', h('div', null,
+      list.length ? h('table.tbl', null, list.map(p => h('tr', null,
+        h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${p.events.length} event${p.events.length === 1 ? '' : 's'} · ${when(p.updated)}`)),
+        h('td', { style: 'text-align:right' }, P && P.id === p.id ? h('span.hint', null, 'Open now ') : h('button', { onclick: () => { d.close(); openProject(p, true); } }, 'Open'), ' ',
+          h('button.danger', { onclick: async () => {
+            if (await ask(`Delete "${p.manifest.name}"?`, 'This removes the mod and all its backups from this browser. Files you saved or exported stay.', [['Cancel', 0], ['Delete mod', 1, 1]]) !== 1) return;
+            if (P && P.id === p.id) { clearTimeout(saveT); saveT = null; await saving; P = null; }
+            const sn = await snapsOf(p.id);
+            await tx('snaps', 'readwrite', o => sn.forEach(s => o.delete(s.id)));
+            await tx('handles', 'readwrite', o => o.delete(p.id)); await tx('projects', 'readwrite', o => o.delete(p.id));
+            d.close(); render(); projectsDialog();
+          } }, 'Delete')))))
+        : h('p', null, 'No mods in this browser yet.')),
+    [h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New event mod')]);
+  }
+  async function backupsDialog() {
+    if (!db) return toast('This browser gives no storage, so there are no backups. Use Save file.', true);
+    await autosave();
+    const list = await snapsOf(P.id), label = h('input', { placeholder: 'Name, for example: before rewrite' });
+    const d = dialog('Backups', h('div', null,
+      h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
+      h('p.hint', null, 'Backups are made by themselves when you open a mod, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
+      h('table.tbl', null, list.map(s => h('tr', null,
+        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}`)),
+        h('td', { style: 'text-align:right' },
+          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev }; if (!curEv()) selectFirst(); }); toast('Backup restored. Undo brings the newer version back.'); } }, 'Restore'), ' ',
+          h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
+          h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
+    [h('button', { onclick: () => d.close() }, 'Close')]);
+  }
+  function exportDialog() {
+    problems = C.validate(P);
+    const errs = problems.filter(p => p.lvl === 'error'), warns = problems.filter(p => p.lvl === 'warn');
+    const mk = async test => {
+      // Broken or equal names would make files that overwrite each other or land elsewhere.
+      const ids = P.events.map(e => e.data.id);
+      if (!/^[\w-]+$/.test(P.folder) || !/^[\w-]+(\/[\w-]+)*$/.test(P.manifest.contentPath || '') || ids.some(i => !/^[\w-]+$/.test(i || '')) || new Set(ids).size < ids.length)
+        return toast('Fix the event ids and the mod folder first: each event becomes a file with that name.', true);
+      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip(C.modFiles(P, test)));
+      await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
+      toast('ZIP sent to your downloads');
+    };
+    const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
+    const d = dialog('Export to ORION', h('div', null,
+      errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake in any event stops all enabled mods from loading.`)
+        : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
+      problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
+      h('div.row', { style: 'margin:16px 0' },
+        h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
+        h('button', { onclick: () => mk(true) }, 'Export test version')),
+      h('p.hint', null, 'The test version has no chance and no waiting time, so events start in the first months of a new campaign. Do not publish it.'),
+      h('h3', null, 'Put it in the game'),
+      h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
+      paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
+    [h('button', { onclick: () => d.close() }, 'Close')]);
+  }
+  const copy = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.', true));
+
+  /* ================= import ================= */
+  function pickFiles(folder) {
+    const i = h('input', { type: 'file', multiple: '' }); if (folder) i.webkitdirectory = true; else i.accept = '.json,.zip';
+    i.onchange = async () => importFiles(await Promise.all([...i.files].map(async f => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) }))));
+    i.click();
+  }
+  async function importFiles(files) {
+    const bad = [], evs = []; let manifest = null, root = '', png = null, proj = null, other = 0;
+    try {
+      let all = [];
+      for (const f of files) all.push(...(/\.zip$/i.test(f.name) ? await C.unzip(f.data.buffer) : [f]));
+      all = all.filter(f => !/(^|\/)(__MACOSX|\.[^/]*)(\/|$)/.test(f.name));
+      const mans = all.filter(f => /(^|\/)orion\.mod\.json$/.test(f.name));
+      if (mans.length > 1) return toast('That holds more than one mod. Import one mod folder at a time.', true);
+      if (mans[0]) { root = mans[0].name.replace(/[^/]*$/, ''); all = all.filter(f => f.name.startsWith(root)); }
+      for (const f of all) {
+        if (/(^|\/)preview\.png$/i.test(f.name)) { png = f.data; continue; }
+        if (!/\.json$/i.test(f.name)) { other++; continue; }
+        try {
+          const o = C.parseLoose(new TextDecoder().decode(f.data));
+          if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); }
+          else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
+          else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) other++;
+          else evs.push({ uid: C.uid(), data: C.checkShape(o) });
+        } catch (e) { bad.push(`${f.name}: ${e.message}`); }
+      }
+    } catch (e) { return toast('Could not read the file: ' + e.message, true); }
+    if (bad.length) dialogClose('Some files could not be read', bad);
+    if (proj) {
+      const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
+      if (have) {
+        const a = await ask(`"${proj.manifest.name}" is already here`, `The one in this browser was changed ${when(have.updated)}, the file ${when(proj.updated)}.`, [['Cancel', null], ['Open as a copy', 'copy'], ['Replace with the file', 'rep', 1]]);
+        if (!a) return;
+        if (a === 'rep') {
+          if (saveT) await autosave(); await saving;
+          const now = await tx('projects', 'readonly', o => o.get(proj.id));
+          await putSnap(now, 'Before opening a file', false);
+          proj.rev = now.rev; await openProject(proj, true); changed(); return;
+        }
+        proj.id = C.uid(); proj.manifest.name += ' (copy)';
+      }
+      return openProject(proj, false);
+    }
+    if (manifest) {
+      const pre = C.slug(manifest.author, 'modder'), folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
+      const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder);
+      p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs;
+      if (png) p.preview = 'data:image/png;base64,' + b64(png);
+      await openProject(p, false);
+      return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
+    }
+    if (evs.length) {
+      if (!P) await openProject(blankProject('Imported events', '', 'modder', 'imported-events'), false);
+      edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
+      return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
+    }
+    if (!bad.length) toast('No ORION events found there.', true);
+  }
+  function checkProject(p) {
+    if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id) throw new Error('the project file is damaged');
+    p.events.forEach(e => { if (!isObj(e) || !e.uid) throw new Error('the project file is damaged'); C.checkShape(e.data); });
+    if (p.preview && !/^data:image\/png;base64,/.test(p.preview)) p.preview = null;
+  }
+  const dialogClose = (t, lines) => { const d = dialog(t, h('div', null, lines.map(l => h('div.inl', null, l))), [h('button', { onclick: () => d.close() }, 'Close')]); };
+  const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+  function pickImage() {
+    const i = h('input', { type: 'file', accept: 'image/*' });
+    i.onchange = async () => {
+      const f = i.files[0]; if (!f) return;
+      try {
+        if (f.type === 'image/png' && f.size < 1e6) { const s = b64(new Uint8Array(await f.arrayBuffer())); return edit(() => { P.preview = 'data:image/png;base64,' + s; }); }
+        const img = await createImageBitmap(f); let w = Math.min(1280, img.width), url;
+        do { const c = h('canvas'); c.width = w; c.height = Math.max(1, Math.round(img.height * w / img.width)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); url = c.toDataURL('image/png'); w = Math.round(w * .8); } while (url.length * .75 >= 1e6 && w > 40);
+        edit(() => { P.preview = url; }); toast('Converted to a PNG under 1 MB');
+      } catch { toast('That picture could not be read.', true); }
+    };
+    i.click();
+  }
+  addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  addEventListener('drop', async e => {
+    if (!e.dataTransfer?.files.length) return; e.preventDefault();
+    try { importFiles(await Promise.all([...e.dataTransfer.files].map(async f => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })))); }
+    catch { toast('Drop files or a ZIP. For a folder, use Import folder.', true); }
+  });
+
+  /* ================= making things ================= */
+  const evIds = () => P.events.map(e => e.data.id);
+  const freshId = base => C.unique(C.slug(base.startsWith(P.prefix + '_') ? base : P.prefix + '_' + base, 'event'), evIds());
+  const human = () => ({ type: 'negate', children: [{ type: 'is_ai_controlled' }] });
+  const answer = (id, text, x = {}) => ({ id, text, preview: '', ...x });
+  const emptyEvent = id => ({ schema_version: 1, id, start: 'start', entry: { scope: 'faction' }, steps: { start: { kind: 'choice', title: '', text: '', choices: [] } } });
+  function newEvent() {
+    const used = P.events.map(e => C.evTitle(e.data)); let def = 'New Event'; for (let i = 2; used.includes(def); i++) def = 'New Event ' + i;
+    const name = h('input', { placeholder: def });
+    const create = () => {
+      const title = name.value.trim() || def, ev = emptyEvent(freshId(title)), id = C.uid(); d.close();
+      ev.steps[ev.start].title = title;
+      edit(() => { P.events.push({ uid: id, data: ev }); sel = { view: 'event', uid: id, node: ev.start, choice: null }; tab = 'edit'; }); fit();
+    };
+    const d = dialog('New event', h('div', null, h('label.f', null, h('span', null, 'Event title'), name),
+      h('p.hint', null, 'New to this? ', h('button.link', { onclick: () => { d.close(); examplesDialog(); } }, 'Look at an example'))),
+    [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: create }, 'Create event')]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); create(); } };
+    name.focus();
+  }
+  function addStep(ev, link, kind = 'choice') {
+    const names = Object.keys(ev.steps), n = C.unique('step_' + (names.length + 1), names);
+    ev.steps[n] = { kind }; if (kind === 'choice') setKind(ev.steps[n], 'choice', true); else Object.assign(ev.steps[n], { title: '', text: '' });
+    if (link) link.next = n;
+    sel = { ...sel, node: n, choice: null }; tab = 'edit';
+    return n;
+  }
+  function setKind(s, k, fresh) {
+    const next = s.next || (s.choices || []).map(c => c.next).find(Boolean);
+    s.kind = k;
+    for (const f of ['fallback', 'choices', 'ticks', 'next']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
+    if (k === 'choice' && !s.choices) { s.choices = [answer('choice_1', 'First answer', next ? { next } : {}), answer('choice_2', 'Second answer', { preview: 'Nothing happens.' })]; s.fallback = 'choice_2'; }
+    if ((k === 'action' || k === 'wait') && next) s.next = next;
+    if (k === 'wait') s.ticks = 360;
+    if (fresh) { s.title = ''; s.text = ''; }
+  }
+  function continueLater(ev, step, i) {
+    const c = ev.steps[step].choices[i], id = C.uid();
+    edit(() => {
+      let f = (c.effects || []).find(e => e.type === 'set_flag' && e.flag);
+      if (!f) { f = { type: 'set_flag', flag: C.unique(C.slug(`${ev.id}_${c.id}`), C.allFlags(P.events)) }; (c.effects = c.effects || []).push(f); }
+      const nid = freshId(ev.id.replace(/_part_?\d+$/, '') + '_part' + (C.chapterOf(ev) + 1));
+      if (!ev.chain) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), chains().map(x => x.id)), title: C.evTitle(ev), chapters: 1 };
+      const ch = C.chapterOf(ev) + 1; ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
+      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100, trigger: { type: 'has_flag', flag: f.flag } };
+      n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, chapter: ch, title: `${C.evTitle(ev)}, part ${ch}` };
+      P.events.push({ uid: id, data: n }); sel = { view: 'event', uid: id, node: 'start', choice: null };
+    });
+    fit(); toast('New event made. It starts only for empires that picked this answer.');
+  }
+  const chains = () => { const m = new Map(); P.events.forEach(e => { const c = e.data.chain; if (c && c.id && !m.has(c.id)) m.set(c.id, c); }); return [...m.values()]; };
+  const syncChain = c => P.events.forEach(e => { if (e.data.chain && e.data.chain.id === c.id && e.data.chain !== c) e.data.chain = clone(c); });
+  function selectFirst() { const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
+  function select(uid, node, choice = null) {
+    const e = P.events.find(x => x.uid === uid); if (!e) return;
+    if (node !== 'entry' && !has(e.data.steps, node)) node = has(e.data.steps, sel.node) ? sel.node : 'entry';
+    const switched = uid !== sel.uid || sel.view === 'mod';
+    if (uid !== sel.uid) { play = null; lit = null; }
+    sel = { view: sel.view === 'all' ? 'all' : 'event', uid, node, choice };
+    if (node === 'entry' || choice != null || tab === 'json' || tab === 'problems') tab = 'edit'; else if (tab !== 'play') tab = 'edit';
+    render(); if (switched && sel.view === 'event') fit();
+  }
+
+  /* ================= drawing: frame ================= */
+  let pointer = false, pending = false;
+  addEventListener('pointerdown', () => { pointer = true; }, true);
+  const release = () => setTimeout(() => { pointer = false; if (pending) { pending = false; render(); } }, 0);
+  addEventListener('click', () => { pointer = false; }, true); // the click has found its target, so drawing is safe again
+  addEventListener('pointerup', release, true); addEventListener('pointercancel', release, true); addEventListener('dragend', release, true);
+
+  function render() {
+    // A field commits on blur, which is in the middle of a click elsewhere. Wait, or the click is lost.
+    if (pointer) { pending = true; return; }
+    const act = document.activeElement, key = act?.dataset?.k, pos = act?.selectionStart, end = act?.selectionEnd, pn = $('#panel'), top = pn.scrollTop, same = pn.dataset.at;
+    renderTop(); 
+    if (P && sel.uid && !curEv()) selectFirst();
+    if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
+    renderLight(true); renderPanel(); reveal();
+    pn.dataset.at = [P?.id, sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
+    if (key) { const e = document.querySelector(`[data-k="${CSS.escape(key)}"]`); if (e) { e.focus({ preventScroll: true }); try { if (pos != null) e.setSelectionRange(pos, end); } catch {} } }
+  }
+  function renderLight(full) {
+    if (!P) { $('#side').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
+    problems = C.validate(P);
+    $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
+    renderSide(); renderTabs();
+    if (sel.view === 'mod') { if (full) renderMod(); } else renderTree();
+    if (!full) { fillProblems(); const pj = $('#top .proj'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
+  }
+  function renderTop() {
+    $('#top').replaceChildren(
+      h('button', { onclick: projectsDialog }, 'Mods'), h('button', { onclick: examplesDialog }, 'Examples'),
+      ...(P ? [
+        h('span.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()),
+        h('button', { 'data-u': 'u', title: 'Undo (Ctrl+Z)', disabled: !undo.length, onclick: () => travel(undo, redo) }, 'Undo'),
+        h('button', { 'data-u': 'r', title: 'Redo (Ctrl+Y)', disabled: !redo.length, onclick: () => travel(redo, undo) }, 'Redo'),
+        h('button', { onclick: importMenu }, 'Import'),
+        h('button', { onclick: backupsDialog }, 'Backups'),
+        h('button', { title: 'Save a project file on your computer (Ctrl+S). Shift-click to choose a new file.', onclick: e => saveFile(e.shiftKey) }, 'Save file'),
+        h('button.primary', { onclick: exportDialog }, 'Export to ORION')] : [h('span.status', { class: saveBad ? 'bad' : '' }, saveBad ? saveState : '')]));
+  }
+  function importMenu() {
+    const d = dialog('Import', h('div', null,
+      h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'Event JSON files are added to this mod. A project file or a mod ZIP opens as its own mod.')),
+      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with its events.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
+  }
+  const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. ', h('button.link', { onclick: licenseDialog }, 'About and license'));
+  function licenseDialog() {
+    const d = dialog('About and license', h('div', null, h('p', null, "This tool was made entirely with Claude, Anthropic's AI. The author just sat back and ate popcorn whilst prompting."), h('p', null, 'Mods you make with this tool are yours. You can copy the built-in examples into your own mods without credit.'), h('p', null, 'The tool itself is free to use, change and share under the MIT license:'),
+      h('p.hint', { style: 'white-space:pre-wrap' }, $('#license').textContent.trim())), [h('button', { onclick: () => d.close() }, 'Close')]);
+  }
+  function welcome() {
+    $('#view').className = 'form'; $('#panel').replaceChildren();
+    $('#view').replaceChildren(h('div', null, h('h2', null, 'Event Tree Editor'), h('p', null, 'Write events as a branching tree, try them out, and export a mod that ORION can load.'),
+      h('div.row', null, h('button.primary', { onclick: newProject }, 'New event mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
+  }
+  function renderSide() {
+    const it = (on, fn, a, b, badge) => h('button.item', { class: on ? 'on' : '', onclick: fn }, a, h('small', null, h('span', null, b), badge));
+    const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
+    const evItem = e => it(sel.uid === e.uid && sel.view !== 'mod', () => { sel.view = sel.view === 'all' ? 'all' : 'event'; select(e.uid, 'entry'); }, C.evTitle(e.data), e.data.chain ? `Chapter ${C.chapterOf(e.data)}` : e.data.id, badge(p => p.uid === e.uid));
+    const loose = P.events.filter(e => !e.data.chain);
+    $('#side').replaceChildren(
+      it(sel.view === 'mod', () => { sel = { ...sel, view: 'mod' }; render(); }, 'Mod details', `Version ${P.manifest.version || '?'}`, badge(p => p.mod)),
+      h('div', { style: 'margin:10px 0' }, h('button.primary', { style: 'width:100%', onclick: newEvent }, '+ New event')),
+      ...chains().map(c => [h('div.grp', null, c.title || c.id), ...P.events.filter(e => e.data.chain?.id === c.id).sort((a, b) => C.chapterOf(a.data) - C.chapterOf(b.data)).map(evItem)]).flat(),
+      ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
+      ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());
+  }
+  function renderTabs() {
+    const n = problems.filter(p => p.lvl !== 'info').length;
+    $('#tabs').replaceChildren(...[['edit', 'Edit'], ['play', 'Play'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].map(([k, l]) =>
+      h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
+  }
+
+  /* ================= drawing: tree ================= */
+  // Trees grow downwards: "level" is the row, "cc" the middle of a box from left to right.
+  const ROW = 126, W = 208, HS = 88, HA = 62, GAP = 18;
+  function layout(ev) {
+    const steps = ev.steps, kidsOf = n => { const s = steps[n]; return s.kind === 'choice' && s.choices ? null : [...new Set(C.nextsOf(s))].filter(x => has(steps, x)); };
+    // Longest way from the start decides the column, so a shared ending sits after everything that leads to it.
+    const order = [], mark = {}, col = {}, back = new Set();
+    const outs = n => { const k = kidsOf(n); return k ? k.map(x => [x, 1]) : [...(steps[n].choices || []).filter(c => c.next && has(steps, c.next)).map(c => [c.next, 2]), ...[...new Set((() => { const { choices, ...r } = steps[n]; return C.nextsOf(r); })())].filter(x => has(steps, x)).map(x => [x, 1])]; };
+    const dfs = n => { mark[n] = 1; outs(n).forEach(([x]) => { if (!mark[x]) dfs(x); else if (mark[x] === 1) back.add(n + '>' + x); }); mark[n] = 2; order.unshift(n); };
+    const roots = [];
+    const root = n => { if (has(steps, n) && !mark[n]) { order.length = 0; dfs(n); roots.push(n); col[n] = 1; order.forEach(a => { col[a] = col[a] || 1; outs(a).forEach(([b, w]) => { if (!back.has(a + '>' + b)) col[b] = Math.max(col[b] || 1, col[a] + w); }); }); } };
+    root(ev.start); Object.keys(steps).filter(n => !C.reachable(ev).has(n)).forEach(root);
+    const nodes = [], edges = [], done = {}; let x = 0, max = 1;
+    const put = n => {
+      if (done[n]) return null; done[n] = 1;
+      const s = steps[n], me = { key: 's:' + n, step: n, level: col[n], h: HS }, under = [], x0 = x; max = Math.max(max, col[n]);
+      const extra = s.kind === 'choice' && s.choices ? outs(n).filter(o => o[1] === 1).map(o => o[0]) : kidsOf(n);
+      if (s.kind === 'choice') (s.choices || []).forEach((c, i) => {
+        const a = { key: `c:${n}:${i}`, step: n, choice: i, level: col[n] + 1, h: HA }, at = x, to = c.next && has(steps, c.next); max = Math.max(max, col[n] + 1);
+        a.cc = (to ? put(c.next) : null) ?? at + W / 2; x = Math.max(x, a.cc + W / 2 + GAP);
+        nodes.push(a); under.push(a.cc); edges.push([me.key, a.key]);
+        if (to) edges.push([a.key, 's:' + c.next, back.has(n + '>' + c.next)]);
+      });
+      extra.forEach(k => { const cc = put(k); if (cc != null) under.push(cc); edges.push([me.key, 's:' + k, back.has(n + '>' + k)]); });
+      me.cc = under.length ? (under[0] + under[under.length - 1]) / 2 : x0 + W / 2;
+      x = Math.max(x, me.cc + W / 2 + GAP);
+      nodes.push(me); return me.cc;
+    };
+    roots.forEach(r => { const cc = put(r); if (r === ev.start) { nodes.push({ key: 'entry', entry: 1, level: 0, h: HS, cc }); edges.push(['entry', 's:' + r]); } });
+    if (!has(steps, ev.start)) { nodes.push({ key: 'entry', entry: 1, level: 0, h: HS, cc: W / 2 }); x = Math.max(x, W + GAP); }
+    return { nodes, edges, w: x, h: (max + 1) * ROW };
+  }
+  function renderTree() {
+    const v = $('#view'), all = sel.view === 'all', list = all ? P.events : [curEv()].filter(Boolean);
+    v.className = '';
+    $('#bar').replaceChildren(
+      h('div.seg', null, h('button', { class: all ? '' : 'on', onclick: () => { sel.view = 'event'; render(); fit(); } }, 'This event'), h('button', { class: all ? 'on' : '', onclick: () => { sel.view = 'all'; render(); fit(); } }, 'All events')),
+      h('div.seg', null, h('button', { 'aria-label': 'Zoom out', onclick: () => setZoom(zoom / 1.2) }, '−'), h('button', { onclick: fit }, 'Fit'), h('button', { 'aria-label': 'Zoom in', onclick: () => setZoom(zoom * 1.2) }, '+')),
+      h('div.legend', null, Object.entries(C.KINDS).map(([k, l]) => h('span.k-' + k, null, h('i'), l))));
+    const stage = h('div', { id: 'stage' }), NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    stage.append(svg);
+    const path = play ? play.path : lit, at = {}, y0 = all ? 56 : 24; let left = 24, height = 0;
+    const line = (d, color, w, dash, cls) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color); p.setAttribute('stroke-width', w); if (dash) p.setAttribute('stroke-dasharray', dash); if (cls) p.setAttribute('class', cls); svg.append(p); };
+    for (const { uid, data: ev } of list) {
+      const L = layout(ev), mine = uid === sel.uid, on = mine && path ? path : null;
+      if (all) stage.append(h('div.evname', { style: `left:${left}px;top:20px;max-width:${L.w - GAP}px` }, C.evTitle(ev), h('small', null, ev.chain ? `${ev.chain.title}, chapter ${C.chapterOf(ev)}` : '')));
+      const pos = {}; L.nodes.forEach(n => { pos[n.key] = n; n.ax = left + n.cc - W / 2; n.ay = y0 + n.level * ROW + HS / 2; at[uid + n.key] = n; });
+      for (const [a, b, isBack] of L.edges) {
+        const p = pos[a], q = pos[b], x1 = p.ax + W / 2, x2 = q.ax + W / 2, y1 = p.ay + p.h / 2, y2 = q.ay - q.h / 2, m = Math.max(20, (y2 - y1) / 2), rx = Math.max(p.ax, q.ax) + W + 30;
+        const good = on && on.length && (a === 'entry' || on.some((k, j) => k === a && on[j + 1] === b));
+        line(isBack ? `M${p.ax + W},${p.ay} C${rx},${p.ay} ${rx},${q.ay} ${q.ax + W},${q.ay}` : `M${x1},${y1} C${x1},${y1 + m} ${x2},${y2 - m} ${x2},${y2}`,
+          good ? '#e2c05f' : '#4a5b65', good ? 3 : 1.5, isBack ? '5 4' : null);
+      }
+      for (const n of L.nodes) stage.append(...nodeEls(uid, ev, n, on));
+      left += L.w + 50; height = Math.max(height, L.h);
+    }
+    // Which answer unlocks which event.
+    if (all) for (const b of list) {
+      const need = []; C.walkTrigger(b.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg) need.push(t.flag); });
+      for (const a of list) C.eachEffect(a.data, (e, s, i) => {
+        if (e.type !== 'set_flag' || !need.includes(e.flag)) return;
+        const p = at[a.uid + (i < 0 ? 's:' + s : `c:${s}:${i}`)], q = at[b.uid + 'entry']; if (!p || !q) return;
+        const f = q.ax > p.ax, x1 = f ? p.ax + W : p.ax, x2 = f ? q.ax : q.ax + W, m = (f ? 1 : -1) * Math.max(60, Math.abs(x2 - x1) / 2);
+        line(`M${x1},${p.ay} C${x1 + m},${p.ay} ${x2 - m},${q.ay} ${x2},${q.ay}`, '#a9a2e0', 2, '7 5', 'flaglink');
+      });
+    }
+    const keep = [v.scrollLeft, v.scrollTop], world = h('div', { id: 'world' }, stage);
+    const ww = left, hh = y0 + height + 10; world.dataset.w = ww; world.dataset.h = hh; stage.style.width = ww + 'px'; stage.style.height = hh + 'px';
+    v.replaceChildren(list.length ? world : h('div.empty', null, 'Make an event to see its tree here.')); setZoom(zoom, true); [v.scrollLeft, v.scrollTop] = keep;
+  }
+  function nodeEls(uid, ev, n, path) {
+    const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
+    const dim = path && path.length && !n.entry && !path.includes(n.key) ? ' dim' : path && path.length ? ' lit' : '';
+    const bad = f => problems.some(p => p.lvl === 'error' && p.uid === uid && f(p)) ? ' bad' : '';
+    const plus = (x, y, title, fn) => h('button.plus', { style: `left:${x - 12}px;top:${y - 12}px`, title, 'aria-label': title, onclick: () => { sel.uid = uid; fn(); } }, '+');
+    if (n.entry) {
+      const en = ev.entry || {}, bits = []; C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
+      return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
+        h('span.kind', null, 'Start rules'), h('b', null, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
+        h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
+    }
+    const s = ev.steps[n.step];
+    if (n.choice != null) {
+      const c = s.choices[n.choice], fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).map(e => h('span', { class: /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
+      const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
+        h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect', c.next ? '' : ' · ends story'))];
+      if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
+      return out;
+    }
+    const k = has(C.KINDS, s.kind) ? s.kind : 'other';
+    const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : null), h('b', null, s.title || n.step), h('span.txt', null, s.text || (s.kind === 'wait' ? '' : 'No text yet')))];
+    if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
+    if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
+    return out;
+  }
+  function addChoice(ev, n) {
+    const s = ev.steps[n]; s.choices = s.choices || [];
+    const id = C.unique('choice_' + (s.choices.length + 1), s.choices.map(c => c.id));
+    s.choices.push(answer(id, 'New answer', { preview: 'Nothing happens.' })); if (!s.fallback) s.fallback = id;
+    sel = { ...sel, node: n, choice: s.choices.length - 1 }; tab = 'edit';
+  }
+  function setZoom(z, quiet) {
+    const w = $('#world'), v = $('#view'); if (!w) return;
+    const old = zoom, cx = (v.scrollLeft + v.clientWidth / 2) / old, cy = (v.scrollTop + v.clientHeight / 2) / old;
+    zoom = Math.min(2, Math.max(.2, z)); $('#stage').style.transform = `scale(${zoom})`;
+    w.style.width = w.dataset.w * zoom + 'px'; w.style.height = w.dataset.h * zoom + 'px';
+    if (!quiet) { v.scrollLeft = cx * zoom - v.clientWidth / 2; v.scrollTop = cy * zoom - v.clientHeight / 2; }
+  }
+  function fit() {
+    const w = $('#world'), v = $('#view'); if (!w) return;
+    setZoom(Math.max(.65, Math.min(1, v.clientWidth / w.dataset.w, v.clientHeight / w.dataset.h)), true);
+    v.scrollTop = 0; const e = document.querySelector('[data-node=entry]'); v.scrollLeft = sel.view === 'all' || !e ? 0 : (e.offsetLeft + W / 2) * zoom - v.clientWidth / 2;
+  }
+  // Keeps the selected box on screen when the selection moves, also to a box that was just made.
+  let shown = '';
+  function reveal() {
+    const k = [sel.uid, sel.node, sel.choice].join('|'); if (k === shown) return; shown = k;
+    const e = document.querySelector('.node.sel'), v = $('#view'); if (!e) return;
+    const a = e.getBoundingClientRect(), b = v.getBoundingClientRect(), pad = 24;
+    v.scrollLeft += a.left < b.left ? a.left - b.left - pad : a.right > b.right ? a.right - b.right + pad : 0;
+    v.scrollTop += a.top < b.top ? a.top - b.top - pad : a.bottom > b.bottom ? a.bottom - b.bottom + pad : 0;
+  }
+  const view = $('#view');
+  view.addEventListener('wheel', e => { if (e.ctrlKey && $('#world')) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
+  view.addEventListener('pointerdown', e => {
+    if (e.button || e.target.closest('button') || view.classList.contains('form') || e.offsetX > view.clientWidth && e.target === view) return;
+    const x = e.clientX + view.scrollLeft, y = e.clientY + view.scrollTop; view.classList.add('pan');
+    const mv = m => { view.scrollLeft = x - m.clientX; view.scrollTop = y - m.clientY; };
+    const up = () => { view.classList.remove('pan'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+
+  /* ================= fields ================= */
+  const lab = (l, ...x) => h('label.f', null, h('span', null, l), x);
+  const txt = (o, p, k, opt = {}) => h(opt.area ? 'textarea' : 'input', { 'data-k': k, value: o[p] ?? '', placeholder: opt.ph, rows: opt.rows, 'aria-label': opt.al,
+    oninput: e => edit(() => { o[p] = e.target.value; }, { key: k, light: true }), onchange: opt.done });
+  const num = (o, p, k, al) => h('input.num', { type: 'number', min: 1, step: 1, 'data-k': k, value: o[p] ?? '', 'aria-label': al || p,
+    oninput: e => edit(() => { if (e.target.value === '') delete o[p]; else o[p] = Number(e.target.value); }, { key: k, light: true }) });
+  const pick = (val, opts, fn, k, al) => h('select', { 'data-k': k, 'aria-label': al, value: val, onchange: e => fn(e.target.value) },
+    (opts.some(o => o[0] === val) ? opts : [[val, val ? `${val} (unknown)` : 'Choose…'], ...opts]).map(([v, l]) => h('option', { value: v ?? '' }, l)));
+  const name = (val, k, fn, al, list) => h('input.mono', { 'data-k': k, value: val ?? '', list, spellcheck: 'false', 'aria-label': al,
+    onchange: e => { const v = C.slug(e.target.value, ''); if (v === val) e.target.value = val; else fn(v); } });
+  function timeIn(o, p, k) {
+    const t = o[p]; let unit = !t || t % C.YEAR === 0 ? C.YEAR : t % C.MONTH === 0 ? C.MONTH : 1;
+    const n = h('input.num', { type: 'number', min: 0, step: 'any', 'data-k': k, value: t ? t / unit : '', 'aria-label': 'Time' });
+    const set = () => edit(() => { const v = Math.round(n.value * unit); if (n.value === '') delete o[p]; else o[p] = v; }, { key: k, light: true });
+    n.oninput = set;
+    return [n, h('select', { 'aria-label': 'Unit', value: unit, 'data-k': k + 'u', onchange: e => { unit = +e.target.value; set(); } }, [[C.YEAR, 'years'], [C.MONTH, 'months'], [1, 'ticks']].map(([v, l]) => h('option', { value: v }, l)))];
+  }
+  const resIn = (o, k, sci = true) => pick(o.resource, C.RES.filter(r => sci || r !== 'Science').map(r => [r, r]), v => edit(() => { o.resource = v; }), k, 'Resource');
+  const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
+  const params = (o, def, k) => Object.entries(def.f).map(([p, t]) => t === 'num' ? num(o, p, k + p) : t === 'res' ? resIn(o, k + p) : t === 'time' ? timeIn(o, p, k + p)
+    : t === 'flag' ? name(o[p], k + p, v => edit(() => { o[p] = v; }), 'Flag', 'flags') : txt(o, p, k + p, { ph: 'Something happened.', al: 'Message' }));
+  function rawBox(value, k, apply) {
+    return h('textarea.mono', { 'data-k': k, rows: 3, spellcheck: 'false', 'aria-label': 'JSON', value: JSON.stringify(value, null, 2),
+      onchange: e => { try { const v = C.parseLoose(e.target.value); if (!isObj(v)) throw new Error('Write one { … } object'); edit(() => apply(v)); } catch (x) { toast('Not applied. ' + x.message, true); } } });
+  }
+  const typeOpts = defs => [...Object.entries(defs).map(([k, d]) => [k, d.label]), ['__raw', 'Other (write JSON)']];
+  function typed(list, i, defs, k, what) {
+    const o = list[i], d = has(defs, o.type) ? defs[o.type] : null;
+    const type = v => edit(() => { list[i] = v === '__raw' ? { type: 'type_name' } : { type: v, ...clone(defs[v].def) }; });
+    return h('div', null, h('div.line', null, pick(d ? o.type : '__raw', typeOpts(defs), type, k + 't', what), del('Remove', () => list.splice(i, 1))),
+      d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:14px' }, params(o, d, k)) : null) : rawBox(o, k + 'raw', v => { list[i] = v; }));
+  }
+  /* Fields the public guide does not describe stay editable here. */
+  function extras(o, known, k) {
+    const ex = {}; Object.keys(o).filter(x => !known.includes(x)).forEach(x => { ex[x] = o[x]; });
+    return h('details', { open: Object.keys(ex).length ? '' : null }, h('summary', null, 'Extra fields'), h('p.hint', null, 'For features from the full modding guide that this tool has no form for.'),
+      rawBox(ex, k + 'extra', v => {
+        const clash = Object.keys(v).find(x => known.includes(x)); if (clash) return toast(`"${clash}" has its own field above.`, true);
+        const t = { ...clone(o), ...v }; Object.keys(ex).forEach(x => { if (!has(v, x)) delete t[x]; });
+        Object.keys(ex).forEach(x => delete o[x]); Object.assign(o, v);
+      }));
+  }
+  const slot = (where) => h('div', { 'data-slot': JSON.stringify(where) });
+  function fillProblems() {
+    document.querySelectorAll('#panel [data-slot]').forEach(s => {
+      const w = JSON.parse(s.dataset.slot);
+      s.replaceChildren(...problems.filter(p => p.lvl !== 'info' && p.uid === sel.uid && (w.entry ? p.entry : p.step === w.step && (p.choice ?? null) === (w.choice ?? null))).map(p => h('div.inl', { class: p.lvl }, p.msg)));
+    });
+  }
+  const probBtn = (p, before) => h('button.prob', { class: p.lvl, onclick: () => { before && before(); if (p.mod) { sel = { ...sel, view: 'mod' }; render(); } else { tab = 'edit'; select(p.uid, p.entry ? 'entry' : p.step, p.choice ?? null); } } }, p.msg,
+    h('small', null, p.mod ? 'Mod details' : `${C.evTitle(P.events.find(e => e.uid === p.uid).data)}, ${p.entry ? 'start rules' : 'step ' + p.step + (p.choice != null ? `, answer ${p.choice + 1}` : '')}`));
+
+  /* ================= drawing: right panel ================= */
+  function renderPanel() {
+    const pn = $('#panel'); if (!P) return pn.replaceChildren();
+    const e = curEv();
+    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15. The game has the last word.'));
+    if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
+    pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
+    fillProblems();
+  }
+
+  function trigger(ev) {
+    const en = ev.entry;
+    const isGroup = t => t.type === 'all' || t.type === 'any';
+    const row = (t, set, k) => {
+      const neg = t.type === 'negate' && t.children?.length === 1 && t.children[0].type !== 'negate', x = neg ? t.children[0] : t;
+      const put = v => set(neg ? { type: 'negate', children: [v] } : v);
+      const not = pick(neg ? 'not' : 'is', [['is', 'If'], ['not', 'If not']], v => edit(() => set(v === 'not' ? { type: 'negate', children: [x] } : x)), k + 'n', 'If or if not'); not.style.cssText = 'flex:none;width:76px';
+      const head = r => h('div.line', null, not, r, del('Remove condition', () => set(null)));
+      if (isGroup(x)) return h('div.group', null, head(pick(x.type, [['all', 'all of these'], ['any', 'any of these']], v => edit(() => { x.type = v; }), k + 'g', 'Group')), kids(x, k));
+      const d = has(C.CONDS, x.type) ? C.CONDS[x.type] : null;
+      return h('div', null, head(pick(d ? x.type : '__raw', [...typeOpts(C.CONDS), ['all', 'Group: all of…'], ['any', 'Group: any of…']],
+        v => edit(() => put(v === 'all' || v === 'any' ? { type: v, children: d ? [x] : [] } : v === '__raw' ? { type: 'type_name' } : { type: v, ...clone(C.CONDS[v].def) })), k + 't', 'Condition')),
+        d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:82px' }, params(x, d, k)) : null) : rawBox(x, k + 'raw', put));
+    };
+    const kids = (g, k) => { const ch = g.children = g.children || []; return [ch.map((c, i) => row(c, v => { v ? ch[i] = v : ch.splice(i, 1); }, k + i + '.')), h('button.link', { onclick: () => edit(() => ch.push({ type: 'tick_at_least', tick: C.YEAR })) }, '+ Condition')]; };
+    const add = c => edit(() => { const t = en.trigger; en.trigger = !t ? c : t.type === 'all' ? (t.children.push(c), t) : { type: 'all', children: [t, c] }; });
+    const t = en.trigger, setRoot = v => { if (v) en.trigger = v; else delete en.trigger; };
+    let hasHuman = false; C.walkTrigger(t, (x, n) => { if (x.type === 'is_ai_controlled' && n) hasHuman = true; });
+    return h('div', null,
+      !t ? h('p.hint', null, 'No conditions: every empire can get this event.')
+        : t.type === 'all' ? [h('p.hint', { style: 'margin-bottom:8px' }, 'All of these must be true.'), t.children.map((c, i) => row(c, v => { v ? t.children[i] = v : t.children.splice(i, 1); if (!t.children.length) setRoot(null); else if (t.children.length === 1) setRoot(t.children[0]); }, 't' + i + '.'))]
+          : row(t, setRoot, 't.'),
+      h('div.row', null, h('button.link', { onclick: () => add({ type: 'tick_at_least', tick: C.YEAR }) }, '+ Condition'), hasHuman ? null : h('button.link', { onclick: () => add(human()) }, '+ Only human players')));
+  }
+  function entryPanel(ev, e) {
+    ev.entry = ev.entry || { scope: 'faction' };
+    const en = ev.entry, ch = ev.chain, cs = chains();
+    const pct = h('input.num', { type: 'number', min: .1, max: 100, step: .1, 'data-k': 'chance', placeholder: '100', value: en.chance != null ? en.chance / 10 : '', 'aria-label': 'Chance in percent',
+      oninput: x => { edit(() => { const v = Math.round(x.target.value * 10); if (x.target.value === '' || v === 1000) delete en.chance; else en.chance = v; }, { key: 'chance', light: true }); hint.textContent = chanceHint(); } });
+    const chanceHint = () => !en.chance ? 'Always starts when it can.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
+    const hint = h('span.hint', null, chanceHint());
+    return [slot({ entry: true }), h('h2', null, 'When does it start?'),
+      lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => { en.scope = v; }), 'scope')),
+      h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
+      lab('How often', pick(en.repeat || 'once_per_empire', [['once_per_empire', 'Once per empire'], ['repeatable', 'Can happen again']], v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
+      en.repeat === 'repeatable' ? [h('div.lbl', null, 'Wait between two starts'), h('div.line', null, timeIn(en, 'cooldown_ticks', 'cool'))] : null,
+      h('h3', null, 'Conditions'), trigger(ev),
+      h('h3', null, 'Chain'),
+      lab('Part of a longer story', pick(ch ? ch.id : '', [['', 'No, a single event'], ...cs.map(c => [c.id, c.title || c.id]), ['__new', 'New chain…']], v => edit(() => {
+        if (!v) { delete ev.chain; Object.values(ev.steps).forEach(s => delete s.chapter); }
+        else ev.chain = v === '__new' ? { id: C.unique(C.slug(ev.id + '_chain'), cs.map(c => c.id)), title: C.evTitle(ev), chapters: 2 } : clone(cs.find(c => c.id === v));
+      }), 'chain')),
+      ch ? [lab('Chain title', h('input', { 'data-k': 'ctitle', value: ch.title || '', oninput: x => edit(() => { ch.title = x.target.value; syncChain(ch); }, { key: 'ctitle', light: true }) })),
+        h('div.two', null, lab('Chapters in total', h('input', { type: 'number', min: 1, 'data-k': 'cchap', value: ch.chapters ?? '', oninput: x => edit(() => { ch.chapters = Number(x.target.value); syncChain(ch); }, { key: 'cchap', light: true }) })),
+          has(ev.steps, ev.start) ? lab('This event opens in chapter', h('input', { type: 'number', min: 1, 'data-k': 'echap', value: C.chapterOf(ev), oninput: x => edit(() => { const s = ev.steps[ev.start], v = Number(x.target.value); if (v > 1) s.chapter = v; else delete s.chapter; }, { key: 'echap', light: true }) })) : null),
+        h('p.hint', null, 'Title and chapters change in every event of the chain together.')] : null,
+      h('h3', null, 'Event'),
+      lab('Event id and file name', name(ev.id, 'evid', v => edit(() => { ev.id = v; }), 'Event id'), h('p.hint', null, 'Unique across all mods. Do not change it after you publish: saved games use it.')),
+      h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
+        h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
+      extras(ev, C.KNOWN.event, 'ev'), extras(en, C.KNOWN.entry, 'en')];
+  }
+
+  function nextPick(ev, o, me, k, endLabel) {
+    return pick(o.next || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, `${ev.steps[n].title || n}${ev.steps[n].title ? ` (${n})` : ''}`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
+      v => edit(() => { if (!v) delete o.next; else if (v[0] === '+') addStep(ev, o, v.slice(1)); else o.next = v; }), k, 'Then goes to');
+  }
+  const tokens = (o, k) => h('div.row', { style: 'margin:-8px 0 12px' }, [['{faction_name}', 'Empire name'], ['{planet_name}', 'Planet name']].map(([t, l]) => h('button.link', { title: 'Insert ' + t, onclick: () => {
+    const a = document.querySelector(`[data-k="${k}"]`), v = o.text || '', i = a?.selectionStart ?? v.length, j = a?.selectionEnd ?? i; edit(() => { o.text = v.slice(0, i) + t + v.slice(j); }); const b = document.querySelector(`[data-k="${k}"]`); b?.focus(); b?.setSelectionRange(i + t.length, i + t.length); } }, '+ ' + l)));
+  function stepPanel(ev) {
+    const n = sel.node, s = ev.steps[n], k = `s.${n}.`;
+    const rename = v => { if (!v || (v !== n && has(ev.steps, v))) { toast(v ? 'Another step has that name.' : 'Use letters a–z, digits and _.', true); return render(); } edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }); };
+    const autoName = () => { if (/^step_\d+$/.test(n) && s.title && has(ev.steps, n) && ev.steps[n] === s) { const v = C.unique(C.slug(s.title, n).slice(0, 40), Object.keys(ev.steps)); if (v !== n) edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }, { key: k + 'title' }); } };
+    const opens = sel.choice ?? 0;
+    return [
+      h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
+      has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
+      slot({ step: n }),
+      s.kind === 'wait' ? [h('div.lbl', null, 'Wait for'), h('div.line', { style: 'margin-bottom:12px' }, timeIn(s, 'ticks', k + 'ticks'))] : null,
+      lab(s.kind === 'wait' ? 'Title (optional)' : 'Title', txt(s, 'title', k + 'title', { ph: 'Drifting Cargo', done: autoName })),
+      lab(s.kind === 'wait' ? 'Text (optional)' : 'Text', txt(s, 'text', k + 'text', { area: 1, rows: s.kind === 'wait' ? 2 : 5, ph: 'Patrol ships of {faction_name} have found something…' })), tokens(s, k + 'text'),
+      s.kind === 'action' || s.kind === 'wait' ? lab('Then goes to', nextPick(ev, s, n, k + 'next', 'Choose…')) : null,
+      s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => choiceCard(ev, n, s, c, i, i === opens)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')] : null,
+      h('details', null, h('summary', null, 'Step name and more'),
+        lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
+        ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
+        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => { ev.start = n; }) }, 'Make this the first step'),
+          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate'))),
+      extras(s, has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'], k),
+      h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: () => {
+        edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o) => { if (x === n) delete o.next; }); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
+  }
+  function choiceCard(ev, n, s, c, i, open) {
+    const k = `c.${n}.${i}.`, setId = v => { if (!v) return render(); const u = C.unique(v, s.choices.filter(x => x !== c).map(x => x.id)); edit(() => { if (s.fallback === c.id) s.fallback = u; c.id = u; }); };
+    const isFb = s.fallback === c.id;
+    const list = (p, make) => edit(() => { (c[p] = c[p] || []).push(make); });
+    return h('div.card', null,
+      h('div.head', null, h('button.t', { 'aria-expanded': String(open), onclick: () => { sel.choice = i; render(); } }, c.text || '(no text)'), isFb ? h('span.hint', { style: 'margin:0' }, 'default') : null,
+        i ? h('button.x', { title: 'Move up', 'aria-label': 'Move up', onclick: () => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); sel.choice = i - 1; }) }, '↑') : null,
+        del('Delete answer', () => { s.choices.splice(i, 1); if (isFb) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; } sel.choice = null; })),
+      open ? h('div.body', null, slot({ step: n, choice: i }),
+        lab('What the player clicks', txt(c, 'text', k + 'text', { done: () => { if (/^choice_\d+$/.test(c.id) && c.text && !/^(New|First|Second) answer$/.test(c.text)) setId(C.slug(c.text, c.id).slice(0, 40).replace(/_+$/, '')); } })),
+        h('div.lbl', null, 'Costs'), (c.costs || []).map((x, j) => h('div.line', null, num(x, 'amount', `${k}k${j}a`, 'Amount'), resIn(x, `${k}k${j}r`, false), del('Remove cost', () => c.costs.splice(j, 1)))),
+        h('button.link', { onclick: () => list('costs', { resource: 'Energy', amount: 100 }) }, '+ Cost'),
+        h('div.lbl', { style: 'margin-top:8px' }, 'What happens'), (c.effects || []).map((x, j) => typed(c.effects, j, C.EFFECTS, `${k}e${j}`, 'Effect')),
+        h('button.link', { onclick: () => list('effects', { type: 'add_resource', resource: 'Minerals', amount: 100 }) }, '+ Effect'),
+        h('div', { style: 'height:10px' }),
+        lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
+        h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
+        lab('Then goes to', nextPick(ev, c, null, k + 'next', 'The story ends here')),
+        h('label.row', null, h('input', { type: 'radio', name: 'fb' + n, checked: isFb, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), 'Default answer, used by computer empires. Must be free.'),
+        h('div', { style: 'margin-top:8px' }, h('button.link', { onclick: () => continueLater(ev, n, i) }, 'Continue in a new event later…')),
+        h('details', null, h('summary', null, 'Answer id'), name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k)) : null);
+  }
+
+  /* ---- play ---- */
+  const names = { f: 'The Solar Union', p: 'Nova Prima' };
+  const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p);
+  const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
+  function playPanel(ev) {
+    const start = () => ({ step: has(ev.steps, ev.start) ? ev.start : null, path: ['s:' + ev.start], total: {}, ticks: 0, hist: [] });
+    if (!play) { play = start(); renderTree(); }
+    const s = play.step && has(ev.steps, play.step) ? ev.steps[play.step] : null;
+    const go = (next, add = [], t = play.total, w = 0) => { const { hist, ...now } = play; play = { step: next || null, path: [...play.path, ...add, ...(next ? ['s:' + next] : [])], total: t, ticks: play.ticks + w, hist: [...hist, now] }; render(); const nd = document.querySelector(`[data-node="${CSS.escape(play.path[play.path.length - 1])}"]`); nd?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+    const nx = s ? [...new Set(C.nextsOf(s))] : [];
+    return [
+      h('div.game', null, s ? [h('div.gt', null, fill(s.title) || (s.kind === 'wait' ? 'Time passes' : play.step)), h('div.gb', null, fill(s.text) || (s.kind === 'wait' ? `${C.time(s.ticks)} go by.` : '')),
+        h('div.ga', null, s.kind === 'choice' ? (s.choices || []).map((c, i) => h('button', { onclick: () => go(c.next, [`c:${play.step}:${i}`], C.tally({ ...play.total }, c)) }, c.text || '(no text)', h('small', null, c.preview || ''), (c.costs || []).length ? h('small', null, 'Cost: ' + c.costs.map(x => `${x.amount} ${x.resource}`).join(', ')) : null))
+          : nx.length ? nx.map(x => h('button', { onclick: () => go(x, [], play.total, s.kind === 'wait' ? s.ticks || 0 : 0) }, nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : h('span.hint', null, 'The story ends here.'))]
+        : h('div.gb', null, 'The story ends here.')),
+      h('h3', null, 'So far' + (play.ticks ? `, ${C.time(play.ticks)} later` : '')), totals(play.total),
+      h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; render(); } }, 'Back one step'), h('button', { onclick: () => { play = start(); render(); } }, 'Start over')),
+      h('details', null, h('summary', null, 'Names used here'), lab('Empire', h('input', { value: names.f, onchange: e => { names.f = e.target.value; render(); } })), lab('Planet', h('input', { value: names.p, onchange: e => { names.p = e.target.value; render(); } }))),
+      h('p.hint', null, 'This shows your text and links. It does not check start conditions or run the game.')];
+  }
+  /* ---- compare ---- */
+  function routesPanel(ev) {
+    const r = C.routes(ev);
+    return [h('h2', null, `${r.list.length}${r.cut ? '+' : ''} way${r.list.length === 1 ? '' : 's'} through`), h('p.hint', { style: 'margin-bottom:12px' }, 'What each set of answers adds up to. Click one to light it up in the tree.'),
+      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${C.time(x.ticks)}` : ''}`)); }),
+      r.cut ? h('p.hint', null, `Only the first ${r.list.length} are listed.`) : null];
+  }
+  /* ---- json ---- */
+  function jsonPanel(ev, e) {
+    const text = C.pretty(C.cleanEvent(ev)), a = h('textarea', { id: 'json', spellcheck: 'false', value: text, 'aria-label': 'Event JSON' });
+    const apply = () => { try { const v = C.checkShape(C.parseLoose(a.value)); edit(() => { e.data = v; }); toast('Applied'); } catch (x) { toast('Not applied. ' + x.message, true); } };
+    return [h('p.hint', { style: 'margin-bottom:8px' }, `This is what goes in ${ev.id}.json. You can edit it here too.`), a,
+      h('div.row', { style: 'margin-top:8px' }, h('button.primary', { onclick: apply }, 'Apply changes'), h('button', { onclick: () => copy(a.value) }, 'Copy'), h('button', { onclick: () => download(safeName(ev.id) + '.json', new Blob([text], { type: 'application/json' })) }, 'Download'))];
+  }
+  /* ---- mod details ---- */
+  function renderMod() {
+    const m = P.manifest, v = $('#view'); v.className = 'form'; $('#bar').replaceChildren(h('b', null, 'Mod details'));
+    const f = (l, k, x) => lab(l, txt(m, k, 'm.' + k, x));
+    v.replaceChildren(h('div', null,
+      f('Name', 'name'), f('Author', 'author'), f('Description', 'description', { area: 1, rows: 3 }),
+      h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
+        f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
+        f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
+      h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),
+      P.preview ? h('img', { src: P.preview, alt: 'Preview', style: 'max-width:320px;display:block;margin:10px 0;border:1px solid var(--line)' }) : null,
+      h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: pickImage }, P.preview ? 'Change picture' : 'Choose picture'), P.preview ? h('button.danger', { onclick: () => edit(() => { P.preview = null; }) }, 'Remove') : null)));
+  }
+
+  /* ================= keys and start ================= */
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || !P || document.querySelector('dialog')) return;
+    const k = e.key.toLowerCase();
+    if (k === 's') { e.preventDefault(); if (document.activeElement?.id !== 'json') document.activeElement?.blur(); saveFile(e.shiftKey); }
+    else if (document.activeElement?.id === 'json') return;
+    else if (k === 'z' && !e.shiftKey) { e.preventDefault(); travel(undo, redo); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); travel(redo, undo); }
+  });
+  (async () => {
+    try { db = await openDb(); navigator.storage?.persist?.().catch(() => {}); } catch { status('This browser gives no storage. Use Save file often.', true); }
+    let last = null; try { last = localStorage.getItem('orion-last'); } catch {}
+    const p = db && last ? await tx('projects', 'readonly', o => o.get(last)).catch(() => null) : null;
+    if (p) await openProject(p, true); else render();
+  })();
+})();

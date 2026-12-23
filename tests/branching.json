@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "id": "test_author_silent_beacon",
+  "start": "opening",
+  "entry": {
+    "scope": "faction",
+    "chance": 50,
+    "trigger": {
+      "type": "negate",
+      "children": [
+        {
+          "type": "is_ai_controlled"
+        }
+      ]
+    }
+  },
+  "steps": {
+    "opening": {
+      "kind": "action",
+      "title": "Silent Beacon",
+      "next": "decide"
+    },
+    "decide": {
+      "kind": "choice",
+      "title": "The decision",
+      "fallback": "ignore",
+      "choices": [
+        {
+          "id": "invest",
+          "text": "Invest",
+          "preview": "Costs 100 Energy.",
+          "costs": [
+            {
+              "resource": "Energy",
+              "amount": 100
+            }
+          ],
+          "next": "waiting"
+        },
+        {
+          "id": "exploit",
+          "text": "Take what you can",
+          "preview": "Gain 100 Minerals.",
+          "effects": [
+            {
+              "type": "add_resource",
+              "resource": "Minerals",
+              "amount": 100
+            },
+            {
+              "type": "decrease_approval",
+              "amount": 5
+            }
+          ],
+          "next": "bad_end"
+        },
+        {
+          "id": "ignore",
+          "text": "Look away",
+          "preview": "Nothing happens."
+        }
+      ]
+    },
+    "waiting": {
+      "kind": "wait",
+      "ticks": 360,
+      "next": "payoff"
+    },
+    "payoff": {
+      "kind": "choice",
+      "title": "The payoff",
+      "fallback": "goods",
+      "choices": [
+        {
+          "id": "goods",
+          "text": "Take the goods",
+          "preview": "Gain 200 Alloy.",
+          "effects": [
+            {
+              "type": "add_resource",
+              "resource": "Alloy",
+              "amount": 200
+            }
+          ],
+          "next": "good_end"
+        },
+        {
+          "id": "fame",
+          "text": "Take the fame",
+          "preview": "Approval rises by 10.",
+          "effects": [
+            {
+              "type": "increase_approval",
+              "amount": 10
+            }
+          ],
+          "next": "good_end"
+        }
+      ]
+    },
+    "good_end": {
+      "kind": "end",
+      "title": "A good ending"
+    },
+    "bad_end": {
+      "kind": "end",
+      "title": "A bitter ending"
+    }
+  }
+}

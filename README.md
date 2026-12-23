@@ -1,0 +1,63 @@
+# Event Tree Editor
+
+**Unofficial event editor for the grand strategy game ORION.**
+
+Write [ORION event mods](https://www.loworbitgames.com/modding/) as a branching tree, try them out, and export a mod the game can load. This is a fan-made tool, not made or endorsed by LowOrbitGames.
+
+## Start
+
+**[Open Event Tree Editor](https://nikloth.github.io/event-tree-editor/)** in your browser. Your mods stay in your own browser; nothing is uploaded.
+
+To work offline, download `Event-Tree-Editor.html` and open it with a double-click. There is nothing to install. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
+
+## What it does
+
+- **Examples:** three finished mini-mods to open, play and take apart: one decision, a branching story and a two-part story.
+- **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. **All events** shows the whole mod, with dashed lines from an answer to the later event it unlocks.
+- **Play:** click through the event as a player would. Your path lights up in the tree.
+- **Compare:** lists every way through an event with its total costs and gains.
+- **Problems:** checks the rules in the public guide as you type.
+- **Continue in a new event later:** on any answer, makes the next chapter with its flag and chain filled in.
+- **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes chance and waiting time so events start quickly.
+- **Import:** event JSON files, mod ZIPs, mod folders and project files. You can also drop files on the page.
+
+## Saving
+
+| | Where | When |
+|---|---|---|
+| Autosave | This browser | After every change |
+| Backups | This browser | On opening, every 10 minutes of work, on save and export, or by hand |
+| Save file (Ctrl+S) | Your disk | When you press it |
+
+Clearing the browser's site data removes the first two, so use **Save file** for anything you want to keep.
+
+## Limits
+
+- It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Random branches, research projects, anomalies and crises are not described there. Add those under **Extra fields** or in the **JSON** tab.
+- Only the game itself can confirm that a mod loads.
+
+## How it was made
+
+This tool was made entirely with [Claude](https://claude.com/claude-code), Anthropic's AI. The author just sat back and ate popcorn whilst prompting. 🍿
+
+That covers the code, the example stories, the tests and this README.
+
+## License
+
+The tool is free to use, change and share under the [MIT license](LICENSE).
+
+Mods you make with it are yours. You can copy the built-in examples into your own mods without credit.
+
+## Development
+
+The page is built from `src/`:
+
+```bash
+node build.js
+```
+
+The tests need Playwright:
+
+```bash
+node tests/run.js
+```

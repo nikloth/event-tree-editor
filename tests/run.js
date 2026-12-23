@@ -1,0 +1,145 @@
+// Drives the built page in a real browser. Run: node build.js && node tests/run.js [screenshot folder]
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), assert = require('assert'), os = require('os'), { execFileSync } = require('child_process');
+const page0 = 'file://' + path.join(__dirname, '..', 'Event-Tree-Editor.html'), shots = process.argv[2];
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orion-'));
+const examples = new Function(fs.readFileSync(path.join(__dirname, '..', 'src', 'examples.js'), 'utf8') + ';return Examples')();
+const example = (key, i = 0) => JSON.parse(JSON.stringify(examples.find(x => x.key === key).events[i]));
+const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test', description: '', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] };
+(async () => {
+  const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1500, height: 900 }, acceptDownloads: true }), p = await ctx.newPage();
+  await p.addInitScript(() => { delete window.showSaveFilePicker; });
+  p.setDefaultTimeout(5000); const errors = []; p.on('pageerror', e => errors.push(e.stack)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  let passed = 0; const ok = async (name, fn) => { try { await fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message); process.exitCode = 1; if (shots) await p.screenshot({ path: path.join(shots, 'fail.png') }); } };
+  const shot = n => shots && p.screenshot({ path: path.join(shots, n + '.png') });
+  const btn = (n, exact = true) => p.getByRole('button', { name: n, exact });
+  const down = async act => { const [d] = await Promise.all([p.waitForEvent('download'), act()]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return f; };
+  const choose = async (act, files) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), act()]); await c.setFiles(files); };
+  const saved = () => p.waitForFunction(() => /Autosave(d| on)/.test(document.querySelector('#top .status')?.textContent));
+  const json = async () => { await btn('JSON').click(); return JSON.parse(await p.locator('#json').inputValue()); };
+  await p.goto(page0);
+
+  await ok('core: the examples have no errors and survive export unchanged', async () => {
+    const evs = [example('decision'), example('branching'), example('chain'), example('chain', 1)];
+    const r = await p.evaluate(([evs, m]) => ({ v: Core.validate({ manifest: m, folder: 'traders-event', events: evs.map((data, i) => ({ uid: 'u' + i, data })) }), out: evs.map(Core.cleanEvent) }), [evs, manifest]);
+    assert.deepEqual(r.v.filter(x => x.lvl === 'error'), []); assert.deepEqual(r.out, evs);
+  });
+  await ok('core: catches each mistake in the guide\'s list', async () => {
+    const run = (f) => p.evaluate(([ev, m, f]) => { new Function('e', f)(ev); return Core.validate({ manifest: m, folder: 'x', events: [{ uid: 'a', data: ev }] }).filter(x => x.lvl === 'error').map(x => x.msg).join('|'); }, [example('decision'), manifest, f]);
+    for (const [f, re] of [['e.steps.found.Title="x"', /must be written "title"/], ['e.id="YourName-Gift"', /may only use/], ['e.steps.found.choices[0].effects[0].resource="Mineral"', /not a resource/],
+      ['e.steps.found.choices[0].next="thank"', /does not exist/], ['delete e.steps.found.fallback', /default/], ['e.steps.found.fallback="open";e.steps.found.choices[0].costs=[{resource:"Energy",amount:1}]', /must be free/],
+      ['e.steps.found.choices[0].costs=[{resource:"Science",amount:1}]', /Science/], ['e.steps.found.choices[0].effects[0].type="remove_resource"', /refused/], ['e.steps.opened.text=null', /null/], ['e.entry.repeat="repeatable"', /cooldown/]]) assert.match(await run(f), re, f);
+  });
+  await ok('core: comments and trailing commas parse; strings are left alone', async () => {
+    assert.deepEqual(await p.evaluate(() => Core.parseLoose('{ // hi\n "a": "x // y ,] \\" ,}", "b": [1,2,], // z\n}')), { a: 'x // y ,] " ,}', b: [1, 2] });
+  });
+  await ok('core: test version drops chance and waiting time only', async () => {
+    const e = await p.evaluate(ev => Core.testVersion(ev).entry, example('branching'));
+    assert.deepEqual(e, { scope: 'faction', trigger: { type: 'all', children: [{ type: 'negate', children: [{ type: 'is_ai_controlled' }] }] } });
+  });
+
+  await ok('says it is unofficial', async () => { await p.locator('#view .unofficial').waitFor(); await btn('About and license').click(); assert.match(await p.locator('dialog').innerText(), /made entirely with Claude[\s\S]*Mods you make with this tool are yours[\s\S]*Copyright \(c\) 2026 nikloth/); await shot('license'); await btn('Close').click(); });
+  await ok('make a mod and a branching event', async () => {
+    await btn('New event mod').click(); await p.getByLabel('Mod name').fill('Star Stories'); await p.getByLabel('Author').fill('Test Author'); await btn('Create mod').click();
+    await p.getByLabel('Event title').fill('Silent Beacon'); await btn('Create event').click(); await json();
+    await p.locator('#json').fill(fs.readFileSync(path.join(__dirname, 'branching.json'), 'utf8')); await btn('Apply changes').click();
+    assert.equal(await p.locator('.node.step').count(), 6); assert.equal(await p.locator('.node.ans').count(), 5);
+  });
+  await ok('tree boxes never overlap', async () => {
+    const r = await p.locator('.node').evaluateAll(ns => { const a = ns.map(n => n.getBoundingClientRect()), hit = []; a.forEach((x, i) => a.slice(i + 1).forEach((y, j) => { if (x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom) hit.push([i, i + 1 + j]); })); return hit; });
+    assert.deepEqual(r, []);
+  });
+  await ok('edit an answer; typing and clicking straight to another node works', async () => {
+    await p.locator('[data-node="c:decide:0"]').click();
+    await p.getByLabel('What the player clicks').fill('Send a probe'); await btn('+ Cost').click(); await btn('Write it from costs and effects').click();
+    assert.match(await p.getByLabel('Preview, shown before the player confirms').inputValue(), /^Costs 100 Energy and 100 Energy\./);
+    await btn('Remove cost').nth(1).click();
+    await p.locator('[data-node="s:decide"]').click(); await btn('+ Add answer').click();
+    await p.getByLabel('What the player clicks').fill('Call the fleet'); await p.locator('[data-node="s:bad_end"]').click();
+    assert.equal(await p.locator('.node.sel').getAttribute('data-node'), 's:bad_end');
+    const e = await json(); assert.equal(e.steps.decide.choices[3].id, 'call_the_fleet'); assert.equal(e.steps.decide.choices[0].costs.length, 1); assert.match(e.id, /^test_author_silent_beacon$/);
+  });
+  await ok('add a step from the tree, name follows title, undo and redo', async () => {
+    await p.locator('[data-node="c:decide:3"]').click(); await p.getByLabel('Then goes to').selectOption('+end'); await p.getByLabel('Title', { exact: true }).fill('The Fleet Arrives'); await p.getByLabel('Text', { exact: true }).fill('Ships of {faction_name} appear.');
+    let e = await json(); assert.equal(e.steps.decide.choices[3].next, 'the_fleet_arrives'); assert.equal(e.steps.the_fleet_arrives.kind, 'end');
+    for (let i = 0; i < 4; i++) await btn('Undo').click(); assert.equal((await json()).steps.the_fleet_arrives, undefined);
+    for (let i = 0; i < 4; i++) await btn('Redo').click(); assert.ok((await json()).steps.the_fleet_arrives);
+  });
+  await ok('conditions', async () => {
+    await p.locator('[data-node="entry"]').click(); await btn('+ Condition').click(); await btn('+ Condition').click(); await p.getByLabel('Condition', { exact: true }).nth(2).selectOption('at_war'); await p.getByLabel('If or if not', { exact: true }).nth(2).selectOption('not');
+    assert.deepEqual((await json()).entry.trigger.children, [{ type: 'negate', children: [{ type: 'is_ai_controlled' }] }, { type: 'tick_at_least', tick: 720 }, { type: 'negate', children: [{ type: 'at_war' }] }]);
+    await p.locator('[data-node="entry"]').click(); await shot('start-rules');
+  });
+  await shot('tree');
+  await ok('play lights up the path', async () => {
+    await btn('Play').click(); await btn('Continue').click(); await p.locator('.ga button').first().click(); await shot('play');
+    assert.match(await p.locator('.tot').innerText(), /Energy −100/); assert.ok(await p.locator('.node.dim').count() > 0);
+    await btn('Skip ahead').click(); await p.locator('.ga button').first().click(); assert.match(await p.locator('#panel').innerText(), /The story ends here/);
+  });
+  await ok('compare lists every way through', async () => { await btn('Compare').click(); assert.equal(await p.locator('.route').count(), 5); await p.locator('.route').nth(1).click(); await shot('compare'); });
+  await ok('continue in a new event builds a valid chain', async () => {
+    await p.locator('[data-node="c:payoff:1"]').click(); await btn('Continue in a new event later…').click(); 
+    const e = await json(); assert.deepEqual(e.steps, { start: { kind: 'choice', chapter: 2, title: 'Silent Beacon, part 2', choices: [] } });
+    await p.locator('[data-node="s:start"]').click(); await btn('+ Add answer').click(); await btn('All events').click(); await shot('all');
+    assert.equal(await p.locator('.flaglink').count(), 1); await btn('Problems', false).click();
+    assert.equal(await p.locator('.prob.error').count(), 0, await p.locator('#panel').innerText());
+  });
+  let zip, proj;
+  await ok('export a ZIP that unzip accepts', async () => {
+    await btn('Export to ORION').click(); await shot('export'); zip = await down(() => btn('Export ZIP').click()); await btn('Close').click();
+    execFileSync('unzip', ['-t', zip]); const l = execFileSync('unzip', ['-Z1', zip]).toString().trim().split('\n').sort();
+    assert.deepEqual(l, ['star-stories/content/Definitions/Events/test_author_silent_beacon.json', 'star-stories/content/Definitions/Events/test_author_silent_beacon_part2.json', 'star-stories/orion.mod.json']);
+  });
+  await ok('save a project file, reload the page, work is still there', async () => {
+    proj = await down(() => btn('Save file').click()); await saved(); await p.reload(); await p.locator('.node').first().waitFor(); assert.match(await p.locator('#side').innerText(), /The payoff|Silent|Opening/);
+  });
+  await ok('restore a backup', async () => {
+    await btn('Delete event').click(); await saved(); await btn('Backups').click(); await p.locator('dialog table').waitFor(); await shot('backups');
+    await p.locator('tr', { hasText: 'Saved' }).getByRole('button', { name: 'Restore' }).click(); await p.waitForFunction(() => document.querySelectorAll('#side .item').length === 3);
+  });
+  await ok('open the project file as a copy; re-import the ZIP (also deflated)', async () => {
+    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), proj); await btn('Open as a copy').click(); await p.waitForFunction(() => /copy/.test(document.querySelector('.proj').textContent));
+    const x = path.join(tmp, 'x'); fs.mkdirSync(x); execFileSync('unzip', ['-q', zip, '-d', x]); execFileSync('zip', ['-qr', path.join(tmp, 'd.zip'), 'star-stories'], { cwd: x });
+    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), path.join(tmp, 'd.zip')); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Star Stories'); assert.equal(await p.locator('#side .item').count(), 3);
+  });
+  await ok('import a mod from loose files; unknown fields survive', async () => {
+    const man = path.join(tmp, 'orion.mod.json'); fs.writeFileSync(man, JSON.stringify(manifest)); const ev = example('decision'); ev.steps.found.mystery = { odds: [1, 2] }; const f = path.join(tmp, 'odd.json'); fs.writeFileSync(f, JSON.stringify(ev));
+    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), [f, man]); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+    assert.deepEqual((await json()), ev);
+  });
+  await ok('two tabs do not overwrite each other', async () => {
+    await saved(); const q = await ctx.newPage(); await q.goto(page0); await q.locator('.node').first().waitFor();
+    await p.locator('[data-node="s:opened"]').click(); await p.getByLabel('Title', { exact: true }).fill('From tab one'); await saved(); await p.waitForTimeout(700);
+    await q.locator('[data-node="s:opened"]').click(); await q.getByLabel('Title', { exact: true }).fill('From tab two'); await q.getByRole('button', { name: 'Load the other' }).click();
+    await q.waitForFunction(() => /From tab one/.test(document.querySelector('#stage').textContent)); await q.close();
+  });
+  await ok('a new event is empty, titled New Event, then New Event 2', async () => {
+    for (const t of ['New Event', 'New Event 2']) {
+      await btn('+ New event').click(); await shot('new-event'); await btn('Create event').click(); await shot('empty'); assert.equal(await p.getByLabel('Title', { exact: true }).inputValue(), t);
+      const e = await json(); assert.match(e.id, t === 'New Event' ? /_new_event$/ : /_new_event_2$/); delete e.id;
+      assert.deepEqual(e, { schema_version: 1, start: 'start', entry: { scope: 'faction' }, steps: { start: { kind: 'choice', title: t, choices: [] } } });
+    }
+  });
+  await ok('examples open as their own finished mods and leave the current one alone', async () => {
+    const before = await json(); await saved();
+    for (const [name, n] of [['One decision', 1], ['Branching story', 1], ['Two-part story', 2]]) {
+      await btn('Examples').click(); await shot('examples'); await btn(name, false).click(); await p.waitForFunction(t => document.querySelector('.proj').textContent === 'Example: ' + t, name);
+      assert.equal(await p.locator('#side .item').count(), n + 1); await btn('Problems').click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0, await p.locator('#panel').innerText()); await saved();
+    }
+    await btn('All events').click(); assert.equal(await p.locator('.flaglink').count(), 1); await btn('This event').click();
+    await p.locator('[data-node="s:stranded"]').click(); await p.getByLabel('Title', { exact: true }).fill('Changed'); await saved();
+    await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => !/Changed/.test(document.querySelector('#side').textContent)); await p.waitForTimeout(700); await saved();
+    await btn('Examples').click(); await btn('Branching story', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /Branching/.test(document.querySelector('.proj').textContent)); await shot('example');
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+    await p.locator('#side .item').last().click(); assert.deepEqual(await json(), before);
+  });
+  await ok('big, looping and shared trees draw without overlaps', async () => {
+    const steps = {}, N = 40; for (let i = 0; i < N; i++) steps['s' + i] = i % 3 === 2 ? { kind: 'action', title: 'S' + i, next: 's' + ((i * 7 + 1) % N) } : { kind: 'choice', title: 'S' + i, fallback: 'a', choices: ['a', 'b', 'c'].map((id, j) => ({ id, text: id, preview: 'x', ...(j < 2 ? { next: 's' + ((i * (j + 2) + 1) % N) } : {}) })) };
+    const f = path.join(tmp, 'big.json'); fs.writeFileSync(f, JSON.stringify({ schema_version: 1, id: 'big_one', start: 's0', entry: { scope: 'faction' }, steps }));
+    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), f); await p.waitForFunction(() => document.querySelectorAll('.node').length > 60);
+    const n = await p.locator('.node').evaluateAll(ns => { const a = ns.map(n => n.getBoundingClientRect()); let c = 0; a.forEach((x, i) => a.slice(i + 1).forEach(y => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) c++; })); return c; });
+    assert.equal(n, 0); assert.equal(await p.locator('.node.step').count(), N); await btn('Compare').click(); assert.ok(await p.locator('.route').count() > 5);
+  });
+  await ok('controls stay inside the side panel', async () => { await p.locator('[data-node="entry"]').click(); await btn('+ Condition').click(); assert.ok(await p.evaluate(() => { const x = document.querySelector('#panel'); return x.scrollWidth <= x.clientWidth; })); });
+  await ok('no errors in the page', async () => assert.deepEqual(errors, []));
+  console.log(passed, 'passed'); await b.close(); fs.rmSync(tmp, { recursive: true });
+})().catch(e => { console.error(e); process.exit(1); });
