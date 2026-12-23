@@ -18,6 +18,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
+- **Unique ids:** every new mod gets a short random code in its ids, so mods by different people do not clash. For an older mod you have not published yet, use **Make ids unique** in **Mod details**.
 - **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes chance and waiting time so events start quickly.
 - **Import:** event JSON files, mod ZIPs, mod folders and project files. You can also drop files on the page.
 

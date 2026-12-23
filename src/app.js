@@ -168,12 +168,12 @@
     const go = () => {
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
-      const pre = C.slug(a, 'modder'), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
+      const pre = C.withCode(C.slug(a, 'modder')), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
       d.close(); openProject(p, false).then(() => newEvent());
     };
     const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
-      h('label.f', null, h('span', null, 'Author'), author, h('p.hint', null, 'Also put in front of event names, so they never clash with other mods.'))),
+      h('label.f', null, h('span', null, 'Author'), author, h('p.hint', null, 'Event ids start with this name and a short random code, so they do not clash with other mods.'))),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
   }
@@ -315,7 +315,7 @@
       return openProject(proj, false);
     }
     if (manifest) {
-      const pre = C.slug(manifest.author, 'modder'), folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
+      const pre = C.sharedPrefix(evs) || C.slug(manifest.author, 'modder'), folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
       const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder);
       p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs;
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
@@ -323,7 +323,7 @@
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', 'modder', 'imported-events'), false);
+      if (!P) await openProject(blankProject('Imported events', '', C.withCode('modder'), 'imported-events'), false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -358,7 +358,7 @@
 
   /* ================= making things ================= */
   const evIds = () => P.events.map(e => e.data.id);
-  const freshId = base => C.unique(C.slug(base.startsWith(P.prefix + '_') ? base : P.prefix + '_' + base, 'event'), evIds());
+  const freshId = base => C.unique(C.slug(C.prefixed(base, P.prefix), 'event'), evIds());
   const human = () => ({ type: 'negate', children: [{ type: 'is_ai_controlled' }] });
   const answer = (id, text, x = {}) => ({ id, text, preview: '', ...x });
   const emptyEvent = id => ({ schema_version: 1, id, start: 'start', entry: { scope: 'faction' }, steps: { start: { kind: 'choice', title: '', text: '', choices: [] } } });
@@ -949,6 +949,18 @@
       h('div.row', { style: 'margin-top:8px' }, h('button.primary', { onclick: apply }, 'Apply changes'), h('button', { onclick: () => copy(a.value) }, 'Copy'), h('button', { onclick: () => download(safeName(ev.id) + '.json', new Blob([text], { type: 'application/json' })) }, 'Download'))];
   }
   /* ---- mod details ---- */
+  function uniqueBox() {
+    const plan = C.planUniqueIds(P), rows = [plan.events, plan.chains, plan.flags].flatMap((m, i) => Object.entries(m).map(([a, b]) => [['Event', 'Chain', 'Flag'][i], a, b]));
+    if (plan.modId !== P.manifest.id) rows.unshift(['Mod', P.manifest.id, plan.modId]);
+    if (!rows.length && plan.prefix === P.prefix) return [h('h3', null, 'Unique ids'), h('p.hint', null, `Every id in this mod starts with ${P.prefix}, so it will not clash with other mods.`)];
+    const run = () => {
+      const d = dialog('Make ids unique', h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
+        h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
+        h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rows.map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before unique ids', false).catch(() => {}); edit(() => C.applyUniqueIds(P, plan)); toast('Ids are unique now. Undo brings the old ones back.'); } }, 'Change ids')]);
+    };
+    return [h('h3', null, 'Unique ids'), h('p.hint', null, 'Some ids in this mod have no random code yet, so another modder could end up with the same ones.'), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: run }, 'Make ids unique…'))];
+  }
   function renderMod() {
     const m = P.manifest, v = $('#view'); v.className = 'form'; $('#bar').replaceChildren(h('b', null, 'Mod details'));
     const f = (l, k, x) => lab(l, txt(m, k, 'm.' + k, x));
@@ -957,6 +969,7 @@
       h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
         f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
+      uniqueBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),
       P.preview ? h('img', { src: P.preview, alt: 'Preview', style: 'max-width:320px;display:block;margin:10px 0;border:1px solid var(--line)' }) : null,
       h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: pickImage }, P.preview ? 'Change picture' : 'Choose picture'), P.preview ? h('button.danger', { onclick: () => edit(() => { P.preview = null; }) }, 'Remove') : null)));

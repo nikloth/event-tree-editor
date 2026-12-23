@@ -40,7 +40,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await ok('says it is unofficial', async () => { await p.locator('#view .unofficial').waitFor(); await btn('About and license').click(); assert.match(await p.locator('dialog').innerText(), /made entirely with Claude[\s\S]*Mods you make with this tool are yours[\s\S]*Copyright \(c\) 2026 nikloth/); await shot('license'); await btn('Close').click(); });
   await ok('make a mod and a branching event', async () => {
     await btn('New event mod').click(); await p.getByLabel('Mod name').fill('Star Stories'); await p.getByLabel('Author').fill('Test Author'); await btn('Create mod').click();
-    await p.getByLabel('Event title').fill('Silent Beacon'); await btn('Create event').click(); await json();
+    await p.getByLabel('Event title').fill('Silent Beacon'); await btn('Create event').click(); assert.match((await json()).id, /^test_author_(?=[a-z]*\d)[a-z0-9]{4}_silent_beacon$/);
     await p.locator('#json').fill(fs.readFileSync(path.join(__dirname, 'branching.json'), 'utf8')); await btn('Apply changes').click();
     assert.equal(await p.locator('.node.step').count(), 6); assert.equal(await p.locator('.node.ans').count(), 5);
   });
@@ -88,7 +88,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   let zip, proj;
   await ok('export a ZIP that unzip accepts', async () => {
     await btn('Export to ORION').click(); await shot('export'); zip = await down(() => btn('Export ZIP').click()); await btn('Close').click();
-    execFileSync('unzip', ['-t', zip]); const l = execFileSync('unzip', ['-Z1', zip]).toString().trim().split('\n').sort();
+    execFileSync('unzip', ['-t', zip]); const l = execFileSync('unzip', ['-Z1', zip]).toString().trim().replace(/author_[a-z0-9]{4}_/, 'author_').split('\n').sort();
     assert.deepEqual(l, ['star-stories/content/Definitions/Events/test_author_silent_beacon.json', 'star-stories/content/Definitions/Events/test_author_silent_beacon_part2.json', 'star-stories/orion.mod.json']);
   });
   await ok('save a project file, reload the page, work is still there', async () => {
@@ -167,6 +167,25 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Back one step').click(); await p.locator('.ga button', { hasText: 'Go south' }).click(); assert.equal(await p.locator('.nextch').count(), 0); assert.match(await p.locator('#panel').innerText(), /Chapter 2: Beta does not start/);
     await btn('See what starts it').click(); assert.equal(await p.locator('.linkrow').count(), 1);
     for (const t of ['Gamma', 'Beta', 'Alpha']) { await p.locator('#side .item', { hasText: t }).click(); await btn('Delete event').click(); }
+  });
+  await ok('core: unique ids rename every use and leave foreign flags alone', async () => {
+    const o = await p.evaluate(() => {
+      const ev = (id, extra, eff) => ({ uid: id, data: { schema_version: 1, id, start: 's', entry: { scope: 'faction', trigger: { type: 'all', children: extra } }, chain: { id: 'nik_c', title: 'C', chapters: 2 }, steps: { s: { kind: 'choice', title: 'T', fallback: 'a', choices: [{ id: 'a', text: 'a', preview: 'x', effects: eff }] } } } });
+      const has = flag => ({ type: 'has_flag', flag }), set = flag => ({ type: 'set_flag', flag });
+      const q = { prefix: 'nik', manifest: { id: 'com.nik.m' }, events: [ev('nik_one', [has('base_game')], [set('nik_f'), set('loose')]), ev('two', [has('nik_f'), { type: 'negate', children: [has('loose')] }], [{ type: 'clear_flag', flag: 'nik_f' }])] };
+      const plan = Core.planUniqueIds(q); Core.applyUniqueIds(q, plan); const k = plan.prefix, again = Core.planUniqueIds(q), codes = Array.from({ length: 300 }, () => Core.withCode('nik'));
+      return { k, text: JSON.stringify([q.manifest.id, ...q.events.map(e => [e.data.id, e.data.chain.id, e.data.entry.trigger, e.data.steps.s.choices[0].effects])]).replaceAll(k, 'K').replaceAll(k.replace('_', '-'), 'K'), again: [again.prefix === k, Object.keys({ ...again.events, ...again.flags, ...again.chains }).length], shared: Core.sharedPrefix(q.events) === k, linked: Core.linksInto(q.events, q.events[1]).length, codes: codes.every(c => /^nik_[a-z0-9]{4}$/.test(c)), many: new Set(codes).size, words: Core.sharedPrefix([ev('nik_test_a', [], []), ev('nik_2026_a', [], [])]) };
+    });
+    assert.equal(o.text, JSON.stringify(['com.K.m', ['K_one', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'base_game' }] }, [{ type: 'set_flag', flag: 'K_f' }, { type: 'set_flag', flag: 'K_loose' }]], ['K_two', 'K_c', { type: 'all', children: [{ type: 'has_flag', flag: 'K_f' }, { type: 'negate', children: [{ type: 'has_flag', flag: 'K_loose' }] }] }, [{ type: 'clear_flag', flag: 'K_f' }]]]));
+    assert.deepEqual(o.again, [true, 0]); assert.ok(o.shared && o.codes && o.many > 290); assert.equal(o.linked, 1); assert.equal(o.words, null);
+  });
+  await ok('make the ids of an older mod unique, and undo it', async () => {
+    await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent));
+    await btn('Mod details', false).click(); await btn('Make ids unique…').click(); await p.locator('dialog').getByText('Only do this before you publish').waitFor(); await shot('unique'); await btn('Change ids').click(); await p.getByText('Every id in this mod starts with').waitFor(); await shot('unique-done');
+    await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); const e = await json(); assert.match(e.id, /^example_[a-z0-9]{4}_envoy_part2$/); assert.match(await p.locator('[data-node="entry"]').innerText(), /After “Repair the ship”/);
+    await btn('Undo').click(); await p.locator('#side .item', { hasText: 'The Envoy Returns' }).click(); assert.equal((await json()).id, 'example_envoy_part2');
+    await btn('Backups').click(); await p.getByText('Before unique ids').waitFor(); await btn('Close').click();
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('every ending says if the whole story ends or what follows', async () => {
     const out = await p.evaluate(() => {

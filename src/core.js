@@ -59,6 +59,49 @@ const Core = (() => {
     for (let i = 2; ; i++) { const suf = '_' + i, n = base.slice(0, 96 - suf.length) + suf; if (!taken.includes(n)) return n; }
   }
 
+  /* ---- a short random code in every id, so mods by different people never share one ---- */
+  const CODE = '(?=[a-z]*\\d)(?=\\d*[a-z])[a-z0-9]{4}', CODED = new RegExp(`_${CODE}$`), CODED_ID = new RegExp(`^[a-z][a-z0-9_]*?_${CODE}(?=_)`);
+  function withCode(name) {
+    const abc = 'abcdefghijklmnopqrstuvwxyz0123456789'; let c;
+    // A letter and a digit at least, so a code is not mistaken for a word or a year.
+    do c = [...crypto.getRandomValues(new Uint32Array(4))].map(n => abc[n % 36]).join(''); while (!CODED.test('_' + c));
+    return name.slice(0, 40).replace(/_+$/, '') + '_' + c;
+  }
+  /* Puts the prefix in front, in place of the same name without its code. */
+  function prefixed(id, to, from = to) {
+    if (id.startsWith(to + '_')) return id;
+    const cut = [from, CODED.test(to) ? to.replace(/_[^_]+$/, '') : to, 'yourname'].find(x => id.startsWith(x + '_'));
+    return `${to}_${cut ? id.slice(cut.length + 1) : id}`;
+  }
+  /* The coded prefix that all these events share, or null. */
+  function sharedPrefix(events) { const a = events.map(e => CODED_ID.exec(e.data.id)?.[0]); return a[0] && a.every(x => x === a[0]) ? a[0] : null; }
+  const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); Object.values(o).forEach(x => flagUses(x, cb)); } };
+  /* Which ids would change to carry the code. Flags that nothing here sets belong to the game or another mod and stay. */
+  function planUniqueIds(p) {
+    const from = p.prefix, to = CODED.test(from) ? from : withCode(from);
+    const rename = ids => {
+      const map = {}, taken = ids.filter(x => x.startsWith(to + '_'));
+      for (const id of new Set(ids)) {
+        if (!id || id.startsWith(to + '_')) continue;
+        const n = unique(prefixed(id, to, from).slice(0, 96), taken);
+        map[id] = n; taken.push(n);
+      }
+      return map;
+    };
+    const set = []; p.events.forEach(e => flagUses(e.data, x => x.type === 'set_flag' && set.push(x.flag)));
+    const old = `com.${from.replace(/_/g, '-')}.`, mid = p.manifest.id || '';
+    return { prefix: to, modId: from !== to && mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
+      events: rename(p.events.map(e => e.data.id)), flags: rename(set), chains: rename(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
+  }
+  function applyUniqueIds(p, plan) {
+    const to = (map, id) => has(map, id) ? map[id] : id;
+    p.prefix = plan.prefix; p.manifest.id = plan.modId;
+    for (const { data } of p.events) {
+      data.id = to(plan.events, data.id); if (data.chain) data.chain.id = to(plan.chains, data.chain.id);
+      flagUses(data, x => { x.flag = to(plan.flags, x.flag); });
+    }
+  }
+
   /* ---- JSON with // comments and trailing commas, as the game accepts ---- */
   function parseLoose(src) {
     src = src.replace(/^\ufeff/, '');
@@ -513,7 +556,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, sharedPrefix, planUniqueIds, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
