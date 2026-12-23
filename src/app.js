@@ -167,21 +167,20 @@
   const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
   const idStart = () => { try { return localStorage.getItem('orion-ids') || 'author'; } catch { return 'author'; } };
   const cut40 = x => x.slice(0, 40).replace(/_+$/, '');
-  /* What the ids start with: the author, the mod or only a code. `author` and `mod` are functions, so the example follows what is typed. */
-  function idChoice(author, mod, name, coded) {
+  /* What the ids start with: the author, the mod or only a code. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
+  function idChoice(author, mod, name, coded, now) {
+    const bare = now && C.bareCode(now), four = now && !bare ? now.slice(-4) : C.withCode('x').slice(2), six = bare ? now : C.withCode('');
     const eg = h('p.hint'), code = h('input', { type: 'checkbox', checked: coded, onchange: () => draw() });
     const sel1 = h('select', { 'aria-label': 'Ids start with', onchange: () => draw() }, [['author', 'Author name'], ['mod', 'Mod name'], ['code', 'Only the random code']].map(([v, l]) => h('option', { value: v }, l))); sel1.value = name;
-    const base = a => sel1.value === 'code' ? '' : cut40(sel1.value === 'mod' ? C.slug(mod(), a ? 'modname' : 'event_mod') : C.slug(author(), a ? 'yourname' : 'modder'));
-    const useCode = () => code.checked || sel1.value === 'code';
+    const base = () => cut40(sel1.value === 'mod' ? C.slug(mod(), 'event_mod') : C.slug(author(), 'modder'));
+    const make = () => sel1.value === 'code' ? six : base() + (code.checked ? '_' + four : '');
     const draw = () => {
       code.disabled = sel1.value === 'code'; if (code.disabled) code.checked = true;
-      const b = base(true), pre = !useCode() ? b : b ? b + '_k7x2' : 'k7x2m9';
-      const parts = [sel1.value === 'mod' ? 'mod name' : sel1.value === 'author' ? 'author name' : null, useCode() ? 'random code' : null, 'title of the event'].filter(Boolean);
-      eg.replaceChildren('Ids will look like ', h('code', { style: 'overflow-wrap:anywhere' }, pre + '_event_title'), h('br'), `That is: ${parts.join(' + ')}.`);
+      eg.replaceChildren('Key: ', h('code', { style: 'overflow-wrap:anywhere' }, make()));
     };
     draw();
-    return { draw, base, useCode, make: () => useCode() ? C.withCode(base()) : base(),
-      remember: () => { try { localStorage.setItem('orion-codes', useCode() ? '1' : '0'); localStorage.setItem('orion-ids', sel1.value); } catch {} },
+    return { draw, make,
+      remember: () => { try { localStorage.setItem('orion-codes', code.checked ? '1' : '0'); localStorage.setItem('orion-ids', sel1.value); } catch {} },
       el: h('div', null, h('div.lbl', null, 'Ids start with'), h('div', { style: 'margin-bottom:12px' }, sel1),
         h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))), eg) };
   }
@@ -1085,9 +1084,9 @@
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
       const now = P.prefix.replace(coded === P.prefix ? /_?[^_]+$/ : /$^/, ''), author = cut40(C.slug(P.manifest.author, 'modder')), mod = cut40(C.slug(P.manifest.name, 'event_mod'));
-      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', !now && coded ? 'code' : now === mod && now !== author ? 'mod' : 'author', !!coded);
+      const c = idChoice(() => P.manifest.author || '', () => P.manifest.name || '', !now && coded ? 'code' : now === mod && now !== author ? 'mod' : 'author', !!coded, coded);
       const d = dialog('What ids start with', c.el, [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: () => {
-        d.close(); const keep = coded && c.useCode() && c.base() === coded.replace(/_?[^_]+$/, ''), q = C.planPrefix(P, keep ? coded : c.make());
+        d.close(); const q = C.planPrefix(P, c.make());
         if (!rowsOf(q).length && q.prefix === P.prefix) return toast('The ids already start with that.');
         run(q, 'Change the ids?', `Ids start with ${q.prefix} now.`);
       } }, 'Continue')]);
