@@ -8,7 +8,7 @@ Write [ORION event mods](https://www.loworbitgames.com/modding/) as a branching 
 
 **[Open Event Tree Editor](https://nikloth.github.io/event-tree-editor/)** in your browser. Your mods stay in your own browser; nothing is uploaded.
 
-To work offline, download `Event-Tree-Editor.html` and open it with a double-click. There is nothing to install. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
+To work offline, download `index.html` and open it with a double-click. There is nothing to install. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
 
 ## What it does
 

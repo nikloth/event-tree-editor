@@ -1,6 +1,6 @@
 // Drives the built page in a real browser. Run: node build.js && node tests/run.js [screenshot folder]
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), assert = require('assert'), os = require('os'), { execFileSync } = require('child_process');
-const page0 = 'file://' + path.join(__dirname, '..', 'Event-Tree-Editor.html'), shots = process.argv[2];
+const page0 = 'file://' + path.join(__dirname, '..', 'index.html'), shots = process.argv[2];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orion-'));
 const examples = new Function(fs.readFileSync(path.join(__dirname, '..', 'src', 'examples.js'), 'utf8') + ';return Examples')();
 const example = (key, i = 0) => JSON.parse(JSON.stringify(examples.find(x => x.key === key).events[i]));

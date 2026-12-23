@@ -7,5 +7,5 @@ const html = read('index.html')
   .replace('/*CORE*/', () => '\n' + read('core.js'))
   .replace('/*EXAMPLES*/', () => '\n' + read('examples.js'))
   .replace('/*APP*/', () => '\n' + read('app.js'));
-fs.writeFileSync(path.join(__dirname, 'Event-Tree-Editor.html'), html);
-console.log('Built Event-Tree-Editor.html', (html.length / 1024).toFixed(0) + ' KB');
+fs.writeFileSync(path.join(__dirname, 'index.html'), html);
+console.log('Built index.html', (html.length / 1024).toFixed(0) + ' KB');
