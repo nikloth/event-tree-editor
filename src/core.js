@@ -316,31 +316,69 @@ const Core = (() => {
     return ev.entry?.trigger ? go(ev.entry.trigger) : true;
   }
 
-  /* What can follow once an event has ended with these flags set: sure (yes), or only after certain earlier chapters (maybe). */
-  function follows(events, e, flags) {
-    const ev = e.data, ch = Math.max(...chaptersOf(ev)), chain = ev.chain?.id, inChain = x => chain && x.data.chain?.id === chain;
-    const have = new Set([...flags, ...needs(ev)]), earlier = new Set(), yes = [], maybe = [];
-    events.forEach(x => { if (x !== e && !(inChain(x) && chapterOf(x.data) >= ch)) eachEffect(x.data, f => f.type === 'set_flag' && earlier.add(f.flag)); });
-    const never = { has: f => !earlier.has(f) };
-    for (const x of events) {
-      if (x === e) continue;
-      const n = needs(x.data), hit = n.some(f => flags.has(f)), later = inChain(x) && chapterOf(x.data) > ch;
-      if (!(hit || later) || canStart(x.data, have, never) === false) continue;
-      (hit || !n.length ? yes : maybe).push(x);
-    }
-    const by = (a, b) => chapterOf(a.data) - chapterOf(b.data);
-    return { yes: yes.sort(by), maybe: maybe.sort(by) };
-  }
   const flagsOf = total => new Set(Object.keys(total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2)));
+  /* The flags an empire has after taking this path through an event. */
+  function flagsAfter(ev, path, flags) {
+    const f = new Set(flags);
+    for (const k of path) if (k.startsWith('c:')) {
+      const at = k.lastIndexOf(':'), c = ev.steps[k.slice(2, at)].choices[+k.slice(at + 1)];
+      (c.effects || []).forEach(e => { if (e.type === 'set_flag') f.add(e.flag); if (e.type === 'clear_flag') f.delete(e.flag); });
+    }
+    return f;
+  }
+  const withFlags = (a, b) => new Set([...a, ...b]), stateKey = f => [...f].sort().join();
+  const chainOf = (events, e) => { const id = e.data.chain?.id; return id ? events.filter(x => x.data.chain?.id === id) : [e]; };
+  /* A flag the empire does not have is certainly missing, unless an event outside the chain could have set it. */
+  function certain(events, chain) {
+    const outside = new Set(); events.forEach(x => { if (!chain.includes(x)) eachEffect(x.data, f => f.type === 'set_flag' && outside.add(f.flag)); });
+    return { has: f => !outside.has(f) };
+  }
+  const lastChapter = ev => Math.max(...chaptersOf(ev));
+  /* Plays the chain from its first chapter up to this event. Returns every set of flags an empire can have when it starts. */
+  function incoming(events, e, lost = false) {
+    const chain = chainOf(events, e).sort((a, b) => chapterOf(a.data) - chapterOf(b.data)), states = new Map(chain.map(x => [x, new Map()])), known = certain(events, chain), first = chapterOf(chain[0].data);
+    for (const x of chain) {
+      const own = states.get(x);
+      // The first chapter, or an event that can start without the earlier ones.
+      if (!own.size && (lost || chapterOf(x.data) === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(needs(x.data)); own.set(stateKey(f), f); }
+      if (x === e) { if (!own.size) return incoming(events, e, true); break; } // nothing leads here: show what would happen if something did
+      const later = chain.filter(y => chapterOf(y.data) > lastChapter(x.data)); if (!later.length) continue;
+      const done = new Set(), ends = routes(x.data, 500).list.filter(q => !q.loop);
+      for (const f0 of own.values()) for (const q of ends) {
+        const f = flagsAfter(x.data, q.path, f0), k = stateKey(f); if (done.has(k)) continue; done.add(k);
+        for (const y of later) {
+          const can = canStart(y.data, f, known), m = states.get(y); if (can === false || m.size >= 100) continue;
+          const g = can === null ? withFlags(f, needs(y.data).filter(n => !known.has(n))) : f; m.set(stateKey(g), g);
+        }
+      }
+    }
+    return [...states.get(e).values()];
+  }
+  /* What can start after this path: next lists the events. goes and ends are both true when it depends on what came before. */
+  function follows(events, e, path, states = incoming(events, e)) {
+    const ev = e.data, chain = chainOf(events, e), ch = lastChapter(ev), known = certain(events, chain), o = { next: new Set(), goes: false, ends: false };
+    const mine = flagsAfter(ev, path, []);
+    for (const s of states) {
+      const f = flagsAfter(ev, path, s); let sure = false;
+      for (const x of events) {
+        if (x === e || !(needs(x.data).some(n => mine.has(n)) || (chain.includes(x) && chapterOf(x.data) > ch))) continue;
+        const can = canStart(x.data, f, known); if (can === false) continue;
+        // Other start rules, such as war or a planet count, decide when it starts. Only an unknown flag makes it unsure.
+        o.next.add(x); o.goes = true; if (needs(x.data).every(n => f.has(n))) sure = true;
+      }
+      if (!sure) o.ends = true;
+    }
+    o.next = new Set([...o.next].sort((a, b) => chapterOf(a.data) - chapterOf(b.data)));
+    return o;
+  }
   /* For every place where an event can end: does the whole story end there, or does something follow? */
   function outcomes(events, e) {
-    const map = {};
+    const map = {}, states = incoming(events, e), done = new Set();
     for (const x of routes(e.data, 500).list) {
       if (x.loop || !x.path.length) continue;
-      const key = x.path[x.path.length - 1], o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, flagsOf(x.total));
-      if (f.yes.length) o.goes = true; else o.ends = true;
-      if (f.maybe.length && !f.yes.length) o.goes = true;
-      (f.yes.length ? f.yes : f.maybe).forEach(n => o.next.add(n));
+      const key = x.path[x.path.length - 1], same = key + '|' + x.path.filter(k => k.startsWith('c:')).join(); if (done.has(same)) continue; done.add(same);
+      const o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, x.path, states);
+      o.goes = o.goes || f.goes; o.ends = o.ends || f.ends; f.next.forEach(n => o.next.add(n));
     }
     return map;
   }
@@ -565,6 +603,6 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, applyUniqueIds, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

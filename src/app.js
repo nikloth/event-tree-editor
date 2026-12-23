@@ -206,7 +206,7 @@
     try { localStorage.setItem('orion-last', P.id); } catch {}
     status(stored ? 'Autosave on' : 'Saving…');
     render(); fit();
-    if (!stored) { lastSnap = Date.now(); await autosave(); } else await snapshot('When opened', true).catch(() => {});
+    if (!stored) { lastSnap = Date.now(); await autosave(); } else { await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
   }
   function examplesDialog() {
     const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'),
@@ -309,10 +309,10 @@
         if (!/\.json$/i.test(f.name)) { other++; continue; }
         try {
           const o = C.parseLoose(new TextDecoder().decode(f.data));
-          if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); }
+          if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
           else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) other++;
-          else evs.push({ uid: C.uid(), data: C.checkShape(o) });
+          else evs.push({ uid: C.uid(), data: C.checkShape(o), auto: false });
         } catch (e) { bad.push(`${f.name}: ${e.message}`); }
       }
     } catch (e) { return toast('Could not read the file: ' + e.message, true); }
@@ -971,11 +971,11 @@
     const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, hist: keep() }; show(uid); };
     const nx = s ? [...new Set(C.nextsOf(s))] : [];
     const ended = () => {
-      const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), known = new Set(), chapter = e => C.chapterOf(e.data);
+      const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), chapter = e => C.chapterOf(e.data);
       const inChain = e => ev.chain && e.data.chain?.id === ev.chain.id, firstCh = chapter(P.events.find(e => e.uid === play.first)), ch = ev.chain ? Math.max(...C.chaptersOf(ev)) : 0;
       // A flag is certainly not set yet when only played events or later chapters could set it.
-      const maybe = new Set(); P.events.forEach(e => C.eachEffect(e.data, x => { if (x.type === 'set_flag') { known.add(x.flag); if (!play.played.includes(e.uid) && !(inChain(e) && chapter(e) >= firstCh)) maybe.add(x.flag); } }));
-      const canSet = new Set([...known].filter(f => !maybe.has(f))), open = []; let shut = [];
+      const maybe = new Set(); P.events.forEach(e => C.eachEffect(e.data, x => { if (x.type === 'set_flag') { if (!play.played.includes(e.uid) && !(inChain(e) && chapter(e) >= firstCh)) maybe.add(x.flag); } }));
+      const canSet = { has: f => !maybe.has(f) }, open = []; let shut = [];
       for (const e of P.events) {
         if (play.played.includes(e.uid)) continue;
         const mine = C.needs(e.data).some(f => flags.has(f)), can = C.canStart(e.data, flags, canSet);
@@ -1004,7 +1004,7 @@
   /* ---- compare ---- */
   function routesPanel(ev) {
     const r = C.routes(ev), me = P.events.find(e => e.data === ev);
-    const after = x => { const f = C.follows(P.events, me, C.flagsOf(x.total)); return { goes: !!(f.yes.length || f.maybe.length), ends: !f.yes.length, next: new Set(f.yes.length ? f.yes : f.maybe) }; };
+    const states = C.incoming(P.events, me), after = x => C.follows(P.events, me, x.path, states);
     return [h('h2', null, `${r.list.length}${r.cut ? '+' : ''} way${r.list.length === 1 ? '' : 's'} through`), h('p.hint', { style: 'margin-bottom:12px' }, 'What each set of answers adds up to. Click one to light it up in the tree.'),
       r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${C.time(x.ticks)}` : ''}`), x.loop ? null : outcomeEl(after(x), ev)); }),
       r.cut ? h('p.hint', null, `Only the first ${r.list.length} are listed.`) : null];

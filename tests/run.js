@@ -248,12 +248,43 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
         mk('two', 2, need('f2'), { s: [c('on', set('f3')), c('x')] }), mk('three', 3, need('f3'), { s: [c('x')] })];
       return E.map(e => Object.fromEntries(Object.entries(Core.outcomes(E, e)).map(([k, o]) => [k, (o.goes ? 'goes ' + [...o.next].map(x => x.uid) : '') + (o.ends ? ' ends' : '')])));
     });
-    // Chapter 1 has an answer that skips to chapter 3, so leaving chapter 2 without its flag may still go on.
-    assert.deepEqual(out, [{ 's:end': 'goes two ends', 'c:s:2': ' ends', 'c:s:3': 'goes three' }, { 'c:s:0': 'goes three', 'c:s:1': 'goes three ends' }, { 'c:s:0': ' ends' }]);
+    // Only another answer of chapter 1 skips to chapter 3. Whoever plays chapter 2 did not pick it, so its second answer ends the story.
+    assert.deepEqual(out, [{ 's:end': 'goes two ends', 'c:s:2': ' ends', 'c:s:3': 'goes three' }, { 'c:s:0': 'goes three', 'c:s:1': ' ends' }, { 'c:s:0': ' ends' }]);
     await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await btn('Whole chain').click();
     const t = x => p.locator('.node', { hasText: x }).last().innerText(); assert.match(await t('Turn them away'), /Whole story ends/); assert.match(await t('Safe Travels'), /Goes on to chapter 2/); assert.match(await t('Accept the cargo'), /Whole story ends/); await shot('endings');
     await btn('This event').click(); await btn('Compare').click(); assert.match(await p.locator('.route').first().innerText(), /Goes on to chapter 2/); assert.match(await p.locator('.route').nth(1).innerText(), /Whole story ends/); await shot('compare-chain');
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
+  await ok('core: labels match a full play-through of random chains', async () => {
+    const bad = await p.evaluate(() => {
+      let seed = 7; const R = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; }, C = Core, bad = [];
+      for (let run = 0; run < 1500; run++) {
+        const E = []; let ch = 1;
+        for (let i = 0; i < 4; i++) {
+          if (i === 1 || (i && R(3))) ch++;
+          const mk = n => Array.from({ length: 1 + R(3) }, (_, k) => ({ id: n + k, text: n + k, preview: 'x' })), steps = { s: { kind: 'choice', chapter: ch, title: 'T' + i, fallback: 's0', choices: mk('s') } };
+          if (R(2)) { steps.t = { kind: 'choice', title: 't', fallback: 't0', choices: mk('t') }; steps.s.choices[0].next = 't'; }
+          E.push({ uid: 'u' + i, data: { schema_version: 1, id: 'e' + i, start: 's', entry: { scope: 'faction' }, chain: { id: 'c', title: 'c', chapters: 9 }, steps } });
+        }
+        const model = new Set();
+        for (let o = 0; o < 10; o++) {
+          const t = E[1 + R(3)], as = C.answersOf(E).filter(a => C.chapterOf(a.ev) < C.chapterOf(t.data)), a = as[R(as.length)], k = a.uid + a.c.id + t.uid;
+          if (model.has(k)) { C.unlink(E, a, t); model.delete(k); } else { C.link(E, a, t); model.add(k); }
+        }
+        if (E.flatMap(t => C.linksInto(E, t).map(a => a.uid + a.c.id + t.uid)).sort().join() !== [...model].sort().join()) bad.push('links ' + run);
+        const seen = {}, routes = E.map(e => C.routes(e.data).list);
+        (function play(i, flags, played) {
+          for (const q of routes[i]) {
+            const f = new Set(flags); q.path.filter(k => k[0] === 'c').forEach(k => { const [, s, c] = k.split(':'); (E[i].data.steps[s].choices[+c].effects || []).forEach(x => f.add(x.flag)); });
+            const nx = [0, 1, 2, 3].filter(j => !played.includes(j) && C.chapterOf(E[j].data) > C.chapterOf(E[i].data) && C.needs(E[j].data).every(x => f.has(x))), o = seen[i + '|' + q.path[q.path.length - 1]] ||= { goes: false, ends: false };
+            if (nx.length) o.goes = true; else o.ends = true; nx.forEach(j => play(j, f, [...played, i]));
+          }
+        })(0, [], []);
+        for (const k in seen) { const [i, end] = k.split('|'), l = C.outcomes(E, E[i])[end]; if (l.goes !== seen[k].goes || l.ends !== seen[k].ends) bad.push('label ' + run + ' ' + k); }
+      }
+      return bad.slice(0, 5);
+    });
+    assert.deepEqual(bad, []);
   });
   await ok('two events in one chapter are told apart by title', async () => {
     await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await btn('Whole chain').click();
