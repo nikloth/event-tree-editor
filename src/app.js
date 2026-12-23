@@ -1016,6 +1016,9 @@
   const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p);
   const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
   function playPanel(ev) {
+    // Playing can go on into later chapters, so their texts count too.
+    const texts = JSON.stringify(P.events.filter(e => e.data === ev || (ev.chain && e.data.chain?.id === ev.chain.id)).map(e => e.data));
+    const used = [['{faction_name}', 'Empire', 'f'], ['{planet_name}', 'Planet', 'p']].filter(([t]) => texts.includes(t));
     const begin = uid => { const d = P.events.find(e => e.uid === uid).data; return { uid, step: has(d.steps, d.start) ? d.start : null, path: has(d.steps, d.start) ? ['s:' + d.start] : [] }; };
     const start = uid => { const b = begin(uid); return { ...b, first: uid, played: [uid], paths: { [uid]: b.path }, total: {}, ticks: 0, hist: [] }; };
     if (!play) { play = start(sel.uid); renderTree(); }
@@ -1054,7 +1057,8 @@
         : h('div.ga', { style: 'padding-top:14px' }, ended())),
       h('h3', null, 'So far' + (play.ticks ? `, ${C.time(play.ticks)} later` : '')), totals(play.total),
       h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; show(play.uid); } }, 'Back one step'), h('button', { onclick: () => { play = start(play.first); show(play.uid); } }, 'Start over')),
-      h('details', null, h('summary', null, 'Names used here'), lab('Empire', h('input', { value: names.f, onchange: e => { names.f = e.target.value; render(); } })), lab('Planet', h('input', { value: names.p, onchange: e => { names.p = e.target.value; render(); } }))),
+      used.length ? h('details', null, h('summary', null, (used.length > 1 ? 'Empire and planet names' : used[0][1] + ' name') + ' for this preview'), h('p.hint', null, 'Only for trying the event here. ORION uses the real names.'),
+        used.map(([, l, k]) => lab(l, h('input', { value: names[k], onchange: e => { names[k] = e.target.value; render(); } })))) : null,
       h('p.hint', null, 'This follows your text, links and flags. Chance, waiting time and other start rules are left to the game.')];
   }
   /* ---- compare ---- */
