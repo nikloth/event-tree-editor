@@ -522,9 +522,12 @@
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
         // Chapters that no event tells yet, so a gap in the story is easy to see.
         for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('button.item.gap', { onclick: () => newChapter(c, i) }, '+ Create event', h('small', null, `Chapter ${i} is empty`))]);
+        // With every chapter written, offer the next one. It raises the chain's number of chapters by itself.
+        const next = Math.max(c.chapters || 0, ...told) + 1;
+        if (rows.length === evs.length) rows.push([next, h('button.item.addch', { onclick: () => newChapter(c, next) }, '+ Add chapter'), 1]);
         return h('section.chain', { 'aria-label': 'Chain: ' + (c.title || c.id) },
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
-          rows.sort((a, b) => a[0] - b[0]).map(([n, el]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true' }, String(n)), el)));
+          rows.sort((a, b) => a[0] - b[0]).map(([n, el, more]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el)));
       }),
       ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());

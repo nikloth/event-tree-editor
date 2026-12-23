@@ -80,7 +80,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.locator('[data-node="c:payoff:1"]').click(); await btn('Continue in a new event later…').click(); 
     const e = await json(); assert.deepEqual(e.steps, { start: { kind: 'choice', chapter: 2, title: 'Silent Beacon, part 2', choices: [] } });
     await p.locator('[data-node="s:start"]').click(); await btn('+ Add answer').click(); await shot('chain');
-    assert.equal(await p.locator('.frame').count(), 2); assert.equal(await p.locator('#stage svg ~ .frame').count(), 0, 'frames cover the lines'); assert.equal(await p.locator('#side .chain .chrow').count(), 2); assert.equal(await p.locator('.chapters button').count(), 2);
+    assert.equal(await p.locator('.frame').count(), 2); assert.equal(await p.locator('#stage svg ~ .frame').count(), 0, 'frames cover the lines'); assert.equal(await p.locator('#side .chain .chrow .item:not(.addch)').count(), 2); assert.equal(await p.locator('.chapters button').count(), 2);
     await btn('All events').click();
     assert.equal(await p.locator('.flaglink').count(), 1); await btn('Problems', false).click();
     assert.equal(await p.locator('.prob.error').count(), 0, await p.locator('#panel').innerText());
@@ -96,12 +96,12 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   });
   await ok('restore a backup', async () => {
     await btn('Delete event').click(); await saved(); await btn('Backups').click(); await p.locator('dialog table').waitFor(); await shot('backups');
-    await p.locator('tr', { hasText: 'Saved' }).getByRole('button', { name: 'Restore' }).click(); await p.waitForFunction(() => document.querySelectorAll('#side .item').length === 3);
+    await p.locator('tr', { hasText: 'Saved' }).getByRole('button', { name: 'Restore' }).click(); await p.waitForFunction(() => document.querySelectorAll('#side .item:not(.addch,.gap)').length === 3);
   });
   await ok('open the project file as a copy; re-import the ZIP (also deflated)', async () => {
     await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), proj); await btn('Open as a copy').click(); await p.waitForFunction(() => /copy/.test(document.querySelector('.proj').textContent));
     const x = path.join(tmp, 'x'); fs.mkdirSync(x); execFileSync('unzip', ['-q', zip, '-d', x]); execFileSync('zip', ['-qr', path.join(tmp, 'd.zip'), 'star-stories'], { cwd: x });
-    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), path.join(tmp, 'd.zip')); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Star Stories'); assert.equal(await p.locator('#side .item').count(), 3);
+    await saved(); await btn('Import').click(); await choose(() => btn('Files', false).click(), path.join(tmp, 'd.zip')); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Star Stories'); assert.equal(await p.locator('#side .item:not(.addch,.gap)').count(), 3);
   });
   await ok('import a mod from loose files; unknown fields survive', async () => {
     const man = path.join(tmp, 'orion.mod.json'); fs.writeFileSync(man, JSON.stringify(manifest)); const ev = example('decision'); ev.steps.found.mystery = { odds: [1, 2] }; const f = path.join(tmp, 'odd.json'); fs.writeFileSync(f, JSON.stringify(ev));
@@ -125,7 +125,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     const before = await json(); await saved();
     for (const [name, n] of [['One decision', 1], ['Branching story', 1], ['Two-part story', 2]]) {
       await btn('Examples').click(); await shot('examples'); await btn(name, false).click(); await p.waitForFunction(t => document.querySelector('.proj').textContent === 'Example: ' + t, name);
-      assert.equal(await p.locator('#side .item').count(), n + 1); await btn('Problems').click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0, await p.locator('#panel').innerText()); await saved();
+      assert.equal(await p.locator('#side .item:not(.addch,.gap)').count(), n + 1); await btn('Problems').click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0, await p.locator('#panel').innerText()); await saved();
     }
     await btn('Whole chain').click(); assert.equal(await p.locator('.flaglink').count(), 1);
     await btn('This event').click(); await p.locator('.chapters button').nth(1).click(); assert.equal(await p.locator('[data-node="s:returns"]').count(), 1); await shot('chapter');
@@ -133,7 +133,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.locator('#side .gap').click(); await p.getByLabel('Event title').fill('The Third Visit'); await p.getByLabel('Which answer leads here?').selectOption({ label: 'Chapter 2: Ask for a good word' }); await shot('new-chapter'); await btn('Create event').click();
     const third = await json(); assert.equal(third.steps.start.chapter, 3); assert.equal(third.steps.start.title, 'The Third Visit'); assert.equal(third.chain.chapters, 3); assert.equal(third.entry.trigger.flag, 'example_envoy_part2_words');
     assert.equal(await p.locator('.flaglink').count(), 2); assert.equal(await p.locator('#side .gap').count(), 0);
-    await btn('Undo').click(); await btn('Undo').click(); assert.equal(await p.locator('#side .chrow').count(), 2); await btn('This event').click();
+    await btn('Undo').click(); await btn('Undo').click(); assert.equal(await p.locator('#side .chrow').count(), 3); await btn('This event').click();
     await p.locator('.chapters button').nth(0).click();
     await p.locator('[data-node="s:stranded"]').click(); await p.getByLabel('Title', { exact: true }).fill('Changed'); await saved();
     await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => !/Changed/.test(document.querySelector('#side').textContent)); await p.waitForTimeout(700); await saved();
@@ -151,6 +151,13 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Whole chain').click(); assert.equal(await p.locator('[data-node="s:stranded"].lit').count(), 1); await shot('play-chain');
     for (let i = 0; i < 3; i++) await btn('Back one step').click(); assert.match(await panel(), /chapter 1 of 2[\s\S]*This chapter ends here/); await btn('Start over').click(); assert.equal(await p.locator('.ga button').count(), 2);
     await btn('This event').click(); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
+  await ok('a full chain offers one more chapter', async () => {
+    await btn('+ New event').click(); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click(); assert.equal(await p.locator('.addch').count(), 0);
+    await p.locator('#side .gap').click(); await btn('Create event').click(); await shot('add-chapter'); assert.equal(await p.locator('.chno.more').innerText(), '3');
+    await btn('+ Add chapter').click(); await p.locator('dialog h2', { hasText: 'Create chapter 3' }).waitFor(); await btn('Create event').click();
+    const e = await json(); assert.equal(e.chain.chapters, 3); assert.equal(e.steps.start.chapter, 3); assert.equal(await p.locator('.chno.more').innerText(), '4');
+    for (let i = 0; i < 3; i++) await btn('Undo').click(); await btn('This event').click();
   });
   await ok('start rules are easy to reach, also in a narrow window', async () => {
     await p.locator('#side .item').last().click(); await p.locator('.node.step').first().click(); await btn('Start rules').first().click(); await p.locator('#panel h2', { hasText: 'Start rules' }).waitFor(); await shot('start-rules');

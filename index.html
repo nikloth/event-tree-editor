@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="ceb38b8972ab">
+<meta name="app-version" content="b329aa75708a">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -95,6 +95,7 @@ main>*{min-height:0;min-width:0}
 #side .chead b{font-weight:600}#side .chead small{display:block;color:var(--violet);font-size:12px}
 .chrow{display:flex;gap:6px;align-items:center;position:relative}.chrow .item,.chrow .gap{flex:1;min-width:0}
 .chrow>.chno{margin-left:4px;z-index:1}.chrow+.chrow::before{content:"";position:absolute;left:15px;top:-50%;height:100%;border-left:2px solid #4a4575}
+#side .addch{color:var(--cyan)}.chno.more{background:var(--panel);border-style:dashed;color:var(--violet)}
 #side .gap{border:1px dashed var(--line2);color:var(--cyan)}#side .gap:hover{border-color:var(--cyan)}
 #right{background:var(--panel);border-left:1px solid var(--line);display:grid;grid-template-rows:auto 1fr}
 #tabs{display:flex;border-bottom:1px solid var(--line);padding:0 8px}
@@ -1225,9 +1226,12 @@ const Examples = (() => {
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
         // Chapters that no event tells yet, so a gap in the story is easy to see.
         for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('button.item.gap', { onclick: () => newChapter(c, i) }, '+ Create event', h('small', null, `Chapter ${i} is empty`))]);
+        // With every chapter written, offer the next one. It raises the chain's number of chapters by itself.
+        const next = Math.max(c.chapters || 0, ...told) + 1;
+        if (rows.length === evs.length) rows.push([next, h('button.item.addch', { onclick: () => newChapter(c, next) }, '+ Add chapter'), 1]);
         return h('section.chain', { 'aria-label': 'Chain: ' + (c.title || c.id) },
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
-          rows.sort((a, b) => a[0] - b[0]).map(([n, el]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true' }, String(n)), el)));
+          rows.sort((a, b) => a[0] - b[0]).map(([n, el, more]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el)));
       }),
       ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());
