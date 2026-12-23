@@ -166,8 +166,12 @@
   // A random code in the ids is the modder's choice. The last choice is remembered for the next mod.
   const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
   function newProject() {
-    const code = h('input', { type: 'checkbox', checked: wantsCode(), onchange: () => sample() }), eg = h('code');
-    const sample = () => { eg.textContent = C.slug(author.value, 'yourname').slice(0, 40) + (code.checked ? '_k7x2' : '') + '_drifting_cargo'; };
+    const code = h('input', { type: 'checkbox', checked: wantsCode(), onchange: () => sample() }), eg = h('p.hint');
+    // Event ids end in the event's own title, so the mod name is shown as the title of an event.
+    const sample = () => {
+      const title = name.value.trim() || 'Drifting Cargo', pre = C.slug(author.value, 'yourname').slice(0, 40).replace(/_+$/, '') + (code.checked ? '_k7x2' : '');
+      eg.replaceChildren(`An event called “${title}” gets the id `, h('code', { style: 'overflow-wrap:anywhere' }, C.prefixed(C.slug(title, 'event'), pre).slice(0, 96)));
+    };
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
     const go = () => {
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
@@ -179,10 +183,10 @@
     };
     const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
-      h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from a modder with the same name. Players never see it.'))),
-      h('p.hint', null, 'Event ids will look like ', eg)),
+      h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))),
+      eg),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
-    author.oninput = sample; sample();
+    name.oninput = author.oninput = sample; sample();
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
   }
   const blankProject = (n, a, pre, folder) => ({

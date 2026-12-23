@@ -207,7 +207,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('a step and an answer each have their own view; first steps guide a beginner', async () => {
-    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Panel Mod'); await p.getByLabel('Author').fill('Test'); await btn('Create mod').click();
+    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Panel Mod'); await p.getByLabel('Author').fill('Test'); await btn('Create mod').click(); await saved();
     await p.evaluate(() => localStorage.removeItem('orion-guided')); await p.reload(); await btn('Create event').or(btn('+ New event')).first().click(); await btn('Create event').click();
     const guide = p.locator('.guide'), done = () => p.locator('.guide .done').count(); await guide.waitFor(); await shot('guide'); assert.equal(await done(), 0);
     await p.getByLabel('Text', { exact: true }).fill('Something drifts by.'); assert.equal(await done(), 1); await btn('+ Add answer').click();
@@ -225,7 +225,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   });
   await ok('the random code is a choice, and can be added and removed', async () => {
     await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Plain Mod'); await p.getByLabel('Author').fill('Test Two');
-    const box = p.getByLabel('Add a random code'); assert.ok(await box.isChecked()); assert.match(await p.locator('dialog').innerText(), /test_two_k7x2_drifting_cargo/); await shot('code-choice'); await box.uncheck(); assert.match(await p.locator('dialog').innerText(), /test_two_drifting_cargo/); await btn('Create mod').click();
+    const box = p.getByLabel('Add a random code'); assert.ok(await box.isChecked()); assert.match(await p.locator('dialog').innerText(), /“Plain Mod” gets the id test_two_k7x2_plain_mod/); await shot('code-choice'); await box.uncheck(); assert.match(await p.locator('dialog').innerText(), /“Plain Mod” gets the id test_two_plain_mod/); await p.getByLabel('Mod name').fill(''); assert.match(await p.locator('dialog').innerText(), /“Drifting Cargo” gets the id test_two_drifting_cargo/); await p.getByLabel('Mod name').fill('Plain Mod'); await btn('Create mod').click();
     await p.getByLabel('Event title').fill('Alpha'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click(); assert.equal((await json()).id, 'test_two_alpha'); await btn('Edit').click(); await btn('+ Add answer').click(); await p.getByLabel('Starts event').selectOption('+'); await btn('+ Add answer').click();
     // No nagging without a code, and the button does not sneak one in.
     await btn('Start rules').first().click(); assert.equal(await p.getByText('does not have the code').isVisible(), false); await p.getByLabel('Event id', { exact: true }).fill('zzz'); await btn('Make id from title').click(); await btn('Change id').click(); await p.waitForFunction(() => document.querySelector('[data-k=evid]').value === 'test_two_zzz');
