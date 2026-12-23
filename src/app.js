@@ -428,8 +428,11 @@
     before.forEach(({ data }) => Object.values(data.steps).forEach(s => (s.choices || []).forEach(c => answers.push({ data, c, label: `Chapter ${C.chapterOf(data)}: ${c.text || c.id}` }))));
     const def = `${chain.title || C.evTitle(evs[0].data)}, part ${ch}`, name = h('input', { placeholder: def, value: title });
     const from = h('select', null, answers.map((a, i) => h('option', { value: i }, a.label)), h('option', { value: '' }, 'No answer, it can start by itself'));
+    // Next to an existing event, start with an answer that leads nowhere yet.
+    const twin = evs.some(e => C.chapterOf(e.data) === ch), free = twin ? answers.findIndex(a => !a.c.next && !C.linksFrom(P.events, evs.find(e => e.data === a.data).uid, a.c).length) : -1;
+    if (free >= 0) from.value = free;
     const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def); };
-    const d = dialog(`Create chapter ${ch}`, h('div', null, h('label.f', null, h('span', null, 'Event title'), name),
+    const d = dialog(twin ? `Another chapter ${ch}` : `Create chapter ${ch}`, h('div', null, twin ? h('p', null, `Give each answer its own chapter ${ch}. The player gets the one their answer leads to.`) : null, h('label.f', null, h('span', null, 'Event title'), name),
       ch > 1 ? h('label.f', null, h('span', null, 'Which answer leads here?'), from, h('p.hint', null, answers.length ? 'Only empires that picked this answer get the new event.' : 'The earlier chapters have no answers yet, so the event can start by itself. Add an answer there first to link them.')) : null),
     [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create event')]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } };
@@ -522,9 +525,12 @@
         // With every chapter written, offer the next one. It raises the chain's number of chapters by itself.
         const next = Math.max(c.chapters || 0, ...told) + 1;
         if (rows.length === evs.length) rows.push([next, h('button.item.addch', { onclick: () => newChapter(c, next) }, '+ Add chapter'), 1]);
+        // A second event for a chapter, for a story that splits on an earlier answer. One + for each chapter number.
+        const another = {}; evs.forEach(e => { const n = C.chapterOf(e.data); if (n > 1) another[n] = e; });
+        rows.forEach((row, i) => { const e = evs[i], n = row[0]; if (e && another[n] === e) row[3] = h('button.x.twin', { title: `Another chapter ${n}`, 'aria-label': `Another chapter ${n}`, onclick: () => newChapter(c, n) }, '+'); });
         return h('section.chain', { 'aria-label': 'Chain: ' + (c.title || c.id) },
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
-          rows.sort((a, b) => a[0] - b[0]).map(([n, el, more]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el)));
+          rows.sort((a, b) => a[0] - b[0]).map(([n, el, more, twin]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el, twin)));
       }),
       ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());

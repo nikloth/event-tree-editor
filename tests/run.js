@@ -251,6 +251,14 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
+  await ok('the + next to a chapter makes another one', async () => {
+    await btn('Examples').click(); await btn('Two-part story', false).click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent)); assert.equal(await p.locator('.twin').count(), 1);
+    await btn('Another chapter 2').click(); assert.equal(await p.locator('dialog select option:checked').innerText(), 'Chapter 1: Turn them away'); await shot('twin-dialog');
+    await p.getByLabel('Event title').fill('Cold Shoulder'); await btn('Create event').click(); await shot('twin'); assert.equal(await p.locator('.twin').count(), 1);
+    const e = await json(); assert.equal(e.steps.start.chapter, 2); assert.equal(e.chain.chapters, 2);
+    await p.locator('#side .item', { hasText: 'The Stranded Envoy' }).click(); await btn('Play event').click(); await p.locator('.ga button', { hasText: 'Turn them away' }).click(); assert.match(await p.locator('.nextch').innerText(), /chapter 2: Cold Shoulder/); assert.equal(await p.locator('.nextch').count(), 1);
+    await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+  });
   await ok('joining a chain takes a free chapter, and a new first step keeps it', async () => {
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Delta'); await p.getByRole('radio', { name: /^Chain/ }).check(); await btn('Create event').click();
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Echo'); await btn('Create event').click(); await btn('Start rules').first().click(); await p.getByLabel('Part of a longer story').selectOption({ label: 'Delta' });
