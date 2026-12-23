@@ -101,6 +101,19 @@ const Core = (() => {
     return { prefix: to, modId: from !== to && mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
       events: rename(p.events.map(e => e.data.id)), flags: rename(set), chains: rename(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
   }
+  /* The way back: the same ids without the code. Null when the mod has none. */
+  function planPlainIds(p) {
+    const from = codedPrefix(p); if (!from) return null;
+    const to = from.replace(/_[^_]+$/, ''), cut = ids => {
+      const map = {}, taken = ids.filter(x => !x.startsWith(from + '_'));
+      for (const id of new Set(ids)) if (id.startsWith(from + '_')) { const n = unique(to + id.slice(from.length), taken); map[id] = n; taken.push(n); }
+      return map;
+    };
+    const flags = []; p.events.forEach(e => flagUses(e.data, x => flags.push(x.flag)));
+    const old = `com.${from.replace(/_/g, '-')}.`, mid = p.manifest.id || '';
+    return { prefix: to, modId: mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
+      events: cut(p.events.map(e => e.data.id)), flags: cut(flags), chains: cut(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
+  }
   function applyUniqueIds(p, plan) {
     const to = (map, id) => has(map, id) ? map[id] : id;
     p.prefix = plan.prefix; p.manifest.id = plan.modId;
@@ -602,7 +615,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPlainIds, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

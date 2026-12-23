@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="6adb8f6ff73b">
+<meta name="app-version" content="2b8517cd0991">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -287,6 +287,19 @@ const Core = (() => {
     const old = `com.${from.replace(/_/g, '-')}.`, mid = p.manifest.id || '';
     return { prefix: to, modId: from !== to && mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
       events: rename(p.events.map(e => e.data.id)), flags: rename(set), chains: rename(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
+  }
+  /* The way back: the same ids without the code. Null when the mod has none. */
+  function planPlainIds(p) {
+    const from = codedPrefix(p); if (!from) return null;
+    const to = from.replace(/_[^_]+$/, ''), cut = ids => {
+      const map = {}, taken = ids.filter(x => !x.startsWith(from + '_'));
+      for (const id of new Set(ids)) if (id.startsWith(from + '_')) { const n = unique(to + id.slice(from.length), taken); map[id] = n; taken.push(n); }
+      return map;
+    };
+    const flags = []; p.events.forEach(e => flagUses(e.data, x => flags.push(x.flag)));
+    const old = `com.${from.replace(/_/g, '-')}.`, mid = p.manifest.id || '';
+    return { prefix: to, modId: mid.startsWith(old) ? `com.${to.replace(/_/g, '-')}.${mid.slice(old.length)}` : mid,
+      events: cut(p.events.map(e => e.data.id)), flags: cut(flags), chains: cut(p.events.map(e => e.data.chain?.id).filter(Boolean)) };
   }
   function applyUniqueIds(p, plan) {
     const to = (map, id) => has(map, id) ? map[id] : id;
@@ -789,7 +802,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPlainIds, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
@@ -1064,18 +1077,26 @@ const Examples = (() => {
     d.onclose = () => { d.remove(); ok(r); };
   });
 
+  // A random code in the ids is the modder's choice. The last choice is remembered for the next mod.
+  const wantsCode = () => { try { return localStorage.getItem('orion-codes') !== '0'; } catch { return true; } };
   function newProject() {
+    const code = h('input', { type: 'checkbox', checked: wantsCode(), onchange: () => sample() }), eg = h('code');
+    const sample = () => { eg.textContent = C.slug(author.value, 'yourname').slice(0, 40) + (code.checked ? '_k7x2' : '') + '_drifting_cargo'; };
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
     const go = () => {
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
-      const pre = C.withCode(C.slug(a, 'modder')), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
+      try { localStorage.setItem('orion-codes', code.checked ? '1' : '0'); } catch {}
+      const own = C.slug(a, 'modder'), pre = code.checked ? C.withCode(own) : own.slice(0, 40).replace(/_+$/, ''), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
       d.close(); openProject(p, false).then(() => newEvent());
     };
     const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
-      h('label.f', null, h('span', null, 'Author'), author, h('p.hint', null, 'Event ids start with this name and a short random code, so they do not clash with other mods.'))),
+      h('label.f', null, h('span', null, 'Author'), author),
+      h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from a modder with the same name. Players never see it.'))),
+      h('p.hint', null, 'Event ids will look like ', eg)),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
+    author.oninput = sample; sample();
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
   }
   const blankProject = (n, a, pre, folder) => ({
@@ -1242,7 +1263,7 @@ const Examples = (() => {
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', C.withCode('modder'), 'imported-events'), false);
+      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -1714,19 +1735,21 @@ const Examples = (() => {
   }
   function idBox(ev, e) {
     const box = name(ev.id, 'evid', v => changeId(e, v, 'Change the event id?'), 'Event id');
-    const note = h('div.inl.warn', { hidden: C.hasCode(P, ev.id) }, 'This id has no random code, so another mod could use the same one.');
-    box.oninput = () => { note.hidden = C.hasCode(P, C.slug(box.value, '')); };
+    // Only a mod that uses codes points out an id without one.
+    const pre = C.codedPrefix(P) || P.prefix, coded = !!C.codedPrefix(P), fits = x => x.startsWith(pre + '_');
+    const note = h('div.inl.warn', { hidden: !coded || fits(ev.id) }, `This id does not have the code of your other events, ${pre}.`);
+    box.oninput = () => { note.hidden = !coded || fits(C.slug(box.value, '')); };
     const make = () => {
-      const typed = C.slug(box.value, ''), pre = C.codedPrefix(P) || C.withCode(P.prefix), others = P.events.filter(x => x !== e).map(x => x.data.id);
+      const typed = C.slug(box.value, ''), others = P.events.filter(x => x !== e).map(x => x.data.id);
       // Text that was not confirmed yet is only a hint here, so it must not ask for a change of its own.
-      box.value = ev.id; note.hidden = C.hasCode(P, ev.id);
-      const base = C.hasCode(P, typed) ? (typed === ev.id ? C.slug(C.evTitle(ev), 'event') : typed) : typed || ev.id, id = C.unique(C.prefixed(base, pre).slice(0, 96), others);
-      if (id === ev.id) return toast(typed === ev.id ? 'This id is already unique.' : 'The old id is back, with its code.');
-      changeId(e, id, 'Generate a unique id?', pre);
+      box.value = ev.id; note.hidden = !coded || fits(ev.id);
+      const base = fits(typed) ? (typed === ev.id ? C.slug(C.evTitle(ev), 'event') : typed) : typed || ev.id, id = C.unique(C.prefixed(base, pre).slice(0, 96), others);
+      if (id === ev.id) return toast(typed === ev.id ? 'This id already fits the event.' : 'The old id is back.');
+      changeId(e, id, coded ? 'Generate a unique id?' : 'Change the event id?', pre);
     };
     return [lab('Event id and file name', box, h('p.hint', null, idFollows(e) ? 'Follows the title until you export the mod. Saved games use this id, so it stays the same after that.' : 'Unique across all mods. Do not change it after you publish: saved games use it.')), note,
       // Pressing the button must not take the focus first: that would confirm half-typed text.
-      h('div.row', { style: 'margin:8px 0 14px' }, h('button', { onpointerdown: x => x.preventDefault(), onmousedown: x => x.preventDefault(), onclick: make }, 'Generate unique id'))];
+      h('div.row', { style: 'margin:8px 0 14px' }, h('button', { onpointerdown: x => x.preventDefault(), onmousedown: x => x.preventDefault(), onclick: make }, coded ? 'Generate unique id' : 'Make id from title'))];
   }
   async function changeId(e, id, title, pre) {
     const old = e.data.id;
@@ -1947,17 +1970,21 @@ const Examples = (() => {
   }
   /* ---- mod details ---- */
   function uniqueBox() {
-    const plan = C.planUniqueIds(P), rows = [plan.events, plan.chains, plan.flags].flatMap((m, i) => Object.entries(m).map(([a, b]) => [['Event', 'Chain', 'Flag'][i], a, b]));
-    if (plan.modId !== P.manifest.id) rows.unshift(['Mod', P.manifest.id, plan.modId]);
-    if (!rows.length && plan.prefix === P.prefix) return [h('h3', null, 'Unique ids'), h('p.hint', null, `Every id in this mod starts with ${P.prefix}, so it will not clash with other mods.`)];
-    if (!rows.length) return [h('h3', null, 'Unique ids'), h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } } }, 'Restore code'))];
-    const run = () => {
-      const d = dialog('Make ids unique', h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
+    const coded = C.codedPrefix(P), plan = C.planUniqueIds(P);
+    const rowsOf = q => { const a = [q.events, q.chains, q.flags].flatMap((m, i) => Object.entries(m).map(([x, y]) => [['Event', 'Chain', 'Flag'][i], x, y])); if (q.modId !== P.manifest.id) a.unshift(['Mod', P.manifest.id, q.modId]); return a; };
+    const run = (q, title, done) => {
+      const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
         h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
-        h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rows.map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before unique ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, plan); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast('Ids are unique now. Undo brings the old ones back.'); } }, 'Change ids')]);
+        h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rowsOf(q).map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done + ' Undo brings the old ids back.'); } }, 'Change ids')]);
     };
-    return [h('h3', null, 'Unique ids'), h('p.hint', null, 'Some ids in this mod have no random code yet, so another modder could end up with the same ones.'), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: run }, 'Make ids unique…'))];
+    const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
+    const remove = btn('Remove the code…', () => run(C.planPlainIds(P), 'Remove the code from the ids', 'The code is gone.'));
+    const head = h('h3', null, 'Random code in ids (optional)');
+    if (!coded) return [head, h('p.hint', null, `Off. Ids start with ${P.prefix}. That works well, as long as no other modder uses the same name. A code makes sure of it.`), row(btn('Make ids unique…', add))];
+    if (rowsOf(plan).length) return [head, h('p.hint', null, `On, but some ids do not start with ${coded}.`), row(btn('Make ids unique…', add), remove)];
+    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), remove)];
+    return [head, h('p.hint', null, `On. Every id in this mod starts with ${coded}, so it will not clash with other mods.`), row(remove)];
   }
   function renderMod() {
     const m = P.manifest, v = $('#view'); v.className = 'form'; $('#bar').replaceChildren(h('b', null, 'Mod details'));
