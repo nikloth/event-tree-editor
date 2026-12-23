@@ -71,7 +71,8 @@ main>*{min-height:0;min-width:0}
 .node.dim{opacity:.32}
 .node.lit{border-color:var(--yellow)}
 .plus{position:absolute;z-index:1;padding:0;width:24px;height:24px;border-radius:12px;line-height:20px;text-align:center;color:var(--muted);background:var(--bg)}
-.plus:hover{color:var(--text)}
+.plus:hover,.plus:focus-visible{color:var(--text);z-index:5}
+.plus:hover::after,.plus:focus-visible::after{content:attr(aria-label);position:absolute;left:28px;top:-1px;padding:0 9px;height:24px;line-height:22px;border:1px solid var(--line2);border-radius:6px;background:var(--raise);white-space:nowrap;font-size:12px;pointer-events:none}
 .chno{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#2b2748;border:1px solid var(--violet);color:#e4e1fb;font-size:12px;font-weight:600}
 .frame{position:absolute;border:1px dashed var(--line2);border-radius:10px;background:#0c0f11}
 .frame.inchain{border:1px solid #4a4575}.frame.cur{border-color:var(--text)}
@@ -104,6 +105,7 @@ main>*{min-height:0;min-width:0}
 .linkrow{display:flex;gap:4px;align-items:center;margin-bottom:6px}.linkrow .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;background:#211e38;border-color:#4a4575}
 .node .starts,.out.starts{color:#bdb6f5}
 .out{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.out.fin{color:#f4f7f9}.out.maybe{color:var(--yellow)}
+.guide{border:1px solid var(--line2);border-radius:7px;background:var(--raise);padding:8px 12px;margin-bottom:14px}.guide .line{margin:0}.guide ol{margin:4px 0;padding-left:20px}.guide li{margin:3px 0}.guide .done{color:var(--muted)}.guide .link{padding:0}
 .group{border-left:2px solid var(--line2);padding:4px 0 4px 10px;margin:0 0 8px}
 .prob{display:block;width:100%;text-align:left;white-space:normal;margin-bottom:6px;border-left:3px solid var(--red)}
 .prob.warn{border-left-color:var(--yellow)}.prob.info{border-left-color:var(--cyan)}

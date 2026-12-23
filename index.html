@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="602dd4eaff27">
+<meta name="app-version" content="6adb8f6ff73b">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -80,7 +80,8 @@ main>*{min-height:0;min-width:0}
 .node.dim{opacity:.32}
 .node.lit{border-color:var(--yellow)}
 .plus{position:absolute;z-index:1;padding:0;width:24px;height:24px;border-radius:12px;line-height:20px;text-align:center;color:var(--muted);background:var(--bg)}
-.plus:hover{color:var(--text)}
+.plus:hover,.plus:focus-visible{color:var(--text);z-index:5}
+.plus:hover::after,.plus:focus-visible::after{content:attr(aria-label);position:absolute;left:28px;top:-1px;padding:0 9px;height:24px;line-height:22px;border:1px solid var(--line2);border-radius:6px;background:var(--raise);white-space:nowrap;font-size:12px;pointer-events:none}
 .chno{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#2b2748;border:1px solid var(--violet);color:#e4e1fb;font-size:12px;font-weight:600}
 .frame{position:absolute;border:1px dashed var(--line2);border-radius:10px;background:#0c0f11}
 .frame.inchain{border:1px solid #4a4575}.frame.cur{border-color:var(--text)}
@@ -113,6 +114,7 @@ main>*{min-height:0;min-width:0}
 .linkrow{display:flex;gap:4px;align-items:center;margin-bottom:6px}.linkrow .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;background:#211e38;border-color:#4a4575}
 .node .starts,.out.starts{color:#bdb6f5}
 .out{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.out.fin{color:#f4f7f9}.out.maybe{color:var(--yellow)}
+.guide{border:1px solid var(--line2);border-radius:7px;background:var(--raise);padding:8px 12px;margin-bottom:14px}.guide .line{margin:0}.guide ol{margin:4px 0;padding-left:20px}.guide li{margin:3px 0}.guide .done{color:var(--muted)}.guide .link{padding:0}
 .group{border-left:2px solid var(--line2);padding:4px 0 4px 10px;margin:0 0 8px}
 .prob{display:block;width:100%;text-align:left;white-space:normal;margin-bottom:6px;border-left:3px solid var(--red)}
 .prob.warn{border-left-color:var(--yellow)}.prob.info{border-left-color:var(--cyan)}
@@ -1551,7 +1553,7 @@ const Examples = (() => {
     const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
     const dim = path && path.length && !n.entry && !path.includes(n.key) ? ' dim' : path && path.length ? ' lit' : '';
     const bad = f => problems.some(p => p.lvl === 'error' && p.uid === uid && f(p)) ? ' bad' : '';
-    const plus = (x, y, title, fn) => h('button.plus', { style: `left:${x - 12}px;top:${y - 12}px`, title, 'aria-label': title, onclick: () => { sel.uid = uid; fn(); } }, '+');
+    const plus = (x, y, title, fn) => h('button.plus', { style: `left:${x - 12}px;top:${y - 12}px`, 'aria-label': title, onclick: () => { sel.uid = uid; fn(); } }, '+');
     if (n.entry) {
       const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
@@ -1643,9 +1645,15 @@ const Examples = (() => {
       d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:14px' }, params(o, d, k)) : null) : rawBox(o, k + 'raw', v => { list[i] = v; }));
   }
   /* Fields the public guide does not describe stay editable here. */
-  function extras(o, known, k) {
+  let advOpen = false; // stays as the person left it, also when the panel is drawn again
+  const extraKeys = (o, known) => Object.keys(o).filter(x => !known.includes(x));
+  function advanced(force, ...kids) {
+    const d = h('details.adv', { open: advOpen || force ? '' : null }, h('summary', { onclick: () => { advOpen = !d.open; } }, 'Advanced'), kids);
+    return d;
+  }
+  function extras(o, known, k, what) {
     const ex = {}; Object.keys(o).filter(x => !known.includes(x)).forEach(x => { ex[x] = o[x]; });
-    return h('details', { open: Object.keys(ex).length ? '' : null }, h('summary', null, 'Extra fields'), h('p.hint', null, 'For features from the full modding guide that this tool has no form for.'),
+    return h('div', { style: 'margin-top:12px' }, h('div.lbl', null, `Extra fields of ${what}`), h('p.hint', null, 'For features from the full modding guide that this tool has no form for.'),
       rawBox(ex, k + 'extra', v => {
         const clash = Object.keys(v).find(x => known.includes(x)); if (clash) return toast(`"${clash}" has its own field above.`, true);
         const t = { ...clone(o), ...v }; Object.keys(ex).forEach(x => { if (!has(v, x)) delete t[x]; });
@@ -1654,6 +1662,7 @@ const Examples = (() => {
   }
   const slot = (where) => h('div', { 'data-slot': JSON.stringify(where) });
   function fillProblems() {
+    fillGuide();
     document.querySelectorAll('#panel [data-slot]').forEach(s => {
       const w = JSON.parse(s.dataset.slot);
       s.replaceChildren(...problems.filter(p => p.lvl !== 'info' && p.uid === sel.uid && (w.entry ? p.entry : p.step === w.step && (p.choice ?? null) === (w.choice ?? null))).map(p => h('div.inl', { class: p.lvl }, p.msg)));
@@ -1701,7 +1710,7 @@ const Examples = (() => {
   function editSwitch(ev) {
     const on = sel.node === 'entry', back = has(ev.steps, lastStep[sel.uid]) ? lastStep[sel.uid] : ev.start; if (!on) lastStep[sel.uid] = sel.node;
     return h('div.seg.wide', null, h('button', { class: on ? 'on' : '', onclick: () => select(sel.uid, 'entry') }, 'Start rules'),
-      h('button', { class: on ? '' : 'on', disabled: !has(ev.steps, back), onclick: () => on && select(sel.uid, back) }, on ? 'Story step' : 'Step: ' + (ev.steps[sel.node].title || sel.node)));
+      h('button', { class: on ? '' : 'on', disabled: !has(ev.steps, back), onclick: () => (on || sel.choice != null) && select(sel.uid, back) }, on ? 'Story step' : 'Step: ' + (ev.steps[sel.node].title || sel.node)));
   }
   function idBox(ev, e) {
     const box = name(ev.id, 'evid', v => changeId(e, v, 'Change the event id?'), 'Event id');
@@ -1758,7 +1767,7 @@ const Examples = (() => {
       idBox(ev, e),
       h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d, auto: true }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
         h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
-      extras(ev, C.KNOWN.event, 'ev'), extras(en, C.KNOWN.entry, 'en')];
+      advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
   }
 
   function nextPick(ev, o, me, k, endLabel) {
@@ -1771,8 +1780,9 @@ const Examples = (() => {
     const n = sel.node, s = ev.steps[n], k = `s.${n}.`;
     const rename = v => { if (!v || (v !== n && has(ev.steps, v))) { toast(v ? 'Another step has that name.' : 'Use letters a–z, digits and _.', true); return render(); } edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }); };
     const autoName = () => { if (/^step_\d+$/.test(n) && s.title && has(ev.steps, n) && ev.steps[n] === s) { const v = C.unique(C.slug(s.title, n).slice(0, 40), Object.keys(ev.steps)); if (v !== n) edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }, { key: k + 'title' }); } if (sel.node === ev.start) followTitle(curEv()); };
-    const opens = sel.choice ?? 0;
-    return [editSwitch(ev),
+    if (s.kind === 'choice' && s.choices?.[sel.choice]) return answerPanel(ev, n, s, s.choices[sel.choice], sel.choice);
+    const known = has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'];
+    return [editSwitch(ev), n === ev.start ? firstSteps() : null,
       h('div.lbl', null, 'Kind of step'), h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
       has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
       slot({ step: n }),
@@ -1780,13 +1790,13 @@ const Examples = (() => {
       lab(s.kind === 'wait' ? 'Title (optional)' : 'Title', txt(s, 'title', k + 'title', { ph: 'Drifting Cargo', done: autoName })),
       lab(s.kind === 'wait' ? 'Text (optional)' : 'Text', txt(s, 'text', k + 'text', { area: 1, rows: s.kind === 'wait' ? 2 : 5, ph: 'Patrol ships of {faction_name} have found something…' })), tokens(s, k + 'text'),
       s.kind === 'action' || s.kind === 'wait' ? lab('Then goes to', nextPick(ev, s, n, k + 'next', 'Choose…')) : null,
-      s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => choiceCard(ev, n, s, c, i, i === opens)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')] : null,
-      h('details', null, h('summary', null, 'Step name and more'),
+      s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')] : null,
+      advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
         h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => { const old = ev.steps[ev.start]; if (old && old.chapter && !s.chapter) { s.chapter = old.chapter; delete old.chapter; } ev.start = n; }) }, 'Make this the first step'),
-          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate'))),
-      extras(s, has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'], k),
+          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate step')),
+        extras(s, known, k, 'this step')),
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: () => {
         edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o) => { if (x === n) delete o.next; }); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
   }
@@ -1831,27 +1841,47 @@ const Examples = (() => {
         h('option', { value: '' }, into.length ? 'Add another answer…' : n.length ? 'Choose an answer…' : 'No answer, it starts by itself'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
       h('p.hint', null, into.length > 1 ? 'Any one of these answers is enough.' : into.length ? 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
   }
-  function choiceCard(ev, n, s, c, i, open) {
+  const moveUp = (s, i) => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); if (sel.choice != null) sel.choice = i - 1; });
+  const dropAnswer = (s, c, i) => { s.choices.splice(i, 1); if (s.fallback === c.id) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; } sel.choice = null; };
+  /* One line per answer in the step. The answer itself opens in its own view. */
+  function answerRow(ev, n, s, c, i) {
+    const wrong = problems.some(p => p.lvl === 'error' && p.uid === sel.uid && p.step === n && p.choice === i);
+    return h('div.card', null, h('div.head', null, h('button.t', { onclick: () => select(sel.uid, n, i) }, c.text || '(no text)'), wrong ? h('span.badge', null, 'to fix') : null, s.fallback === c.id ? h('span.hint', { style: 'margin:0' }, 'default') : null,
+      i ? h('button.x', { title: 'Move up', 'aria-label': 'Move up', onclick: () => moveUp(s, i) }, '↑') : null, del('Delete answer', () => dropAnswer(s, c, i))));
+  }
+  function answerPanel(ev, n, s, c, i) {
     const k = `c.${n}.${i}.`, setId = v => { if (!v) return render(); const u = C.unique(v, s.choices.filter(x => x !== c).map(x => x.id)); edit(() => { if (s.fallback === c.id) s.fallback = u; c.id = u; }); };
-    const isFb = s.fallback === c.id;
     const list = (p, make) => edit(() => { (c[p] = c[p] || []).push(make); });
-    return h('div.card', null,
-      h('div.head', null, h('button.t', { 'aria-expanded': String(open), onclick: () => { sel.choice = i; render(); } }, c.text || '(no text)'), isFb ? h('span.hint', { style: 'margin:0' }, 'default') : null,
-        i ? h('button.x', { title: 'Move up', 'aria-label': 'Move up', onclick: () => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); sel.choice = i - 1; }) }, '↑') : null,
-        del('Delete answer', () => { s.choices.splice(i, 1); if (isFb) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; } sel.choice = null; })),
-      open ? h('div.body', null, slot({ step: n, choice: i }),
-        lab('What the player clicks', txt(c, 'text', k + 'text', { done: () => { if (/^choice_\d+$/.test(c.id) && c.text && !/^(New|First|Second) answer$/.test(c.text)) setId(C.slug(c.text, c.id).slice(0, 40).replace(/_+$/, '')); } })),
-        h('div.lbl', null, 'Costs'), (c.costs || []).map((x, j) => h('div.line', null, num(x, 'amount', `${k}k${j}a`, 'Amount'), resIn(x, `${k}k${j}r`, false), del('Remove cost', () => c.costs.splice(j, 1)))),
-        h('button.link', { onclick: () => list('costs', { resource: 'Energy', amount: 100 }) }, '+ Cost'),
-        h('div.lbl', { style: 'margin-top:8px' }, 'What happens'), (c.effects || []).map((x, j) => typed(c.effects, j, C.EFFECTS, `${k}e${j}`, 'Effect')),
-        h('button.link', { onclick: () => list('effects', { type: 'add_resource', resource: 'Minerals', amount: 100 }) }, '+ Effect'),
-        h('div', { style: 'height:10px' }),
-        lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
-        h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
-        lab('Then goes to', nextPick(ev, c, null, k + 'next', ev.chain ? 'This chapter ends here' : 'The story ends here')),
-        startsBox(ev, n, c, i, k),
-        h('label.row', null, h('input', { type: 'radio', name: 'fb' + n, checked: isFb, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), 'Default answer, used by computer empires. Must be free.'),
-        h('details', null, h('summary', null, 'Answer id'), name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k)) : null);
+    return [editSwitch(ev),
+      h('div.line', null, h('button.link', { style: 'text-align:left', onclick: () => select(sel.uid, n) }, '← Back to ' + (s.title || n))),
+      h('h2', null, `Answer ${i + 1} of ${s.choices.length}`), slot({ step: n, choice: i }),
+      s.fallback === c.id && (c.costs || []).length ? h('div.inl', null, 'This is the default answer, so it must be free. Remove the cost, or make another answer the default.') : null,
+      lab('What the player clicks', txt(c, 'text', k + 'text', { done: () => { if (/^choice_\d+$/.test(c.id) && c.text && !/^(New|First|Second) answer$/.test(c.text)) setId(C.slug(c.text, c.id).slice(0, 40).replace(/_+$/, '')); } })),
+      lab('Then goes to', nextPick(ev, c, null, k + 'next', ev.chain ? 'This chapter ends here' : 'The story ends here')),
+      startsBox(ev, n, c, i, k),
+      h('div.lbl', null, 'Costs'), (c.costs || []).map((x, j) => h('div.line', null, num(x, 'amount', `${k}k${j}a`, 'Amount'), resIn(x, `${k}k${j}r`, false), del('Remove cost', () => c.costs.splice(j, 1)))),
+      h('button.link', { onclick: () => list('costs', { resource: 'Energy', amount: 100 }) }, '+ Cost'),
+      h('div.lbl', { style: 'margin-top:8px' }, 'What happens'), (c.effects || []).map((x, j) => typed(c.effects, j, C.EFFECTS, `${k}e${j}`, 'Effect')),
+      h('button.link', { onclick: () => list('effects', { type: 'add_resource', resource: 'Minerals', amount: 100 }) }, '+ Effect'),
+      h('div', { style: 'height:10px' }),
+      lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
+      h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
+      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, 'Default answer, used by computer empires. Must be free.')),
+      h('div.row', { style: 'margin-top:14px' }, h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')),
+      advanced(extraKeys(c, C.KNOWN.choice).length, lab('Answer id', name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k, 'this answer')),
+      h('div.row', { style: 'margin-top:16px' }, i ? h('button', { onclick: () => moveUp(s, i) }, 'Move up') : null, h('button.danger', { onclick: () => { edit(() => dropAnswer(s, c, i)); toast('Answer deleted. Undo brings it back.'); } }, 'Delete answer'))];
+  }
+  /* Three steps for a first event. Gone for good once someone has tried Play event, or closes it. */
+  let guided = false; try { guided = !!localStorage.getItem('orion-guided'); } catch {}
+  const endGuide = () => { guided = true; try { localStorage.setItem('orion-guided', '1'); } catch {} };
+  const firstSteps = () => !guided && curEv().auto ? h('div.guide', { 'data-guide': '' }) : null;
+  function fillGuide() {
+    const box = $('#panel [data-guide]'), ev = box && curEv()?.data, s = ev && ev.steps[ev.start]; if (!s) return;
+    const all = Object.values(ev.steps), text = !!s.text, more = s.kind === 'choice' ? !!(s.choices || []).length : all.length > 1;
+    const row = (done, t) => h('li', { class: done ? 'done' : '' }, done ? '✓ ' : '', t);
+    box.replaceChildren(h('div.line', null, h('b.grow', null, 'Your first event'), h('button.x', { title: 'Hide these steps', 'aria-label': 'Hide these steps', onclick: () => { endGuide(); render(); } }, '✕')),
+      h('ol', null, row(text, 'Write a title and a text.'), row(more, s.kind === 'choice' ? 'Add at least one answer.' : 'Choose what comes next.'),
+        h('li', null, text && more ? h('button.link', { onclick: () => { endGuide(); tab = 'play'; render(); } }, 'Try it in Play event') : 'Try it in Play event.')));
   }
 
   /* ---- play ---- */

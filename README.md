@@ -39,7 +39,7 @@ The website shows an **Update available** button when there is a new version. It
 
 ## Limits
 
-- It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Random branches, research projects, anomalies and crises are not described there. Add those under **Extra fields** or in the **JSON** tab.
+- It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Random branches, research projects, anomalies and crises are not described there. Add those under **Advanced** or in the **JSON** tab.
 - Only the game itself can confirm that a mod loads.
 
 ## How it was made
