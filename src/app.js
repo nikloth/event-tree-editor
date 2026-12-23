@@ -1057,7 +1057,7 @@
         : h('div.ga', { style: 'padding-top:14px' }, ended())),
       h('h3', null, 'So far' + (play.ticks ? `, ${C.time(play.ticks)} later` : '')), totals(play.total),
       h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; show(play.uid); } }, 'Back one step'), h('button', { onclick: () => { play = start(play.first); show(play.uid); } }, 'Start over')),
-      used.length ? h('details', null, h('summary', null, (used.length > 1 ? 'Empire and planet names' : used[0][1] + ' name') + ' for this preview'), h('p.hint', null, 'Only for trying the event here. ORION uses the real names.'),
+      used.length ? h('details', null, h('summary', null, `Simulated ${used.length > 1 ? 'empire and planet names' : used[0][1].toLowerCase() + ' name'} in the preview`),
         used.map(([, l, k]) => lab(l, h('input', { value: names[k], onchange: e => { names[k] = e.target.value; render(); } })))) : null,
       h('p.hint', null, 'This follows your text, links and flags. Chance, waiting time and other start rules are left to the game.')];
   }
