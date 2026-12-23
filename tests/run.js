@@ -207,11 +207,16 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await ok('a lost code can be put back, for one event and for the mod', async () => {
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Star Stories' }).first().getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => /Star Stories/.test(document.querySelector('.proj').textContent));
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Lost Code'); await btn('Create event').click(); const id = (await json()).id;
-    await btn('Edit').click(); await btn('Start rules').first().click(); assert.equal(await btn('Generate unique id').count(), 0);
+    await btn('Edit').click(); await btn('Start rules').first().click(); const note = p.getByText('This id has no random code'); assert.equal(await note.isVisible(), false); await btn('Generate unique id').click(); await p.getByText('This id is already unique').waitFor();
     const box = p.getByLabel('Event id', { exact: true }), is = v => p.waitForFunction(x => document.querySelector('[data-k=evid]').value === x, v), type = async v => { await box.fill(v); await p.keyboard.press('Tab'); };
+    // Without pressing Enter: the note shows while typing, and the button puts the id back.
+    await box.fill('test_author_lost_code'); assert.equal(await note.isVisible(), true); await btn('Generate unique id').click(); await p.getByText('The old id is back').waitFor(); await is(id); assert.equal(await p.locator('dialog').count(), 0); assert.equal(await note.isVisible(), false);
+    await box.fill(''); await btn('Generate unique id').click(); await is(id); assert.equal(await p.locator('dialog').count(), 0);
     await type('test_author_lost_code'); await p.getByText('Are you sure?').waitFor(); await btn('Cancel').click(); await is(id); await type(''); await is(id);
     await type('test_author_lost_code'); await btn('Change id').click(); await shot('lost-code'); await btn('Generate unique id').click(); await shot('sure'); await btn('Cancel').click(); await is('test_author_lost_code');
     await btn('Generate unique id').click(); await btn('Change id').click(); await is(id);
+    await p.locator('.node.step').click(); await p.getByLabel('Title', { exact: true }).fill('Found Again'); await btn('Start rules').first().click(); await btn('Generate unique id').click(); await btn('Change id').click(); await is(id.replace('lost_code', 'found_again'));
+    await btn('Undo').click(); await btn('Undo').click(); await btn('Start rules').first().click(); await is(id);
     await btn('Mod details', false).click(); const f = p.locator('[data-k=prefix]'), pre = await f.inputValue(); await f.fill('test_author'); await p.keyboard.press('Tab');
     await p.getByRole('button', { name: /^(Restore code|Make ids unique…)$/ }).click(); await p.locator('dialog').getByRole('button', { name: /^(Restore code|Change ids)$/ }).click(); await p.getByText('Every id in this mod starts with').waitFor(); assert.equal(await f.inputValue(), pre);
     await p.locator('#side .item', { hasText: 'Lost Code' }).click(); assert.equal((await json()).id, id); await btn('Edit').click(); await btn('Start rules').first().click(); await btn('Delete event').click();

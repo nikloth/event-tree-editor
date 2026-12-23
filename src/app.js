@@ -787,6 +787,22 @@
     return h('div.seg.wide', null, h('button', { class: on ? 'on' : '', onclick: () => select(sel.uid, 'entry') }, 'Start rules'),
       h('button', { class: on ? '' : 'on', disabled: !has(ev.steps, back), onclick: () => on && select(sel.uid, back) }, on ? 'Story step' : 'Step: ' + (ev.steps[sel.node].title || sel.node)));
   }
+  function idBox(ev, e) {
+    const box = name(ev.id, 'evid', v => changeId(e, v, 'Change the event id?'), 'Event id');
+    const note = h('div.inl.warn', { hidden: C.hasCode(P, ev.id) }, 'This id has no random code, so another mod could use the same one.');
+    box.oninput = () => { note.hidden = C.hasCode(P, C.slug(box.value, '')); };
+    const make = () => {
+      const typed = C.slug(box.value, ''), pre = C.codedPrefix(P) || C.withCode(P.prefix), others = P.events.filter(x => x !== e).map(x => x.data.id);
+      // Text that was not confirmed yet is only a hint here, so it must not ask for a change of its own.
+      box.value = ev.id; note.hidden = C.hasCode(P, ev.id);
+      const base = C.hasCode(P, typed) ? (typed === ev.id ? C.slug(C.evTitle(ev), 'event') : typed) : typed || ev.id, id = C.unique(C.prefixed(base, pre).slice(0, 96), others);
+      if (id === ev.id) return toast(typed === ev.id ? 'This id is already unique.' : 'The old id is back, with its code.');
+      changeId(e, id, 'Generate a unique id?', pre);
+    };
+    return [lab('Event id and file name', box, h('p.hint', null, 'Unique across all mods. Do not change it after you publish: saved games use it.')), note,
+      // Pressing the button must not take the focus first: that would confirm half-typed text.
+      h('div.row', { style: 'margin:8px 0 14px' }, h('button', { onpointerdown: x => x.preventDefault(), onmousedown: x => x.preventDefault(), onclick: make }, 'Generate unique id'))];
+  }
   async function changeId(e, id, title, pre) {
     const old = e.data.id;
     if (!id) { render(); return toast('An event needs an id. The old one is back.', true); }
@@ -823,9 +839,7 @@
           has(ev.steps, ev.start) ? lab('This event opens in chapter', h('input', { type: 'number', min: 1, 'data-k': 'echap', value: C.chapterOf(ev), oninput: x => edit(() => { const s = ev.steps[ev.start], v = Number(x.target.value); if (v > 1) s.chapter = v; else delete s.chapter; }, { key: 'echap', light: true }) })) : null),
         h('p.hint', null, 'Title and chapters change in every event of the chain together.')] : null,
       h('h3', null, 'Event'),
-      lab('Event id and file name', name(ev.id, 'evid', v => changeId(e, v, 'Change the event id?'), 'Event id'), h('p.hint', null, 'Unique across all mods. Do not change it after you publish: saved games use it.')),
-      C.hasCode(P, ev.id) ? null : h('div.inl.warn', null, 'This id has no random code, so another mod could use the same one.', h('div', { style: 'margin-top:8px' }, h('button', { onclick: () => {
-        const pre = C.codedPrefix(P) || C.withCode(P.prefix); changeId(e, C.unique(C.prefixed(ev.id, pre).slice(0, 96), P.events.filter(x => x !== e).map(x => x.data.id)), 'Generate a unique id?', pre); } }, 'Generate unique id'))),
+      idBox(ev, e),
       h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
         h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
       extras(ev, C.KNOWN.event, 'ev'), extras(en, C.KNOWN.entry, 'en')];
