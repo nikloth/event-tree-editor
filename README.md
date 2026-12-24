@@ -14,13 +14,13 @@ To work offline, download `index.html` and open it with a double-click. There is
 
 - **Examples:** four finished mini-mods to open, play and take apart: one decision, a branching story, a two-part story, and a story where each answer leads to its own sequel.
 - **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
-- **Play event:** click through the event as a player would. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
+- **Play event:** click through the event as a player would, without start rules and waiting times. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
-- **Ids you choose:** ids start with the mod's name. You can use your author name instead, or both, and add a short random code so mods by different people do not clash. Change it any time before you publish, in **Mod details**. The rest of an event's id follows its title until you export the mod.
-- **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes chance and waiting time so events start quickly.
+- **Ids you choose:** ids start with the mod's name. You can use your author name instead, or both, and add a short random code so mods by different people do not clash. Change it any time before you publish, in **Mod details**. The rest of an event's id follows its title until you export the mod. If you build your own mod from an example, rename it and change its ids there first.
+- **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes the chance and the earliest start time, so events start sooner. **Wait** steps and other conditions stay.
 - **Import:** event JSON files, mod ZIPs, mod folders and project files. You can also drop files on the page.
 
 ## Saving
@@ -40,7 +40,7 @@ The website shows an **Update available** button when there is a new version. It
 ## Limits
 
 - It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Random branches, research projects, anomalies and crises are not described there. Add those under **Advanced** or in the **JSON** tab.
-- Only the game itself can confirm that a mod loads.
+- Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
 
 ## How it was made
 
@@ -55,6 +55,8 @@ The tool is free to use, change and share under the [MIT license](LICENSE).
 Mods you make with it are yours. You can copy the built-in examples into your own mods without credit.
 
 ## Development
+
+New work goes to the `development` branch. `main` is the stable version, and the website shows it.
 
 The page and `version.json` are built from `src/`. Commit both, or the site will not offer the update:
 

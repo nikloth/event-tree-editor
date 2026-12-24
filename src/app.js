@@ -307,7 +307,7 @@
       h('div.row', { style: 'margin:16px 0' },
         h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
         h('button', { onclick: () => mk(true) }, 'Export test version')),
-      h('p.hint', null, 'The test version has no chance and no waiting time, so events start in the first months of a new campaign. Do not publish it.'),
+      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay. Do not publish it.'),
       h('h3', null, 'Put it in the game'),
       h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),

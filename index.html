@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="d9a1721d382c">
+<meta name="app-version" content="644144a770bf">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -1210,7 +1210,7 @@ const Examples = (() => {
       h('div.row', { style: 'margin:16px 0' },
         h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
         h('button', { onclick: () => mk(true) }, 'Export test version')),
-      h('p.hint', null, 'The test version has no chance and no waiting time, so events start in the first months of a new campaign. Do not publish it.'),
+      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay. Do not publish it.'),
       h('h3', null, 'Put it in the game'),
       h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
