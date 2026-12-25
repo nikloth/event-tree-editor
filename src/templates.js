@@ -18,7 +18,7 @@ const Templates = (() => {
       start: ask(yes('step_2', { preview: 'Costs 100 Energy. Takes half a year.', costs: [{ resource: 'Energy', amount: 100 }] })), step_2: { kind: 'wait', ticks: 360, next: 'step_3' }, step_3: end('Result', gain(200)) }) },
     { key: 'risk', name: 'Take a risk', about: 'Chance picks a good or a bad ending.', steps: () => ({
       start: ask(yes('step_2', { preview: 'It may go well or badly.' })), step_2: { kind: 'branch', weighted: true, fallback: 'step_3', branches: [{ id: 'good', weight: 50, next: 'step_3' }, { id: 'bad', weight: 50, next: 'step_4' }] },
-      step_3: end('Good result', gain(200)), step_4: end('Bad result', { type: 'decrease_approval', amount: 10 }) }) },
+      step_3: end('Good result', gain(200)), step_4: end('Bad result', { type: 'decrease_approval', amount: 100 }) }) },
     { key: 'ship', name: 'Science ship', about: 'Starts with a survey, then the ship works.', scope: 'survey', months: { step_2: [2, 3] }, steps: () => ({
       start: ask(yes('step_2', { preview: 'Your science ship stays here for a few months.' })), step_2: { kind: 'research', title: 'Work on site', text: '', next: 'step_3', abandon: 'step_4' },
       step_3: end('What the ship found', gain(200, 'Science')), step_4: end('Left behind') }) },

@@ -216,7 +216,7 @@
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
   }
   const blankProject = (n, a, pre, folder) => ({
-    id: C.uid(), prefix: pre, folder, preview: null, updated: Date.now(), events: [],
+    id: C.uid(), prefix: pre, folder, preview: null, updated: Date.now(), events: [], percent: true,
     manifest: { id: `com.${pre.replace(/_/g, '-')}.${folder}`, name: n, author: a, description: '', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] },
   });
 
@@ -384,14 +384,14 @@
     }
     if (manifest) {
       const own = C.slug(manifest.author, 'modder'), pre = C.codedPrefix({ prefix: own, manifest, events: evs }) || own, folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
-      const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder);
+      const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder); delete p.percent; // may come from an early version of this tool
       p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs; p.sent = Object.fromEntries(evs.map(e => [e.uid, e.data.id]));
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
       await openProject(p, false);
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), false);
+      if (!P) await openProject({ ...blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), percent: false }, false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -996,6 +996,7 @@
   const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
   const WORDS = { modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
   function param(o, p, t, k) {
+    if (t === 'pct') return [h('input.num', { type: 'number', min: 0.1, max: 100, step: 'any', 'data-k': k + p, value: o[p] == null ? '' : o[p] / 10, 'aria-label': 'Percent', oninput: e => edit(() => { if (e.target.value === '') delete o[p]; else o[p] = Math.round(e.target.value * 10); }, { key: k + p, light: true }) }), h('span', null, '%'), has(C.EFFECTS, o.type) ? h('span.hint', { style: 'margin:0' }, 'Fades by a quarter every month.') : null];
     if (t === 'num' || t === 'int') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
     if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
     if (t === 'flags') return h('input.mono', { 'data-k': k + p, value: (o[p] || []).join(', '), 'aria-label': 'Flags', spellcheck: 'false', onchange: e => edit(() => { o[p] = [...new Set(e.target.value.split(/[\s,]+/).map(x => C.slug(x, '')).filter(Boolean))]; }) });
@@ -1052,7 +1053,7 @@
     const e = curEv();
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
-    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15 and events from the game itself. The game has the last word.'));
+    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.2 and events from the game itself. The game has the last word.'));
     if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Make an event on the left when you are ready.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
@@ -1202,7 +1203,8 @@
       s.kind === 'action' || s.kind === 'end' ? effectsBox(ev, s, k) : null,
       s.kind === 'end' ? startsBox(ev, n, s, null, k) : null,
       s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer'),
-        h('label.row.nw', { style: 'margin-top:14px' }, h('input', { type: 'checkbox', checked: s.timeout_ticks === -1, 'data-k': k + 'timeout', onchange: x => edit(() => { if (x.target.checked) s.timeout_ticks = -1; else delete s.timeout_ticks; }) }), h('span', null, 'No time limit for the player to answer'))] : null,
+        h('label.row.nw', { style: 'margin:14px 0 8px' }, h('input', { type: 'checkbox', checked: has(s, 'timeout_ticks') && s.timeout_ticks !== -1, 'data-k': k + 'timeout', onchange: x => edit(() => { if (x.target.checked) s.timeout_ticks = 180; else delete s.timeout_ticks; }) }), h('span', null, 'Give the player a time limit')),
+        has(s, 'timeout_ticks') && s.timeout_ticks !== -1 ? [h('div.line', null, timeIn(s, 'timeout_ticks', k + 'limit')), h('p.hint', null, 'When the time runs out, the game picks the default answer.')] : null] : null,
       advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
@@ -1274,11 +1276,10 @@
   }
   /* How often a computer empire picks this answer, compared to the others. */
   function aiBox(s, c, k) {
-    const w = x => x.ai_weight > 0 ? x.ai_weight : 0, hint = h('span.hint'), say = () => {
-      const all = s.choices.reduce((n, x) => n + w(x), 0);
-      hint.textContent = !all ? 'Optional. A higher number is picked more often.' : s.choices.some(x => !has(x, 'ai_weight')) ? 'Give every answer a number.' : `About ${Math.round(w(c) / all * 100)}% pick this one.`;
+    const w = x => has(x, 'ai_weight') ? Math.max(0, x.ai_weight) : 1, hint = h('span.hint'), say = () => {
+      const all = s.choices.reduce((n, x) => n + w(x), 0); hint.textContent = all ? `About ${Math.round(w(c) / all * 100)}% pick this one, if they can pay for every answer.` : '';
     };
-    const box = num(c, 'ai_weight', k + 'ai', 'How often computer empires pick this'); box.addEventListener('input', say); say();
+    const box = num(c, 'ai_weight', k + 'ai', 'How often computer empires pick this'); box.placeholder = '1'; box.addEventListener('input', say); say();
     return [h('div.lbl', { style: 'margin-top:12px' }, 'How often computer empires pick this'), h('div.line', null, box, hint)];
   }
   function answerPanel(ev, n, s, c, i) {
@@ -1298,7 +1299,7 @@
       h('div', { style: 'height:10px' }),
       lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
       h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
-      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, s.choices.some(x => has(x, 'ai_weight')) ? 'Default answer. Must be free.' : 'Default answer, used by computer empires. Must be free.')),
+      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, 'Default answer. The game picks it if a time limit runs out. Must be free.')),
       aiBox(s, c, k),
       h('div.row', { style: 'margin-top:14px' }, h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')),
       advanced(extraKeys(c, C.KNOWN.choice).length, lab('Answer id', name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k, 'this answer')),
@@ -1400,7 +1401,7 @@
   /* ---- play ---- */
   const names = { f: 'The Solar Union', p: 'Nova Prima', s: 'Kepler Reach' };
   const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p).replaceAll('{system_name}', names.s);
-  const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
+  const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k.replace(/ %$/, '')} ${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 10) / 10}${/ %$/.test(k) ? '%' : ''}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
   const about = t => C.time(t < C.MONTH ? t : Math.round(t / C.MONTH) * C.MONTH); // a science ship can take a half month on average
   function playPanel(ev) {
     // Playing can go on into later chapters, so their texts count too.
@@ -1526,6 +1527,8 @@
       h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
         f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
+      !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. This mod was made before the editor knew that, and has small values.'),
+        h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
       h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
       uniqueBox(),

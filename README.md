@@ -44,7 +44,7 @@ The website shows an **Update available** button when there is a new version. It
 
 ## Limits
 
-- It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
+- It follows the public guide for ORION 0.3.2 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
 - Galactic crises have no form yet. Fields the tool does not know can be added under **Advanced** or in the **JSON** tab.
 - Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
 

@@ -32,12 +32,12 @@ const Examples = (() => {
           signal: { kind: 'action', title: 'The Silent Station', text: 'A research station that vanished from the charts decades ago has started to transmit again. The message is one word, repeated: "Ready."', next: 'approach' },
           approach: { kind: 'choice', title: 'The Silent Station', text: 'The station answers no calls. The council of {faction_name} must decide what to do with it.', fallback: 'ignore', choices: [
             { id: 'repair', text: 'Send engineers to restore it', preview: 'Costs 100 Energy. The work will take half a year.', costs: cost('Energy', 100), next: 'repairs' },
-            { id: 'salvage', text: 'Cut it up for parts', preview: 'Gain 100 Alloy. Approval falls by 5.', effects: [gain('Alloy', 100), { type: 'decrease_approval', amount: 5 }], next: 'scrapped' },
+            { id: 'salvage', text: 'Cut it up for parts', preview: 'Gain 100 Alloy. Approval falls by 5%.', effects: [gain('Alloy', 100), { type: 'decrease_approval', amount: 50 }], next: 'scrapped' },
             { id: 'ignore', text: 'Mark it as a hazard', preview: 'Nothing happens.', next: 'silence' }] },
           repairs: { kind: 'wait', ticks: 360, next: 'awake' },
           awake: { kind: 'choice', title: 'The Station Wakes', text: 'The engineers have power back. The old crew left everything behind: finished research, and a farewell to the people at home.', fallback: 'research', choices: [
             { id: 'research', text: 'Study the research', preview: 'Gain 200 Science.', effects: [gain('Science', 200)], next: 'restored' },
-            { id: 'farewell', text: 'Broadcast the farewell', preview: 'Approval rises by 10.', effects: [{ type: 'increase_approval', amount: 10 }], next: 'restored' }] },
+            { id: 'farewell', text: 'Broadcast the farewell', preview: 'Approval rises by 10%.', effects: [{ type: 'increase_approval', amount: 100 }], next: 'restored' }] },
           restored: { kind: 'end', title: 'Lights in the Dark', text: 'The station is back on the charts, and its lights can be seen from the shipping lanes.' },
           scrapped: { kind: 'end', title: 'Good Metal', text: 'The hull becomes plating for new ships. Families of the lost crew hear of it from the news.' },
           silence: { kind: 'end', title: 'Still Ready', text: 'The station keeps sending its one word. After a few weeks, nobody listens.' },
@@ -46,14 +46,14 @@ const Examples = (() => {
     },
     {
       key: 'rivals', group: 'Basics', name: 'Computer empires choose', about: 'One event that every empire can get, with answers that computer empires pick more or less often.',
-      shows: 'A start during a war, how often computer empires pick each answer, and no time limit for the player. The last two come from the game itself, not from the public guide.',
+      shows: 'A start during a war, how often computer empires pick each answer, and a time limit of three months for the player.',
       events: [{
         schema_version: 1, id: 'example_arms_dealer', start: 'offer',
         entry: { scope: 'faction', chance: 100, trigger: { type: 'at_war' } },
         steps: {
-          offer: { kind: 'choice', title: 'The Arms Dealer', text: 'A trader with no flag asks for a meeting. Wars are good for business, and {faction_name} is in one.', timeout_ticks: -1, fallback: 'refuse', choices: [
+          offer: { kind: 'choice', title: 'The Arms Dealer', text: 'A trader with no flag asks for a meeting. Wars are good for business, and {faction_name} is in one.', timeout_ticks: 180, fallback: 'refuse', choices: [
             { id: 'buy', text: 'Buy the armour plates', preview: 'Costs 200 Energy. Gain 150 Alloy.', ai_weight: 5, costs: cost('Energy', 200), effects: [gain('Alloy', 150)], next: 'bought' },
-            { id: 'seize', text: 'Seize the cargo', preview: 'Gain 150 Alloy. Approval falls by 10.', ai_weight: 2, effects: [gain('Alloy', 150), { type: 'decrease_approval', amount: 10 }], next: 'seized' },
+            { id: 'seize', text: 'Seize the cargo', preview: 'Gain 150 Alloy. Approval falls by 10%.', ai_weight: 2, effects: [gain('Alloy', 150), { type: 'decrease_approval', amount: 100 }], next: 'seized' },
             { id: 'refuse', text: 'Send the trader away', preview: 'Nothing happens.', ai_weight: 3 }] },
           bought: { kind: 'end', title: 'Fair Trade', text: 'The plates are good. The trader leaves the same evening, towards the other side of the front.' },
           seized: { kind: 'end', title: 'No Refunds', text: 'The cargo is yours. Pictures of the arrest are on every screen by morning.' },
@@ -68,7 +68,7 @@ const Examples = (() => {
         entry: { scope: 'first_contact', trigger: human },
         steps: {
           greeting: { kind: 'choice', title: 'First Words', text: 'For the first time, somebody out there has answered. All of {faction_name} waits to hear what is said next.', fallback: 'listen', choices: [
-            { id: 'celebrate', text: 'Declare a day of celebration', preview: 'Costs 100 Food. Approval rises by 15.', costs: cost('Food', 100), effects: [{ type: 'increase_approval', amount: 15 }], next: 'party' },
+            { id: 'celebrate', text: 'Declare a day of celebration', preview: 'Costs 100 Food. Approval rises by 15%.', costs: cost('Food', 100), effects: [{ type: 'increase_approval', amount: 150 }], next: 'party' },
             { id: 'listen', text: 'Record everything', preview: 'Gain 100 Science.', effects: [gain('Science', 100), { type: 'notify', text: 'Every word of the first contact is now on record.' }] }] },
           party: { kind: 'end', title: 'Not Alone', text: 'The lights stay on all night, from the capital to the smallest outpost.' },
         },
@@ -83,11 +83,11 @@ const Examples = (() => {
         steps: {
           landing: { kind: 'choice', title: 'First Harvest', text: 'The settlers on {planet_name} have one field ready before winter. They ask what they should plant.', fallback: 'grain', choices: [
             { id: 'grain', text: 'Plant food', preview: 'Gain 150 Food after half a year.', next: 'grain_grows' },
-            { id: 'flowers', text: 'Plant flowers from home', preview: 'Stability rises by 5 after half a year.', next: 'flowers_grow' }] },
+            { id: 'flowers', text: 'Plant flowers from home', preview: 'Stability rises by 5% after half a year.', next: 'flowers_grow' }] },
           grain_grows: { kind: 'wait', ticks: 360, next: 'full' },
           flowers_grow: { kind: 'wait', ticks: 360, next: 'bloom' },
           full: { kind: 'end', title: 'Full Stores', text: 'The first harvest on {planet_name} is in, and there is enough to share.', effects: [gain('Food', 150)] },
-          bloom: { kind: 'end', title: 'In Bloom', text: 'There is colour on {planet_name} now. More settlers unpack for good.', effects: [{ type: 'increase_stability', amount: 5 }] },
+          bloom: { kind: 'end', title: 'In Bloom', text: 'There is colour on {planet_name} now. More settlers unpack for good.', effects: [{ type: 'increase_stability', amount: 50 }] },
         },
       }],
     },
@@ -99,8 +99,8 @@ const Examples = (() => {
         entry: { scope: 'planet', chance: 20, repeat: 'repeatable', cooldown_ticks: 1440, trigger: { type: 'all', children: [human, { type: 'planet_count_at_least', count: 3 }] } },
         steps: {
           storm: { kind: 'choice', title: 'Storm Season', text: 'The sky over {planet_name} has turned dark. The harbour can be closed in time, but only just.', fallback: 'wait', choices: [
-            { id: 'close', text: 'Close the harbour', preview: 'Costs 75 Minerals. Approval rises by 5.', costs: cost('Minerals', 75), effects: [{ type: 'increase_approval', amount: 5 }] },
-            { id: 'wait', text: 'Hope it passes', preview: 'Stability falls by 5.', effects: [{ type: 'decrease_stability', amount: 5 }] }] },
+            { id: 'close', text: 'Close the harbour', preview: 'Costs 75 Minerals. Approval rises by 5%.', costs: cost('Minerals', 75), effects: [{ type: 'increase_approval', amount: 50 }] },
+            { id: 'wait', text: 'Hope it passes', preview: 'Stability falls by 5%.', effects: [{ type: 'decrease_stability', amount: 50 }] }] },
         },
       }],
     },
@@ -122,8 +122,8 @@ const Examples = (() => {
             { id: 'open', text: 'Open the sealed door', preview: 'More months of work. It may pay well or go badly.', next: 'opening' }] },
           opening: { kind: 'research', title: 'The Sealed Door', text: 'The door was built to be opened slowly. Your crew takes its time.', months_from: 'opening', next: 'behind', abandon: 'left' },
           behind: { kind: 'branch', weighted: true, fallback: 'lesson', branches: [{ id: 'good', weight: 65, next: 'lesson' }, { id: 'bad', weight: 35, next: 'collapse' }] },
-          lesson: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.', effects: [gain('Science', 900), { type: 'increase_approval', amount: 10 }] },
-          collapse: { kind: 'end', title: 'The Shaft Falls In', text: 'The door was holding up the roof. Everyone got out, but the archive did not.', effects: [gain('Science', 100), { type: 'decrease_approval', amount: 15 }] },
+          lesson: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.', effects: [gain('Science', 900), { type: 'increase_approval', amount: 100 }] },
+          collapse: { kind: 'end', title: 'The Shaft Falls In', text: 'The door was holding up the roof. Everyone got out, but the archive did not.', effects: [gain('Science', 100), { type: 'decrease_approval', amount: 150 }] },
           copied: { kind: 'end', title: 'A Good Day of Work', text: 'The copies fill a library. The door stays shut, and the signal goes on.' },
           left: { kind: 'end', title: 'A Line in the Log', text: 'The ship flies on. The signal becomes one line in a very long report.' },
         },
@@ -150,7 +150,7 @@ const Examples = (() => {
           returns: { kind: 'action', chapter: 2, title: 'The Envoy Returns', text: 'The same small ship is back, this time with an escort. The envoy has not forgotten {faction_name}.', next: 'gift' },
           gift: { kind: 'choice', title: 'The Envoy Returns', text: '"You helped before you knew who I was," says the envoy. "Choose your thanks."', fallback: 'alloy', choices: [
             { id: 'alloy', text: 'Accept the cargo', preview: 'Gain 200 Alloy.', effects: [gain('Alloy', 200)] },
-            { id: 'words', text: 'Ask for a good word', preview: 'Gain 50 Influence. Approval rises by 5.', effects: [gain('Influence', 50), { type: 'increase_approval', amount: 5 }] }] },
+            { id: 'words', text: 'Ask for a good word', preview: 'Gain 50 Influence. Approval rises by 5%.', effects: [gain('Influence', 50), { type: 'increase_approval', amount: 50 }] }] },
         },
       }],
     },
@@ -174,7 +174,7 @@ const Examples = (() => {
         steps: {
           settled: { kind: 'choice', chapter: 2, title: 'New Neighbours', text: 'The sleepers have found homes among the people of {faction_name}. Now they ask how they can repay you.', fallback: 'teach', choices: [
             { id: 'teach', text: 'Teach us what you know', preview: 'Gain 200 Science.', effects: [gain('Science', 200)] },
-            { id: 'nothing', text: 'You owe us nothing', preview: 'Approval rises by 10.', effects: [{ type: 'increase_approval', amount: 10 }] }] },
+            { id: 'nothing', text: 'You owe us nothing', preview: 'Approval rises by 10%.', effects: [{ type: 'increase_approval', amount: 100 }] }] },
         },
       }, {
         schema_version: 1, id: 'example_sleepers_part2_robbed', start: 'found_out',
@@ -182,8 +182,8 @@ const Examples = (() => {
         chain: { id: 'example_sleepers', title: 'The Sleeping Ship', chapters: 2 },
         steps: {
           found_out: { kind: 'choice', chapter: 2, title: 'Rude Awakening', text: 'The colony ship woke its crew by itself. They have counted their spare parts, and they know who took them.', fallback: 'deny', choices: [
-            { id: 'pay', text: 'Pay for the parts', preview: 'Costs 150 Minerals. Approval rises by 5.', costs: cost('Minerals', 150), effects: [{ type: 'increase_approval', amount: 5 }] },
-            { id: 'deny', text: 'Deny everything', preview: 'Approval falls by 10.', effects: [{ type: 'decrease_approval', amount: 10 }] }] },
+            { id: 'pay', text: 'Pay for the parts', preview: 'Costs 150 Minerals. Approval rises by 5%.', costs: cost('Minerals', 150), effects: [{ type: 'increase_approval', amount: 50 }] },
+            { id: 'deny', text: 'Deny everything', preview: 'Approval falls by 10%.', effects: [{ type: 'decrease_approval', amount: 100 }] }] },
         },
       }],
     },
@@ -233,7 +233,7 @@ const Examples = (() => {
             { id: 'reply', text: 'Blink back', preview: 'Someone may know who you are.', next: 'who' },
             { id: 'watch', text: 'Watch and take notes', preview: 'Gain 2 Science every month.', effects: [{ type: 'add_modifier', modifier: 'ScienceIncomeMonthly', value: 2 }], next: 'notes' }] },
           who: { kind: 'branch', fallback: 'strangers', branches: [{ id: 'family', condition: { type: 'has_origin', origin: 'LostColony' }, next: 'family' }] },
-          family: { kind: 'end', title: 'They Know This Signal', text: 'The answer is a greeting in an old form of your own language. The lamps were lit for you, so that you could find the way home.', effects: [{ type: 'add_modifier', modifier: 'HappinessMonthly', value: 2 }, { type: 'increase_approval', amount: 20 }] },
+          family: { kind: 'end', title: 'They Know This Signal', text: 'The answer is a greeting in an old form of your own language. The lamps were lit for you, so that you could find the way home.', effects: [{ type: 'add_modifier', modifier: 'HappinessMonthly', value: 2 }, { type: 'increase_approval', amount: 200 }] },
           strangers: { kind: 'end', title: 'The Lamplighters', text: 'The answer is a list of places, each with a lamp. At the bottom there is an empty line, and it seems to be meant for you.', effects: [{ type: 'add_modifier', modifier: 'InfluenceIncomeMonthly', value: 1 }, gain('Science', 300)] },
           notes: { kind: 'end', title: 'Night Shift', text: 'The light blinks every night at the same time. A whole school of astronomers grows up around it.' },
         },

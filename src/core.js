@@ -9,12 +9,14 @@ const Core = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const posInt = v => Number.isInteger(v) && v > 0;
 
+  // Approval and stability run from 0 to 1,000 in the files. The game and this tool show them as 0% to 100%.
+  const pct = n => `${Math.round(Number(n) || 0) / 10}%`;
   const EFFECTS = {
     add_resource: { label: 'Give resource', f: { resource: 'res', amount: 'num' }, def: { resource: 'Minerals', amount: 100 } },
-    increase_approval: { label: 'Raise approval', f: { amount: 'num' }, def: { amount: 10 } },
-    decrease_approval: { label: 'Lower approval', f: { amount: 'num' }, def: { amount: 10 } },
-    increase_stability: { label: 'Raise stability', f: { amount: 'num' }, def: { amount: 10 } },
-    decrease_stability: { label: 'Lower stability', f: { amount: 'num' }, def: { amount: 10 } },
+    increase_approval: { label: 'Raise approval', f: { amount: 'pct' }, def: { amount: 100 } },
+    decrease_approval: { label: 'Lower approval', f: { amount: 'pct' }, def: { amount: 100 } },
+    increase_stability: { label: 'Raise stability', f: { amount: 'pct' }, def: { amount: 100 } },
+    decrease_stability: { label: 'Lower stability', f: { amount: 'pct' }, def: { amount: 100 } },
     set_flag: { label: 'Set flag (remember this)', f: { flag: 'flag' }, def: { flag: '' } },
     clear_flag: { label: 'Remove flag', f: { flag: 'flag' }, def: { flag: '' } },
     notify: { label: 'Send short message', f: { text: 'text' }, def: { text: '' } },
@@ -40,7 +42,7 @@ const Core = (() => {
     resource_at_least: { label: 'Resource in store at least', f: { resource: 'res', amount: 'num' }, def: { resource: 'Energy', amount: 500 } },
     planet_count_at_least: { label: 'Planets owned at least', f: { count: 'num' }, def: { count: 3 } },
     at_war: { label: 'Empire is at war', f: {}, def: {} },
-    approval_at_least: { label: 'Approval is at least', f: { amount: 'num' }, def: { amount: 50 } },
+    approval_at_least: { label: 'Approval is at least', f: { amount: 'pct' }, def: { amount: 500 } },
     planet_type_is: { label: 'Planet type is', f: { planet_type: 'str' }, def: { planet_type: 'Barren' }, seen: 1 },
     flags_at_least: { label: 'Empire has several of these flags', f: { count: 'num', flags: 'flags' }, def: { flags: [], count: 2 }, seen: 1 },
     has_origin: { label: 'Empire has origin', f: { origin: 'str' }, def: { origin: 'LostColony' }, seen: 1 },
@@ -390,10 +392,10 @@ const Core = (() => {
     const a = e.amount ?? '?';
     switch (e.type) {
       case 'add_resource': return `+${a} ${e.resource}`;
-      case 'increase_approval': return `Approval +${a}`;
-      case 'decrease_approval': return `Approval −${a}`;
-      case 'increase_stability': return `Stability +${a}`;
-      case 'decrease_stability': return `Stability −${a}`;
+      case 'increase_approval': return `Approval +${e.amount == null ? '?' : pct(e.amount)}`;
+      case 'decrease_approval': return `Approval −${e.amount == null ? '?' : pct(e.amount)}`;
+      case 'increase_stability': return `Stability +${e.amount == null ? '?' : pct(e.amount)}`;
+      case 'decrease_stability': return `Stability −${e.amount == null ? '?' : pct(e.amount)}`;
       case 'set_flag': return '⚑ set flag';
       case 'clear_flag': return '⚐ clear flag';
       case 'notify': return '✉ message';
@@ -414,7 +416,7 @@ const Core = (() => {
     if (g.length) out.push(`Gain ${list(g)}.`);
     for (const e of fx) {
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
-      if (m) out.push(`${m[2][0].toUpperCase() + m[2].slice(1)} ${m[1] === 'increase' ? 'rises' : 'falls'} by ${e.amount}.`);
+      if (m) out.push(`${m[2][0].toUpperCase() + m[2].slice(1)} ${m[1] === 'increase' ? 'rises' : 'falls'} by ${pct(e.amount)}.`);
     }
     for (const e of fx) {
       if (e.type === 'add_modifier') out.push(`Gain ${e.value} ${VALUES.modifier[e.modifier] || e.modifier}.`);
@@ -433,7 +435,7 @@ const Core = (() => {
       if (e.type === 'add_rare_resource') add(VALUES.resource[e.resource] || e.resource, e.amount);
       if (e.type === 'gain_standing') add('Standing', e.value);
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
-      if (m) add(m[2] === 'approval' ? 'Approval' : 'Stability', m[1] === 'increase' ? e.amount : -e.amount);
+      if (m) add(m[2] === 'approval' ? 'Approval %' : 'Stability %', (m[1] === 'increase' ? 1 : -1) * (Number(e.amount) || 0) / 10);
       if (e.type === 'set_flag') total['⚑ ' + e.flag] = true;
       if (e.type === 'clear_flag') delete total['⚑ ' + e.flag];
     });
@@ -676,6 +678,18 @@ const Core = (() => {
     if (keep && hi && verCmp(hi, high) > 0) high = hi;
     return `>=${low.join('.')} <${high.join('.')}`;
   }
+  /* Early versions of this tool, like the first public guide, took 10 for 10%. It is 1%. Finds such small values, and with fix makes them ten times as big. */
+  function smallPercents(events, fix) {
+    let n = 0; const hit = (o, defs) => { if (isObj(o) && has(defs, o.type) && defs[o.type].f.amount === 'pct' && posInt(o.amount) && o.amount <= 100) { n++; if (fix) o.amount *= 10; } };
+    events.forEach(({ data }) => {
+      eachEffect(data, e => hit(e, EFFECTS)); walkTrigger(data.entry?.trigger, t => hit(t, CONDS));
+      Object.values(data.steps).forEach(s => {
+        (s.branches || []).forEach(b => b.condition && walkTrigger(b.condition, t => hit(t, CONDS)));
+        if (fix) (s.choices || []).forEach(c => { if (typeof c.preview === 'string') c.preview = c.preview.replace(/((?:approval|stability)[^.%]*? by \d+)(?![\d%]|\.\d)/gi, '$1%'); });
+      });
+    });
+    return n;
+  }
   const nextVersion = v => { const n = /^\d+\.\d+\.\d+$/.test(v || '') && verNum(v); return n ? `${n[0]}.${n[1]}.${n[2] + 1}` : null; };
 
   /* ---- checks ---- */
@@ -708,6 +722,7 @@ const Core = (() => {
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
+        if (t === 'pct' && !(posInt(o[k]) && o[k] <= 1000)) err(`${what}: ${k} must be between 0.1% and 100%.`, at);
         if (t === 'int' && !(Number.isInteger(o[k]) && o[k] >= 0)) err(`${what}: ${k} must be a whole number, 0 or more.`, at);
         if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
         if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
@@ -725,6 +740,7 @@ const Core = (() => {
     if (!m.contentPath || !/^[\w-]+(\/[\w-]+)*$/.test(m.contentPath)) err('The content path must be a plain folder name, such as content.', mod);
     if (!/^[\w-]+$/.test(p.folder || '')) err('The mod folder may only use letters, digits, - and _.', mod);
     if (!p.events.length) warn('The mod has no events yet.', mod);
+    if (!p.percent && smallPercents(p.events)) warn('Approval and stability may be ten times too small. Open Mod details to choose.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
     const seenUse = new Set(), setFlags = new Set(); p.events.forEach(e => eachEffect(e.data, x => x.type === 'set_flag' && setFlags.add(x.flag)));
@@ -832,9 +848,7 @@ const Core = (() => {
           if (cs.length && !s.fallback) err('Mark one answer as the default (fallback).', sa);
           else if (cs.length && !fb) err(`The default answer "${s.fallback}" does not exist.`, sa);
           else if (fb && (fb.costs || []).length) err('The default answer must be free. Remove its cost or choose another.', sa);
-          if (has(s, 'timeout_ticks')) { seenUse.add(uid); if (!Number.isInteger(s.timeout_ticks)) err('timeout_ticks must be a whole number.', sa); else if (s.timeout_ticks !== -1) warn('timeout_ticks: this tool has only seen -1 in the game, which means no time limit. Test it in the game.', sa); }
-          const some = cs.filter(c => has(c, 'ai_weight')).length;
-          if (some) { seenUse.add(uid); if (some < cs.length) warn('Only some answers have a number for computer empires. Give every answer one, or none.', sa); }
+          if (has(s, 'timeout_ticks') && s.timeout_ticks !== -1 && !posInt(s.timeout_ticks)) err('Set how long the player may take, or remove the time limit.', sa);
           cs.forEach((c, i) => {
             const ca = { ...sa, choice: i };
             idOk(c.id, 'The answer id', ca); if (cids[c.id]) err(`Two answers use the id "${c.id}".`, ca); cids[c.id] = 1;
@@ -861,5 +875,5 @@ const Core = (() => {
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
-    ordered, cleanEvent, testVersion, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
+    ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
 })();

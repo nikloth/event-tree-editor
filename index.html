@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="67bd35d99f2f">
+<meta name="app-version" content="972eff86df2e">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -226,12 +226,14 @@ const Core = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const posInt = v => Number.isInteger(v) && v > 0;
 
+  // Approval and stability run from 0 to 1,000 in the files. The game and this tool show them as 0% to 100%.
+  const pct = n => `${Math.round(Number(n) || 0) / 10}%`;
   const EFFECTS = {
     add_resource: { label: 'Give resource', f: { resource: 'res', amount: 'num' }, def: { resource: 'Minerals', amount: 100 } },
-    increase_approval: { label: 'Raise approval', f: { amount: 'num' }, def: { amount: 10 } },
-    decrease_approval: { label: 'Lower approval', f: { amount: 'num' }, def: { amount: 10 } },
-    increase_stability: { label: 'Raise stability', f: { amount: 'num' }, def: { amount: 10 } },
-    decrease_stability: { label: 'Lower stability', f: { amount: 'num' }, def: { amount: 10 } },
+    increase_approval: { label: 'Raise approval', f: { amount: 'pct' }, def: { amount: 100 } },
+    decrease_approval: { label: 'Lower approval', f: { amount: 'pct' }, def: { amount: 100 } },
+    increase_stability: { label: 'Raise stability', f: { amount: 'pct' }, def: { amount: 100 } },
+    decrease_stability: { label: 'Lower stability', f: { amount: 'pct' }, def: { amount: 100 } },
     set_flag: { label: 'Set flag (remember this)', f: { flag: 'flag' }, def: { flag: '' } },
     clear_flag: { label: 'Remove flag', f: { flag: 'flag' }, def: { flag: '' } },
     notify: { label: 'Send short message', f: { text: 'text' }, def: { text: '' } },
@@ -257,7 +259,7 @@ const Core = (() => {
     resource_at_least: { label: 'Resource in store at least', f: { resource: 'res', amount: 'num' }, def: { resource: 'Energy', amount: 500 } },
     planet_count_at_least: { label: 'Planets owned at least', f: { count: 'num' }, def: { count: 3 } },
     at_war: { label: 'Empire is at war', f: {}, def: {} },
-    approval_at_least: { label: 'Approval is at least', f: { amount: 'num' }, def: { amount: 50 } },
+    approval_at_least: { label: 'Approval is at least', f: { amount: 'pct' }, def: { amount: 500 } },
     planet_type_is: { label: 'Planet type is', f: { planet_type: 'str' }, def: { planet_type: 'Barren' }, seen: 1 },
     flags_at_least: { label: 'Empire has several of these flags', f: { count: 'num', flags: 'flags' }, def: { flags: [], count: 2 }, seen: 1 },
     has_origin: { label: 'Empire has origin', f: { origin: 'str' }, def: { origin: 'LostColony' }, seen: 1 },
@@ -607,10 +609,10 @@ const Core = (() => {
     const a = e.amount ?? '?';
     switch (e.type) {
       case 'add_resource': return `+${a} ${e.resource}`;
-      case 'increase_approval': return `Approval +${a}`;
-      case 'decrease_approval': return `Approval −${a}`;
-      case 'increase_stability': return `Stability +${a}`;
-      case 'decrease_stability': return `Stability −${a}`;
+      case 'increase_approval': return `Approval +${e.amount == null ? '?' : pct(e.amount)}`;
+      case 'decrease_approval': return `Approval −${e.amount == null ? '?' : pct(e.amount)}`;
+      case 'increase_stability': return `Stability +${e.amount == null ? '?' : pct(e.amount)}`;
+      case 'decrease_stability': return `Stability −${e.amount == null ? '?' : pct(e.amount)}`;
       case 'set_flag': return '⚑ set flag';
       case 'clear_flag': return '⚐ clear flag';
       case 'notify': return '✉ message';
@@ -631,7 +633,7 @@ const Core = (() => {
     if (g.length) out.push(`Gain ${list(g)}.`);
     for (const e of fx) {
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
-      if (m) out.push(`${m[2][0].toUpperCase() + m[2].slice(1)} ${m[1] === 'increase' ? 'rises' : 'falls'} by ${e.amount}.`);
+      if (m) out.push(`${m[2][0].toUpperCase() + m[2].slice(1)} ${m[1] === 'increase' ? 'rises' : 'falls'} by ${pct(e.amount)}.`);
     }
     for (const e of fx) {
       if (e.type === 'add_modifier') out.push(`Gain ${e.value} ${VALUES.modifier[e.modifier] || e.modifier}.`);
@@ -650,7 +652,7 @@ const Core = (() => {
       if (e.type === 'add_rare_resource') add(VALUES.resource[e.resource] || e.resource, e.amount);
       if (e.type === 'gain_standing') add('Standing', e.value);
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
-      if (m) add(m[2] === 'approval' ? 'Approval' : 'Stability', m[1] === 'increase' ? e.amount : -e.amount);
+      if (m) add(m[2] === 'approval' ? 'Approval %' : 'Stability %', (m[1] === 'increase' ? 1 : -1) * (Number(e.amount) || 0) / 10);
       if (e.type === 'set_flag') total['⚑ ' + e.flag] = true;
       if (e.type === 'clear_flag') delete total['⚑ ' + e.flag];
     });
@@ -893,6 +895,18 @@ const Core = (() => {
     if (keep && hi && verCmp(hi, high) > 0) high = hi;
     return `>=${low.join('.')} <${high.join('.')}`;
   }
+  /* Early versions of this tool, like the first public guide, took 10 for 10%. It is 1%. Finds such small values, and with fix makes them ten times as big. */
+  function smallPercents(events, fix) {
+    let n = 0; const hit = (o, defs) => { if (isObj(o) && has(defs, o.type) && defs[o.type].f.amount === 'pct' && posInt(o.amount) && o.amount <= 100) { n++; if (fix) o.amount *= 10; } };
+    events.forEach(({ data }) => {
+      eachEffect(data, e => hit(e, EFFECTS)); walkTrigger(data.entry?.trigger, t => hit(t, CONDS));
+      Object.values(data.steps).forEach(s => {
+        (s.branches || []).forEach(b => b.condition && walkTrigger(b.condition, t => hit(t, CONDS)));
+        if (fix) (s.choices || []).forEach(c => { if (typeof c.preview === 'string') c.preview = c.preview.replace(/((?:approval|stability)[^.%]*? by \d+)(?![\d%]|\.\d)/gi, '$1%'); });
+      });
+    });
+    return n;
+  }
   const nextVersion = v => { const n = /^\d+\.\d+\.\d+$/.test(v || '') && verNum(v); return n ? `${n[0]}.${n[1]}.${n[2] + 1}` : null; };
 
   /* ---- checks ---- */
@@ -925,6 +939,7 @@ const Core = (() => {
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
+        if (t === 'pct' && !(posInt(o[k]) && o[k] <= 1000)) err(`${what}: ${k} must be between 0.1% and 100%.`, at);
         if (t === 'int' && !(Number.isInteger(o[k]) && o[k] >= 0)) err(`${what}: ${k} must be a whole number, 0 or more.`, at);
         if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
         if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
@@ -942,6 +957,7 @@ const Core = (() => {
     if (!m.contentPath || !/^[\w-]+(\/[\w-]+)*$/.test(m.contentPath)) err('The content path must be a plain folder name, such as content.', mod);
     if (!/^[\w-]+$/.test(p.folder || '')) err('The mod folder may only use letters, digits, - and _.', mod);
     if (!p.events.length) warn('The mod has no events yet.', mod);
+    if (!p.percent && smallPercents(p.events)) warn('Approval and stability may be ten times too small. Open Mod details to choose.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
     const seenUse = new Set(), setFlags = new Set(); p.events.forEach(e => eachEffect(e.data, x => x.type === 'set_flag' && setFlags.add(x.flag)));
@@ -1049,9 +1065,7 @@ const Core = (() => {
           if (cs.length && !s.fallback) err('Mark one answer as the default (fallback).', sa);
           else if (cs.length && !fb) err(`The default answer "${s.fallback}" does not exist.`, sa);
           else if (fb && (fb.costs || []).length) err('The default answer must be free. Remove its cost or choose another.', sa);
-          if (has(s, 'timeout_ticks')) { seenUse.add(uid); if (!Number.isInteger(s.timeout_ticks)) err('timeout_ticks must be a whole number.', sa); else if (s.timeout_ticks !== -1) warn('timeout_ticks: this tool has only seen -1 in the game, which means no time limit. Test it in the game.', sa); }
-          const some = cs.filter(c => has(c, 'ai_weight')).length;
-          if (some) { seenUse.add(uid); if (some < cs.length) warn('Only some answers have a number for computer empires. Give every answer one, or none.', sa); }
+          if (has(s, 'timeout_ticks') && s.timeout_ticks !== -1 && !posInt(s.timeout_ticks)) err('Set how long the player may take, or remove the time limit.', sa);
           cs.forEach((c, i) => {
             const ca = { ...sa, choice: i };
             idOk(c.id, 'The answer id', ca); if (cids[c.id]) err(`Two answers use the id "${c.id}".`, ca); cids[c.id] = 1;
@@ -1078,7 +1092,7 @@ const Core = (() => {
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
-    ordered, cleanEvent, testVersion, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
+    ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
 })();
 </script>
 <script>
@@ -1116,12 +1130,12 @@ const Examples = (() => {
           signal: { kind: 'action', title: 'The Silent Station', text: 'A research station that vanished from the charts decades ago has started to transmit again. The message is one word, repeated: "Ready."', next: 'approach' },
           approach: { kind: 'choice', title: 'The Silent Station', text: 'The station answers no calls. The council of {faction_name} must decide what to do with it.', fallback: 'ignore', choices: [
             { id: 'repair', text: 'Send engineers to restore it', preview: 'Costs 100 Energy. The work will take half a year.', costs: cost('Energy', 100), next: 'repairs' },
-            { id: 'salvage', text: 'Cut it up for parts', preview: 'Gain 100 Alloy. Approval falls by 5.', effects: [gain('Alloy', 100), { type: 'decrease_approval', amount: 5 }], next: 'scrapped' },
+            { id: 'salvage', text: 'Cut it up for parts', preview: 'Gain 100 Alloy. Approval falls by 5%.', effects: [gain('Alloy', 100), { type: 'decrease_approval', amount: 50 }], next: 'scrapped' },
             { id: 'ignore', text: 'Mark it as a hazard', preview: 'Nothing happens.', next: 'silence' }] },
           repairs: { kind: 'wait', ticks: 360, next: 'awake' },
           awake: { kind: 'choice', title: 'The Station Wakes', text: 'The engineers have power back. The old crew left everything behind: finished research, and a farewell to the people at home.', fallback: 'research', choices: [
             { id: 'research', text: 'Study the research', preview: 'Gain 200 Science.', effects: [gain('Science', 200)], next: 'restored' },
-            { id: 'farewell', text: 'Broadcast the farewell', preview: 'Approval rises by 10.', effects: [{ type: 'increase_approval', amount: 10 }], next: 'restored' }] },
+            { id: 'farewell', text: 'Broadcast the farewell', preview: 'Approval rises by 10%.', effects: [{ type: 'increase_approval', amount: 100 }], next: 'restored' }] },
           restored: { kind: 'end', title: 'Lights in the Dark', text: 'The station is back on the charts, and its lights can be seen from the shipping lanes.' },
           scrapped: { kind: 'end', title: 'Good Metal', text: 'The hull becomes plating for new ships. Families of the lost crew hear of it from the news.' },
           silence: { kind: 'end', title: 'Still Ready', text: 'The station keeps sending its one word. After a few weeks, nobody listens.' },
@@ -1130,14 +1144,14 @@ const Examples = (() => {
     },
     {
       key: 'rivals', group: 'Basics', name: 'Computer empires choose', about: 'One event that every empire can get, with answers that computer empires pick more or less often.',
-      shows: 'A start during a war, how often computer empires pick each answer, and no time limit for the player. The last two come from the game itself, not from the public guide.',
+      shows: 'A start during a war, how often computer empires pick each answer, and a time limit of three months for the player.',
       events: [{
         schema_version: 1, id: 'example_arms_dealer', start: 'offer',
         entry: { scope: 'faction', chance: 100, trigger: { type: 'at_war' } },
         steps: {
-          offer: { kind: 'choice', title: 'The Arms Dealer', text: 'A trader with no flag asks for a meeting. Wars are good for business, and {faction_name} is in one.', timeout_ticks: -1, fallback: 'refuse', choices: [
+          offer: { kind: 'choice', title: 'The Arms Dealer', text: 'A trader with no flag asks for a meeting. Wars are good for business, and {faction_name} is in one.', timeout_ticks: 180, fallback: 'refuse', choices: [
             { id: 'buy', text: 'Buy the armour plates', preview: 'Costs 200 Energy. Gain 150 Alloy.', ai_weight: 5, costs: cost('Energy', 200), effects: [gain('Alloy', 150)], next: 'bought' },
-            { id: 'seize', text: 'Seize the cargo', preview: 'Gain 150 Alloy. Approval falls by 10.', ai_weight: 2, effects: [gain('Alloy', 150), { type: 'decrease_approval', amount: 10 }], next: 'seized' },
+            { id: 'seize', text: 'Seize the cargo', preview: 'Gain 150 Alloy. Approval falls by 10%.', ai_weight: 2, effects: [gain('Alloy', 150), { type: 'decrease_approval', amount: 100 }], next: 'seized' },
             { id: 'refuse', text: 'Send the trader away', preview: 'Nothing happens.', ai_weight: 3 }] },
           bought: { kind: 'end', title: 'Fair Trade', text: 'The plates are good. The trader leaves the same evening, towards the other side of the front.' },
           seized: { kind: 'end', title: 'No Refunds', text: 'The cargo is yours. Pictures of the arrest are on every screen by morning.' },
@@ -1152,7 +1166,7 @@ const Examples = (() => {
         entry: { scope: 'first_contact', trigger: human },
         steps: {
           greeting: { kind: 'choice', title: 'First Words', text: 'For the first time, somebody out there has answered. All of {faction_name} waits to hear what is said next.', fallback: 'listen', choices: [
-            { id: 'celebrate', text: 'Declare a day of celebration', preview: 'Costs 100 Food. Approval rises by 15.', costs: cost('Food', 100), effects: [{ type: 'increase_approval', amount: 15 }], next: 'party' },
+            { id: 'celebrate', text: 'Declare a day of celebration', preview: 'Costs 100 Food. Approval rises by 15%.', costs: cost('Food', 100), effects: [{ type: 'increase_approval', amount: 150 }], next: 'party' },
             { id: 'listen', text: 'Record everything', preview: 'Gain 100 Science.', effects: [gain('Science', 100), { type: 'notify', text: 'Every word of the first contact is now on record.' }] }] },
           party: { kind: 'end', title: 'Not Alone', text: 'The lights stay on all night, from the capital to the smallest outpost.' },
         },
@@ -1167,11 +1181,11 @@ const Examples = (() => {
         steps: {
           landing: { kind: 'choice', title: 'First Harvest', text: 'The settlers on {planet_name} have one field ready before winter. They ask what they should plant.', fallback: 'grain', choices: [
             { id: 'grain', text: 'Plant food', preview: 'Gain 150 Food after half a year.', next: 'grain_grows' },
-            { id: 'flowers', text: 'Plant flowers from home', preview: 'Stability rises by 5 after half a year.', next: 'flowers_grow' }] },
+            { id: 'flowers', text: 'Plant flowers from home', preview: 'Stability rises by 5% after half a year.', next: 'flowers_grow' }] },
           grain_grows: { kind: 'wait', ticks: 360, next: 'full' },
           flowers_grow: { kind: 'wait', ticks: 360, next: 'bloom' },
           full: { kind: 'end', title: 'Full Stores', text: 'The first harvest on {planet_name} is in, and there is enough to share.', effects: [gain('Food', 150)] },
-          bloom: { kind: 'end', title: 'In Bloom', text: 'There is colour on {planet_name} now. More settlers unpack for good.', effects: [{ type: 'increase_stability', amount: 5 }] },
+          bloom: { kind: 'end', title: 'In Bloom', text: 'There is colour on {planet_name} now. More settlers unpack for good.', effects: [{ type: 'increase_stability', amount: 50 }] },
         },
       }],
     },
@@ -1183,8 +1197,8 @@ const Examples = (() => {
         entry: { scope: 'planet', chance: 20, repeat: 'repeatable', cooldown_ticks: 1440, trigger: { type: 'all', children: [human, { type: 'planet_count_at_least', count: 3 }] } },
         steps: {
           storm: { kind: 'choice', title: 'Storm Season', text: 'The sky over {planet_name} has turned dark. The harbour can be closed in time, but only just.', fallback: 'wait', choices: [
-            { id: 'close', text: 'Close the harbour', preview: 'Costs 75 Minerals. Approval rises by 5.', costs: cost('Minerals', 75), effects: [{ type: 'increase_approval', amount: 5 }] },
-            { id: 'wait', text: 'Hope it passes', preview: 'Stability falls by 5.', effects: [{ type: 'decrease_stability', amount: 5 }] }] },
+            { id: 'close', text: 'Close the harbour', preview: 'Costs 75 Minerals. Approval rises by 5%.', costs: cost('Minerals', 75), effects: [{ type: 'increase_approval', amount: 50 }] },
+            { id: 'wait', text: 'Hope it passes', preview: 'Stability falls by 5%.', effects: [{ type: 'decrease_stability', amount: 50 }] }] },
         },
       }],
     },
@@ -1206,8 +1220,8 @@ const Examples = (() => {
             { id: 'open', text: 'Open the sealed door', preview: 'More months of work. It may pay well or go badly.', next: 'opening' }] },
           opening: { kind: 'research', title: 'The Sealed Door', text: 'The door was built to be opened slowly. Your crew takes its time.', months_from: 'opening', next: 'behind', abandon: 'left' },
           behind: { kind: 'branch', weighted: true, fallback: 'lesson', branches: [{ id: 'good', weight: 65, next: 'lesson' }, { id: 'bad', weight: 35, next: 'collapse' }] },
-          lesson: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.', effects: [gain('Science', 900), { type: 'increase_approval', amount: 10 }] },
-          collapse: { kind: 'end', title: 'The Shaft Falls In', text: 'The door was holding up the roof. Everyone got out, but the archive did not.', effects: [gain('Science', 100), { type: 'decrease_approval', amount: 15 }] },
+          lesson: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.', effects: [gain('Science', 900), { type: 'increase_approval', amount: 100 }] },
+          collapse: { kind: 'end', title: 'The Shaft Falls In', text: 'The door was holding up the roof. Everyone got out, but the archive did not.', effects: [gain('Science', 100), { type: 'decrease_approval', amount: 150 }] },
           copied: { kind: 'end', title: 'A Good Day of Work', text: 'The copies fill a library. The door stays shut, and the signal goes on.' },
           left: { kind: 'end', title: 'A Line in the Log', text: 'The ship flies on. The signal becomes one line in a very long report.' },
         },
@@ -1234,7 +1248,7 @@ const Examples = (() => {
           returns: { kind: 'action', chapter: 2, title: 'The Envoy Returns', text: 'The same small ship is back, this time with an escort. The envoy has not forgotten {faction_name}.', next: 'gift' },
           gift: { kind: 'choice', title: 'The Envoy Returns', text: '"You helped before you knew who I was," says the envoy. "Choose your thanks."', fallback: 'alloy', choices: [
             { id: 'alloy', text: 'Accept the cargo', preview: 'Gain 200 Alloy.', effects: [gain('Alloy', 200)] },
-            { id: 'words', text: 'Ask for a good word', preview: 'Gain 50 Influence. Approval rises by 5.', effects: [gain('Influence', 50), { type: 'increase_approval', amount: 5 }] }] },
+            { id: 'words', text: 'Ask for a good word', preview: 'Gain 50 Influence. Approval rises by 5%.', effects: [gain('Influence', 50), { type: 'increase_approval', amount: 50 }] }] },
         },
       }],
     },
@@ -1258,7 +1272,7 @@ const Examples = (() => {
         steps: {
           settled: { kind: 'choice', chapter: 2, title: 'New Neighbours', text: 'The sleepers have found homes among the people of {faction_name}. Now they ask how they can repay you.', fallback: 'teach', choices: [
             { id: 'teach', text: 'Teach us what you know', preview: 'Gain 200 Science.', effects: [gain('Science', 200)] },
-            { id: 'nothing', text: 'You owe us nothing', preview: 'Approval rises by 10.', effects: [{ type: 'increase_approval', amount: 10 }] }] },
+            { id: 'nothing', text: 'You owe us nothing', preview: 'Approval rises by 10%.', effects: [{ type: 'increase_approval', amount: 100 }] }] },
         },
       }, {
         schema_version: 1, id: 'example_sleepers_part2_robbed', start: 'found_out',
@@ -1266,8 +1280,8 @@ const Examples = (() => {
         chain: { id: 'example_sleepers', title: 'The Sleeping Ship', chapters: 2 },
         steps: {
           found_out: { kind: 'choice', chapter: 2, title: 'Rude Awakening', text: 'The colony ship woke its crew by itself. They have counted their spare parts, and they know who took them.', fallback: 'deny', choices: [
-            { id: 'pay', text: 'Pay for the parts', preview: 'Costs 150 Minerals. Approval rises by 5.', costs: cost('Minerals', 150), effects: [{ type: 'increase_approval', amount: 5 }] },
-            { id: 'deny', text: 'Deny everything', preview: 'Approval falls by 10.', effects: [{ type: 'decrease_approval', amount: 10 }] }] },
+            { id: 'pay', text: 'Pay for the parts', preview: 'Costs 150 Minerals. Approval rises by 5%.', costs: cost('Minerals', 150), effects: [{ type: 'increase_approval', amount: 50 }] },
+            { id: 'deny', text: 'Deny everything', preview: 'Approval falls by 10%.', effects: [{ type: 'decrease_approval', amount: 100 }] }] },
         },
       }],
     },
@@ -1317,7 +1331,7 @@ const Examples = (() => {
             { id: 'reply', text: 'Blink back', preview: 'Someone may know who you are.', next: 'who' },
             { id: 'watch', text: 'Watch and take notes', preview: 'Gain 2 Science every month.', effects: [{ type: 'add_modifier', modifier: 'ScienceIncomeMonthly', value: 2 }], next: 'notes' }] },
           who: { kind: 'branch', fallback: 'strangers', branches: [{ id: 'family', condition: { type: 'has_origin', origin: 'LostColony' }, next: 'family' }] },
-          family: { kind: 'end', title: 'They Know This Signal', text: 'The answer is a greeting in an old form of your own language. The lamps were lit for you, so that you could find the way home.', effects: [{ type: 'add_modifier', modifier: 'HappinessMonthly', value: 2 }, { type: 'increase_approval', amount: 20 }] },
+          family: { kind: 'end', title: 'They Know This Signal', text: 'The answer is a greeting in an old form of your own language. The lamps were lit for you, so that you could find the way home.', effects: [{ type: 'add_modifier', modifier: 'HappinessMonthly', value: 2 }, { type: 'increase_approval', amount: 200 }] },
           strangers: { kind: 'end', title: 'The Lamplighters', text: 'The answer is a list of places, each with a lamp. At the bottom there is an empty line, and it seems to be meant for you.', effects: [{ type: 'add_modifier', modifier: 'InfluenceIncomeMonthly', value: 1 }, gain('Science', 300)] },
           notes: { kind: 'end', title: 'Night Shift', text: 'The light blinks every night at the same time. A whole school of astronomers grows up around it.' },
         },
@@ -1346,7 +1360,7 @@ const Templates = (() => {
       start: ask(yes('step_2', { preview: 'Costs 100 Energy. Takes half a year.', costs: [{ resource: 'Energy', amount: 100 }] })), step_2: { kind: 'wait', ticks: 360, next: 'step_3' }, step_3: end('Result', gain(200)) }) },
     { key: 'risk', name: 'Take a risk', about: 'Chance picks a good or a bad ending.', steps: () => ({
       start: ask(yes('step_2', { preview: 'It may go well or badly.' })), step_2: { kind: 'branch', weighted: true, fallback: 'step_3', branches: [{ id: 'good', weight: 50, next: 'step_3' }, { id: 'bad', weight: 50, next: 'step_4' }] },
-      step_3: end('Good result', gain(200)), step_4: end('Bad result', { type: 'decrease_approval', amount: 10 }) }) },
+      step_3: end('Good result', gain(200)), step_4: end('Bad result', { type: 'decrease_approval', amount: 100 }) }) },
     { key: 'ship', name: 'Science ship', about: 'Starts with a survey, then the ship works.', scope: 'survey', months: { step_2: [2, 3] }, steps: () => ({
       start: ask(yes('step_2', { preview: 'Your science ship stays here for a few months.' })), step_2: { kind: 'research', title: 'Work on site', text: '', next: 'step_3', abandon: 'step_4' },
       step_3: end('What the ship found', gain(200, 'Science')), step_4: end('Left behind') }) },
@@ -1572,7 +1586,7 @@ const Templates = (() => {
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
   }
   const blankProject = (n, a, pre, folder) => ({
-    id: C.uid(), prefix: pre, folder, preview: null, updated: Date.now(), events: [],
+    id: C.uid(), prefix: pre, folder, preview: null, updated: Date.now(), events: [], percent: true,
     manifest: { id: `com.${pre.replace(/_/g, '-')}.${folder}`, name: n, author: a, description: '', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] },
   });
 
@@ -1740,14 +1754,14 @@ const Templates = (() => {
     }
     if (manifest) {
       const own = C.slug(manifest.author, 'modder'), pre = C.codedPrefix({ prefix: own, manifest, events: evs }) || own, folder = safeName(root.replace(/\/$/, '').split('/').pop() || manifest.name);
-      const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder);
+      const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder); delete p.percent; // may come from an early version of this tool
       p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs; p.sent = Object.fromEntries(evs.map(e => [e.uid, e.data.id]));
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
       await openProject(p, false);
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
     }
     if (evs.length) {
-      if (!P) await openProject(blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), false);
+      if (!P) await openProject({ ...blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), percent: false }, false);
       edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
       return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
     }
@@ -2352,6 +2366,7 @@ const Templates = (() => {
   const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
   const WORDS = { modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
   function param(o, p, t, k) {
+    if (t === 'pct') return [h('input.num', { type: 'number', min: 0.1, max: 100, step: 'any', 'data-k': k + p, value: o[p] == null ? '' : o[p] / 10, 'aria-label': 'Percent', oninput: e => edit(() => { if (e.target.value === '') delete o[p]; else o[p] = Math.round(e.target.value * 10); }, { key: k + p, light: true }) }), h('span', null, '%'), has(C.EFFECTS, o.type) ? h('span.hint', { style: 'margin:0' }, 'Fades by a quarter every month.') : null];
     if (t === 'num' || t === 'int') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
     if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
     if (t === 'flags') return h('input.mono', { 'data-k': k + p, value: (o[p] || []).join(', '), 'aria-label': 'Flags', spellcheck: 'false', onchange: e => edit(() => { o[p] = [...new Set(e.target.value.split(/[\s,]+/).map(x => C.slug(x, '')).filter(Boolean))]; }) });
@@ -2408,7 +2423,7 @@ const Templates = (() => {
     const e = curEv();
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
-    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15 and events from the game itself. The game has the last word.'));
+    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.2 and events from the game itself. The game has the last word.'));
     if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Make an event on the left when you are ready.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
@@ -2558,7 +2573,8 @@ const Templates = (() => {
       s.kind === 'action' || s.kind === 'end' ? effectsBox(ev, s, k) : null,
       s.kind === 'end' ? startsBox(ev, n, s, null, k) : null,
       s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer'),
-        h('label.row.nw', { style: 'margin-top:14px' }, h('input', { type: 'checkbox', checked: s.timeout_ticks === -1, 'data-k': k + 'timeout', onchange: x => edit(() => { if (x.target.checked) s.timeout_ticks = -1; else delete s.timeout_ticks; }) }), h('span', null, 'No time limit for the player to answer'))] : null,
+        h('label.row.nw', { style: 'margin:14px 0 8px' }, h('input', { type: 'checkbox', checked: has(s, 'timeout_ticks') && s.timeout_ticks !== -1, 'data-k': k + 'timeout', onchange: x => edit(() => { if (x.target.checked) s.timeout_ticks = 180; else delete s.timeout_ticks; }) }), h('span', null, 'Give the player a time limit')),
+        has(s, 'timeout_ticks') && s.timeout_ticks !== -1 ? [h('div.line', null, timeIn(s, 'timeout_ticks', k + 'limit')), h('p.hint', null, 'When the time runs out, the game picks the default answer.')] : null] : null,
       advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
@@ -2630,11 +2646,10 @@ const Templates = (() => {
   }
   /* How often a computer empire picks this answer, compared to the others. */
   function aiBox(s, c, k) {
-    const w = x => x.ai_weight > 0 ? x.ai_weight : 0, hint = h('span.hint'), say = () => {
-      const all = s.choices.reduce((n, x) => n + w(x), 0);
-      hint.textContent = !all ? 'Optional. A higher number is picked more often.' : s.choices.some(x => !has(x, 'ai_weight')) ? 'Give every answer a number.' : `About ${Math.round(w(c) / all * 100)}% pick this one.`;
+    const w = x => has(x, 'ai_weight') ? Math.max(0, x.ai_weight) : 1, hint = h('span.hint'), say = () => {
+      const all = s.choices.reduce((n, x) => n + w(x), 0); hint.textContent = all ? `About ${Math.round(w(c) / all * 100)}% pick this one, if they can pay for every answer.` : '';
     };
-    const box = num(c, 'ai_weight', k + 'ai', 'How often computer empires pick this'); box.addEventListener('input', say); say();
+    const box = num(c, 'ai_weight', k + 'ai', 'How often computer empires pick this'); box.placeholder = '1'; box.addEventListener('input', say); say();
     return [h('div.lbl', { style: 'margin-top:12px' }, 'How often computer empires pick this'), h('div.line', null, box, hint)];
   }
   function answerPanel(ev, n, s, c, i) {
@@ -2654,7 +2669,7 @@ const Templates = (() => {
       h('div', { style: 'height:10px' }),
       lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
       h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
-      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, s.choices.some(x => has(x, 'ai_weight')) ? 'Default answer. Must be free.' : 'Default answer, used by computer empires. Must be free.')),
+      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, 'Default answer. The game picks it if a time limit runs out. Must be free.')),
       aiBox(s, c, k),
       h('div.row', { style: 'margin-top:14px' }, h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')),
       advanced(extraKeys(c, C.KNOWN.choice).length, lab('Answer id', name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k, 'this answer')),
@@ -2756,7 +2771,7 @@ const Templates = (() => {
   /* ---- play ---- */
   const names = { f: 'The Solar Union', p: 'Nova Prima', s: 'Kepler Reach' };
   const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p).replaceAll('{system_name}', names.s);
-  const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
+  const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k.replace(/ %$/, '')} ${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 10) / 10}${/ %$/.test(k) ? '%' : ''}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
   const about = t => C.time(t < C.MONTH ? t : Math.round(t / C.MONTH) * C.MONTH); // a science ship can take a half month on average
   function playPanel(ev) {
     // Playing can go on into later chapters, so their texts count too.
@@ -2882,6 +2897,8 @@ const Templates = (() => {
       h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
         f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
+      !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. This mod was made before the editor knew that, and has small values.'),
+        h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
       h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
       uniqueBox(),

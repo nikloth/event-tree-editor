@@ -286,7 +286,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await ok('the science expedition plays through to every ending', async () => {
     await btn('Examples').click(); await shot('examples'); await pickEx('Risky survey').click(); await btn('Open my version').click(); await p.waitForFunction(() => /Risky survey/.test(document.querySelector('.proj').textContent)); await btn('Fit').click(); await shot('expedition'); await btn('Play event').click();
     const dig = ['Stay and dig', 'The work is done'], open = [...dig, 'Open the sealed', 'The work is done'];
-    for (const [path, end, tot] of [[[...dig, 'Copy what'], 'A Good Day of Work', /Science \+400/], [[...open, '65% chance'], 'Eleven Hours', /Science \+900[^]*Approval \+10/], [[...open, '35% chance'], 'The Shaft Falls In', /Science \+100[^]*Approval −15/], [['Stay and dig', 'leaves early'], 'A Line in the Log', /No gain or loss/], [['Log it'], 'A Line in the Log', /No gain or loss/]]) {
+    for (const [path, end, tot] of [[[...dig, 'Copy what'], 'A Good Day of Work', /Science \+400/], [[...open, '65% chance'], 'Eleven Hours', /Science \+900[^]*Approval \+10%/], [[...open, '35% chance'], 'The Shaft Falls In', /Science \+100[^]*Approval −15%/], [['Stay and dig', 'leaves early'], 'A Line in the Log', /No gain or loss/], [['Log it'], 'A Line in the Log', /No gain or loss/]]) {
       for (const a of path) { if (a === '65% chance') await shot('chance'); await p.locator('.ga button', { hasText: a }).click(); }
       assert.equal(await p.locator('.gt').innerText(), end); assert.match(await p.locator('#panel').innerText(), tot); await btn('Start over').click();
     }
