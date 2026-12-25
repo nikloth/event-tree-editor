@@ -45,6 +45,17 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
     await p.waitForFunction(() => document.querySelector('[data-k="m.gameVersion"]').value === '>=0.3.0 <0.5.0'); assert.equal(await p.locator('[data-k="m.version"]').inputValue(), '1.0.1');
     await btn('Backups').click(); await p.getByText('Before a game update').waitFor(); await btn('Close').click(); await btn('Undo').click(); assert.equal(await p.locator('[data-k="m.gameVersion"]').inputValue(), before); assert.equal(await p.locator('[data-k="m.version"]').inputValue(), '1.0.0'); await shot('game-mod');
   });
+  await ok('answers can be put in another order with the arrows, by dragging and from the answer itself', async () => {
+    await p.setViewportSize({ width: 1500, height: 1200 }); await p.locator('#side .item', { hasText: 'My Two paths' }).click(); await p.locator('.node.step', { hasText: 'My Two paths' }).click(); await btn('+ Add answer').click(); await p.getByLabel('What the player clicks').fill('Third answer'); await p.locator('#panel button', { hasText: 'Back to' }).click();
+    const order = () => p.locator('#panel .card .t').allInnerTexts(), up = t => p.getByRole('button', { name: 'Move up: ' + t }), down = t => p.getByRole('button', { name: 'Move down: ' + t }), wait = l => p.waitForFunction(l => [...document.querySelectorAll('#panel .card .t')].map(e => e.textContent).join() === l, l.join());
+    const [A, B, D] = ['First answer', 'Second answer', 'Third answer']; assert.deepEqual(await order(), [A, B, D]); const was = await json(), fb = was.steps[was.start].fallback; await p.locator('#tab-edit').click();
+    await up(D).click(); await wait([A, D, B]); assert.match(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), /^Move up: Third/); await p.keyboard.press('Enter'); await wait([D, A, B]); await p.keyboard.press('Enter'); await wait([D, A, B]);
+    await down(D).click(); await wait([A, D, B]); await btn('Undo').click(); await wait([D, A, B]); await shot('reorder');
+    const card = t => p.locator('#panel .card', { hasText: t }), low = async t => { const b = await card(t).boundingBox(); return { x: 60, y: b.height - 4 }; };
+    await card(D).locator('.grip').dragTo(card(B), { targetPosition: await low(B) }); await wait([A, B, D]); await card(D).locator('.grip').dragTo(card(A), { targetPosition: { x: 60, y: 4 } }); await wait([D, A, B]); await card(D).locator('.grip').dragTo(card(A), { targetPosition: await low(A) }); await wait([A, D, B]);
+    await card(D).locator('.t').click(); await btn('Move down').click(); await p.getByRole('heading', { name: 'Answer 3 of 3' }).waitFor(); assert.equal(await p.getByLabel('What the player clicks').inputValue(), D); await btn('Move up').click(); await btn('Move up').click(); await p.getByRole('heading', { name: 'Answer 1 of 3' }).waitFor();
+    const ev = await json(); assert.deepEqual(ev.steps[ev.start].choices.map(c => c.text), [D, A, B]); assert.equal(ev.steps[ev.start].fallback, fb); assert.deepEqual(ev.steps[ev.start].choices.find(c => c.text === B), was.steps[was.start].choices.find(c => c.text === B));
+  });
   await ok('no errors in the page', async () => assert.deepEqual(errors, []));
   console.log(passed, 'passed'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

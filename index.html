@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="7b6cc0962f89">
+<meta name="app-version" content="7a3b1f44bd0d">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -178,6 +178,7 @@ dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -2
 /* Below the events, and still in view when the list is long. */
 #side .addev{position:sticky;bottom:-10px;z-index:1;background:var(--panel);padding:8px 0 10px}#side .addev button{width:100%}#side [data-ev]{scroll-margin:8px 0 64px}
 #side #find{margin:10px 0}
+.card[draggable]{cursor:default}.card .grip{cursor:grab;color:var(--muted);font-size:15px;line-height:1;padding:4px 2px;user-select:none}.card.drag{opacity:.45}.card.before{box-shadow:0 -3px 0 var(--orange)}.card.after{box-shadow:0 3px 0 var(--orange)}.mv[aria-disabled=true]{opacity:.35;cursor:default}
 </style>
 </head>
 <body>
@@ -2580,13 +2581,23 @@ const Templates = (() => {
         h('option', { value: '' }, into.length ? 'Add another answer…' : n.length ? 'Choose an answer…' : 'No answer, it starts by itself'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
       many ? null : h('p.hint', null, into.length > 1 ? 'Any one of these is enough.' : into.length ? into[0].i == null ? 'The event can only start after the story got here.' : 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
   }
-  const moveUp = (s, i) => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); if (sel.choice != null) sel.choice = i - 1; });
+  /* Puts answer i in place j. An answer that is open stays open. */
+  const moveAnswer = (s, i, j) => { if (i === j || j < 0 || j >= s.choices.length) return; const open = s.choices[sel.choice]; edit(() => { s.choices.splice(j, 0, s.choices.splice(i, 1)[0]); if (open) sel.choice = s.choices.indexOf(open); }); };
   const dropAnswer = (s, c, i) => { C.dropAnswers(s, [i]); sel.choice = null; };
+  let dragged = null;
   /* One line per answer in the step. The answer itself opens in its own view. */
   function answerRow(ev, n, s, c, i) {
     const wrong = problems.some(p => p.lvl === 'error' && p.uid === sel.uid && p.step === n && p.choice === i);
-    return h('div.card', null, h('div.head', null, h('button.t', { onclick: () => select(sel.uid, n, i) }, c.text || '(no text)'), wrong ? h('span.badge', null, 'to fix') : null, s.fallback === c.id ? h('span.hint', { style: 'margin:0' }, 'default') : null,
-      i ? h('button.x', { title: 'Move up', 'aria-label': 'Move up', onclick: () => moveUp(s, i) }, '↑') : null, del('Delete answer', () => dropAnswer(s, c, i))));
+    const arrow = (t, d, to) => h('button.x.mv', { title: t, 'aria-label': `${t}: ${c.text || 'answer ' + (i + 1)}`, 'data-k': `mv.${n}.${c.id}.${d}`, 'aria-disabled': to < 0 || to >= s.choices.length ? 'true' : null, onclick: () => moveAnswer(s, i, to) }, d);
+    const card = h('div.card', { draggable: 'true' }, h('div.head', null, h('span.grip', { 'aria-hidden': 'true', title: 'Drag to change the order' }, '⠿'), h('button.t', { onclick: () => select(sel.uid, n, i) }, c.text || '(no text)'), wrong ? h('span.badge', null, 'to fix') : null, s.fallback === c.id ? h('span.hint', { style: 'margin:0' }, 'default') : null,
+      s.choices.length > 1 ? [arrow('Move up', '↑', i - 1), arrow('Move down', '↓', i + 1)] : null, del('Delete answer', () => dropAnswer(s, c, i))));
+    // Dropping on the upper half of a card puts the answer before it, on the lower half after it.
+    const spot = e => { const b = card.getBoundingClientRect(), after = e.clientY > b.top + b.height / 2; return { after, to: i + (after ? 1 : 0) - (dragged.i < i + (after ? 1 : 0) ? 1 : 0) }; }, clear = () => card.classList.remove('before', 'after');
+    card.ondragstart = e => { dragged = { s, i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.text || c.id); card.classList.add('drag'); };
+    card.ondragover = e => { if (dragged?.s !== s) return; e.preventDefault(); clear(); const p = spot(e); if (p.to !== dragged.i) card.classList.add(p.after ? 'after' : 'before'); };
+    card.ondragleave = clear; card.ondragend = () => { dragged = null; card.classList.remove('drag'); };
+    card.ondrop = e => { if (dragged?.s !== s) return; e.preventDefault(); const { to } = spot(e), from = dragged.i; clear(); dragged = null; moveAnswer(s, from, to); };
+    return card;
   }
   /* How often a computer empire picks this answer, compared to the others. */
   function aiBox(s, c, k) {
@@ -2619,7 +2630,7 @@ const Templates = (() => {
       h('div.row', { style: 'margin-top:14px' }, h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')),
       advanced(extraKeys(c, C.KNOWN.choice).length, lab('Answer id', name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k, 'this answer')),
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { onclick: removeMany }, 'Delete answer'), h('button', { title: 'Ctrl+D', onclick: duplicate }, 'Duplicate answer'), h('button', { title: 'Ctrl+C', onclick: copyMarked }, 'Copy answer'),
-        i ? h('button', { onclick: () => moveUp(s, i) }, 'Move up') : null, i < s.choices.length - 1 ? h('button', { onclick: () => { moveUp(s, i + 1); sel.choice = i + 1; render(); } }, 'Move down') : null)];
+        i ? h('button', { onclick: () => moveAnswer(s, i, i - 1) }, 'Move up') : null, i < s.choices.length - 1 ? h('button', { onclick: () => moveAnswer(s, i, i + 1) }, 'Move down') : null)];
   }
   /* ---- guided and sandbox ---- */
   // Guided is the whole tool with a list of small tasks on top. It never locks anything, so switching is always safe.
