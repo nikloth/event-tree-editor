@@ -27,6 +27,8 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
   await ok('the New event button follows the events and stays in view in a long list', async () => {
     const at = l => l.evaluate(e => { const r = e.getBoundingClientRect(), s = document.querySelector('#side').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, max: s.bottom }; });
     const order = await p.evaluate(() => { const a = [...document.querySelectorAll('#events [data-ev]')].pop(), b = document.querySelector('.addev'); return !!(a.compareDocumentPosition(b) & 4); }); assert.ok(order);
+    const tops = await p.evaluate(() => ['.modcard', '#find', '#events [data-ev]'].map(s => document.querySelector(s).getBoundingClientRect().top)); assert.ok(tops[0] < tops[1] && tops[1] < tops[2], 'mod details, then Find, then the events');
+    await p.locator('#find').fill('Message'); await p.locator('#events .item').first().waitFor(); assert.ok(await p.locator('.modcard').isVisible()); await p.locator('#find').press('Escape'); await btn('+ New event').waitFor();
     for (let i = 0; i < 6; i++) await make('Message', 'Extra ' + i);
     await p.setViewportSize({ width: 1500, height: 560 }); await make('Message', 'The Last One'); await shot('side-long'); const b1 = await at(btn('+ New event')), last = await at(p.locator('#side .item', { hasText: 'The Last One' }));
     assert.ok(b1.bottom <= b1.max && b1.top > 0, 'button in view'); assert.ok(last.bottom <= b1.top + 1 && last.top > 0, 'new event in view, not behind the button');

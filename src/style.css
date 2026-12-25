@@ -168,3 +168,4 @@ header .proj button{font:inherit;background:none;border-color:transparent;paddin
 dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -20px -20px;padding:12px 20px 20px}
 /* Below the events, and still in view when the list is long. */
 #side .addev{position:sticky;bottom:-10px;z-index:1;background:var(--panel);padding:8px 0 10px}#side .addev button{width:100%}#side [data-ev]{scroll-margin:8px 0 64px}
+#side #find{margin:10px 0}

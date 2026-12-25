@@ -583,7 +583,7 @@
     if (inTree && !$('#view').contains(document.activeElement)) document.querySelector('.node.sel')?.focus({ preventScroll: true });
   }
   function renderLight(full) {
-    if (!P) { $('#tour').hidden = true; $('#events').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
+    if (!P) { $('#tour').hidden = true; $('#events').replaceChildren(); $('#modbox').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
     problems = C.validate(P);
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
@@ -628,16 +628,16 @@
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
     const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && sel.view !== 'mod', x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
     const loose = P.events.filter(e => !e.data.chain);
+    $('#modbox').replaceChildren(
+      h('button.item.modcard', { 'data-k': 'moddetails', class: sel.view === 'mod' ? 'on' : '', 'aria-current': sel.view === 'mod' ? 'true' : null, title: 'Name, author, description, version and ids', onclick: openMod },
+        h('span.row.nw', null, h('b.grow', null, P.manifest.name || P.folder), h('span.edit', null, 'Mod details')),
+        h('small', null, h('span', null, `Version ${P.manifest.version || '?'}${modGaps().length ? `, no ${modGaps().join(' or ')} yet` : ''}`), badge(p => p.mod))));
     const q = $('#find').value.trim();
     if (q) {
       const found = C.search(P.events, q), max = 60;
       return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length ? `${found.length} found` : 'Nothing found.'), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
     }
     $('#events').replaceChildren(
-      h('button.item.modcard', { 'data-k': 'moddetails', class: sel.view === 'mod' ? 'on' : '', 'aria-current': sel.view === 'mod' ? 'true' : null, title: 'Name, author, description, version and ids', onclick: openMod },
-        h('span.row.nw', null, h('b.grow', null, P.manifest.name || P.folder), h('span.edit', null, 'Mod details')),
-        h('small', null, h('span', null, `Version ${P.manifest.version || '?'}${modGaps().length ? `, no ${modGaps().join(' or ')} yet` : ''}`), badge(p => p.mod))),
-      h('div', { style: 'height:10px' }),
       ...chains().map(c => {
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
         // Chapters that no event tells yet, so a gap in the story is easy to see.
