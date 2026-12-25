@@ -166,3 +166,5 @@ header .proj button{font:inherit;background:none;border-color:transparent;paddin
 .extabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 0 12px}.extabs button{background:none;border-color:transparent;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;white-space:nowrap;color:var(--muted)}.extabs button.on{color:var(--text);border-bottom-color:var(--orange)}.exlist{min-height:310px}
 .tpl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}.tpl .opt{margin:0;padding:7px 11px}@media(max-width:560px){.tpl{grid-template-columns:1fr}}
 dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -20px -20px;padding:12px 20px 20px}
+/* Below the events, and still in view when the list is long. */
+#side .addev{position:sticky;bottom:-10px;z-index:1;background:var(--panel);padding:8px 0 10px}#side .addev button{width:100%}#side [data-ev]{scroll-margin:8px 0 64px}

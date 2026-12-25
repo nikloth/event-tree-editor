@@ -24,6 +24,14 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
     await p.locator('#side .gap').first().click(); await shot('tpl-chapter'); await p.locator('.tpl label', { hasText: 'Science ship' }).click(); await btn('Create event').click(); const ev = await json();
     assert.equal(ev.entry.scope, 'survey'); assert.match(JSON.stringify(ev.entry.trigger), /has_flag/); assert.equal(ev.steps[ev.start].chapter, 2); assert.equal(await p.locator('#side .badge', { hasText: 'to fix' }).count(), 1); // only the empty event
   });
+  await ok('the New event button follows the events and stays in view in a long list', async () => {
+    const at = l => l.evaluate(e => { const r = e.getBoundingClientRect(), s = document.querySelector('#side').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, max: s.bottom }; });
+    const order = await p.evaluate(() => { const a = [...document.querySelectorAll('#events [data-ev]')].pop(), b = document.querySelector('.addev'); return !!(a.compareDocumentPosition(b) & 4); }); assert.ok(order);
+    for (let i = 0; i < 6; i++) await make('Message', 'Extra ' + i);
+    await p.setViewportSize({ width: 1500, height: 560 }); await make('Message', 'The Last One'); await shot('side-long'); const b1 = await at(btn('+ New event')), last = await at(p.locator('#side .item', { hasText: 'The Last One' }));
+    assert.ok(b1.bottom <= b1.max && b1.top > 0, 'button in view'); assert.ok(last.bottom <= b1.top + 1 && last.top > 0, 'new event in view, not behind the button');
+    await p.locator('#side').evaluate(e => { e.scrollTop = 0; }); const b2 = await at(btn('+ New event')); assert.ok(b2.bottom <= b2.max, 'button still in view at the top of the list'); await shot('side-top');
+  });
   await ok('no errors in the page', async () => assert.deepEqual(errors, []));
   console.log(passed, 'passed'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

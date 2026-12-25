@@ -622,6 +622,7 @@
   function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
   /* Not needed by the game, but players see them. */
   const modGaps = () => [['author', !P.manifest.author || P.manifest.author === 'Your name'], ['description', !P.manifest.description]].filter(x => x[1]).map(x => x[0]);
+  let shownEv = null;
   function renderSide() {
     const it = (on, fn, a, b, badge, x) => h('button.item', { class: on ? 'on' : '', 'aria-current': on ? 'true' : null, onclick: fn, ...x }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
@@ -636,7 +637,7 @@
       h('button.item.modcard', { 'data-k': 'moddetails', class: sel.view === 'mod' ? 'on' : '', 'aria-current': sel.view === 'mod' ? 'true' : null, title: 'Name, author, description, version and ids', onclick: openMod },
         h('span.row.nw', null, h('b.grow', null, P.manifest.name || P.folder), h('span.edit', null, 'Mod details')),
         h('small', null, h('span', null, `Version ${P.manifest.version || '?'}${modGaps().length ? `, no ${modGaps().join(' or ')} yet` : ''}`), badge(p => p.mod))),
-      h('div', { style: 'margin:10px 0' }, h('button.primary', { style: 'width:100%', onclick: newEvent }, '+ New event')),
+      h('div', { style: 'height:10px' }),
       ...chains().map(c => {
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
         // Chapters that no event tells yet, so a gap in the story is easy to see.
@@ -652,7 +653,10 @@
           rows.sort((a, b) => a[0] - b[0]).map(([n, el, more, twin]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el, twin)));
       }),
       ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
-      ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());
+      ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem),
+      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event')), unofficial());
+    // Bring an event into view when it has just been chosen, also a new one at the end of a long list.
+    const now = sel.view === 'mod' ? 'mod' : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev]')?.scrollIntoView({ block: 'nearest' }); }
   }
   function renderTabs() {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
