@@ -151,16 +151,23 @@ const Parts = (() => {
   const MENU_ORDER = [...MENU_BUTTONS, 'main_menu_discord'], menuOrder = d => { const l = (d.order || (d.first ? [d.first] : [])).filter((k, i, a) => MENU_ORDER.includes(k) && a.indexOf(k) === i); return [...l, ...MENU_ORDER.filter(k => !l.includes(k))]; };
   const picFile = url => ({ 'svg+xml': 'svg', ttf: 'ttf', otf: 'otf' })[/^data:\w+\/([\w+.-]+)/.exec(url)?.[1]] || 'png';
   const names = p => { const pre = C.slug(p.prefix, 'mod'); return [pre, pre.split('_').filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('')]; };
+  /* A window file keeps a color as four numbers, and names the fields that win over its style. "#RRGGBB" only works in layout and style files. */
+  function paint(list) {
+    const o = {}, over = []; for (const [hex, keys] of list) { if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex || '')) continue; [...part4(hex), hex.length > 7 ? Math.round(parseInt(hex.slice(7), 16) / 255 * 1e4) / 1e4 : 1].forEach((v, i) => { o[keys[i]] = v; over.push(keys[i]); }); }
+    return [o, over];
+  }
+  const RGBA = ['R', 'G', 'B', 'A'], ON = p => RGBA.map(k => p + k), withStyle = (o, list, more = []) => { const [f, over] = paint(list), all = [...over, ...more.filter(k => k in o)]; return { ...o, ...f, ...(all.length ? { StyleOverrides: all } : {}) }; };
+  const EDGES = ['BorderTop', 'BorderRight', 'BorderBottom', 'BorderLeft'];
   /* One of your own panels, as a window file of the game. */
   function panelFile(p, x, i) {
     const [pre, camel] = names(p), n = x.data.panels[i], id = `${pre}_box${i + 1}`, a = n.at || 0, off = (v, k) => k === 2 ? -v : v, fit = { WidthKind: 0, HeightKind: 0 };
-    return { Name: `${camel}Box${i + 1}`, Root: { Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16,
-      ...(n.bg ? { Background: n.bg } : {}), ...(n.line ? { BorderColor: n.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(n.round ?? (x.data.shape === 'square' ? 0 : x.data.round ?? 0), x.data.shape === 'cut'),
-      Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, big = t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, color = t.color ? { TextColor: t.color } : {}, act = t.action ? { ActionId: t.action } : {};
-        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...(t.bg ? { Background: t.bg } : {}), ...(t.line ? { BorderColor: t.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(t.round ?? (x.data.shape === 'square' ? 0 : x.data.round || 0), x.data.shape === 'cut') };
+    const line = on => on ? Object.fromEntries(EDGES.map(k => [k, 1])) : {}, round = v => corners(v ?? (x.data.shape === 'square' ? 0 : x.data.round || 0), x.data.shape === 'cut'), size = t => t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, wins = ['FontSize', ...EDGES];
+    return { Name: `${camel}Box${i + 1}`, Root: withStyle({ Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16, ...line(n.line), ...round(n.round),
+      Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, act = t.action ? { ActionId: t.action } : {};
+        if (t.t === 'button') return withStyle({ ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...size(t), ...line(t.line), ...round(t.round) }, [[t.bg, RGBA], [t.color, ON('Bg')], [t.line, ON('Border')]], wins);
         if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
-        if (t.t === 'line') return { ...o, Type: 0, Background: t.color || '#3D4C55', WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 };
-        return { ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...big, ...color, ...(n.w ? { WidthKind: 1 } : {}) }; }) } };
+        if (t.t === 'line') return withStyle({ ...o, Type: 0, WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 }, [[t.color || '#3D4C55', RGBA]]);
+        return withStyle({ ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...size(t), ...(n.w ? { WidthKind: 1 } : {}) }, [[t.color, RGBA]], wins); }) }, [[n.bg, RGBA], [n.line, ON('Border')]], wins) };
   }
   /* ---- the interface: a style file, layout files, panels and pictures ---- */
   function interfaceFiles(p, d) {

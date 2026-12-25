@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="e861f9452871">
+<meta name="app-version" content="5d57ed64cf5d">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -243,6 +243,8 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 .looktabs{flex-wrap:wrap;overflow:visible}.looktabs button{padding:9px 7px}
 .scr.menu .mi:not(.sel):not(.quit){border-width:var(--miw,1px)}.scr.menu .mi.sel{border-width:var(--msw,1px)}#onebtn{margin-bottom:26px}#onebtn .sec{font-size:14px;margin:0 0 8px;padding:0;border:0}#onebtn .three{row-gap:10px}
 @media(max-width:820px){.lookbox>.row.nw{flex-wrap:wrap}}
+.scr .hud{height:calc(32*var(--u));display:flex;align-items:center;gap:0;padding:0;font-size:calc(14*var(--u));background:#0c0f12;border-bottom:1px solid #26313a}.scr .hud>*{height:100%;display:flex;align-items:center;gap:calc(6*var(--u));padding:0 calc(26*var(--u)) 0 calc(14*var(--u));border-right:1px solid #26313a}.scr .hud.cap{top:calc(32*var(--u));height:calc(30*var(--u))}
+.spd{position:absolute;inset:auto 0 0;height:calc(34*var(--u));display:flex;align-items:center;background:#0c0f12;border-top:1px solid #26313a;font-size:calc(14*var(--u));color:#93a5b1}.spd span{height:100%;display:flex;align-items:center;padding:0 calc(16*var(--u));border-right:1px solid #26313a}.spd .on{box-shadow:inset 0 0 0 1px var(--ac);color:#fff}
 </style>
 </head>
 <body>
@@ -1351,16 +1353,23 @@ const Parts = (() => {
   const MENU_ORDER = [...MENU_BUTTONS, 'main_menu_discord'], menuOrder = d => { const l = (d.order || (d.first ? [d.first] : [])).filter((k, i, a) => MENU_ORDER.includes(k) && a.indexOf(k) === i); return [...l, ...MENU_ORDER.filter(k => !l.includes(k))]; };
   const picFile = url => ({ 'svg+xml': 'svg', ttf: 'ttf', otf: 'otf' })[/^data:\w+\/([\w+.-]+)/.exec(url)?.[1]] || 'png';
   const names = p => { const pre = C.slug(p.prefix, 'mod'); return [pre, pre.split('_').filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('')]; };
+  /* A window file keeps a color as four numbers, and names the fields that win over its style. "#RRGGBB" only works in layout and style files. */
+  function paint(list) {
+    const o = {}, over = []; for (const [hex, keys] of list) { if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex || '')) continue; [...part4(hex), hex.length > 7 ? Math.round(parseInt(hex.slice(7), 16) / 255 * 1e4) / 1e4 : 1].forEach((v, i) => { o[keys[i]] = v; over.push(keys[i]); }); }
+    return [o, over];
+  }
+  const RGBA = ['R', 'G', 'B', 'A'], ON = p => RGBA.map(k => p + k), withStyle = (o, list, more = []) => { const [f, over] = paint(list), all = [...over, ...more.filter(k => k in o)]; return { ...o, ...f, ...(all.length ? { StyleOverrides: all } : {}) }; };
+  const EDGES = ['BorderTop', 'BorderRight', 'BorderBottom', 'BorderLeft'];
   /* One of your own panels, as a window file of the game. */
   function panelFile(p, x, i) {
     const [pre, camel] = names(p), n = x.data.panels[i], id = `${pre}_box${i + 1}`, a = n.at || 0, off = (v, k) => k === 2 ? -v : v, fit = { WidthKind: 0, HeightKind: 0 };
-    return { Name: `${camel}Box${i + 1}`, Root: { Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16,
-      ...(n.bg ? { Background: n.bg } : {}), ...(n.line ? { BorderColor: n.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(n.round ?? (x.data.shape === 'square' ? 0 : x.data.round ?? 0), x.data.shape === 'cut'),
-      Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, big = t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, color = t.color ? { TextColor: t.color } : {}, act = t.action ? { ActionId: t.action } : {};
-        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...(t.bg ? { Background: t.bg } : {}), ...(t.line ? { BorderColor: t.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(t.round ?? (x.data.shape === 'square' ? 0 : x.data.round || 0), x.data.shape === 'cut') };
+    const line = on => on ? Object.fromEntries(EDGES.map(k => [k, 1])) : {}, round = v => corners(v ?? (x.data.shape === 'square' ? 0 : x.data.round || 0), x.data.shape === 'cut'), size = t => t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, wins = ['FontSize', ...EDGES];
+    return { Name: `${camel}Box${i + 1}`, Root: withStyle({ Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16, ...line(n.line), ...round(n.round),
+      Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, act = t.action ? { ActionId: t.action } : {};
+        if (t.t === 'button') return withStyle({ ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...size(t), ...line(t.line), ...round(t.round) }, [[t.bg, RGBA], [t.color, ON('Bg')], [t.line, ON('Border')]], wins);
         if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
-        if (t.t === 'line') return { ...o, Type: 0, Background: t.color || '#3D4C55', WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 };
-        return { ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...big, ...color, ...(n.w ? { WidthKind: 1 } : {}) }; }) } };
+        if (t.t === 'line') return withStyle({ ...o, Type: 0, WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 }, [[t.color || '#3D4C55', RGBA]]);
+        return withStyle({ ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...size(t), ...(n.w ? { WidthKind: 1 } : {}) }, [[t.color, RGBA]], wins); }) }, [[n.bg, RGBA], [n.line, ON('Border')]], wins) };
   }
   /* ---- the interface: a style file, layout files, panels and pictures ---- */
   function interfaceFiles(p, d) {
@@ -1938,7 +1947,7 @@ const Blueprints = (() => {
   const look = k => { const { name, about, ...v } = structuredClone(Parts.LOOKS[k]); return v; };
   T.interface = [
     ...Object.entries(Parts.LOOKS).map(([key, l]) => ({ key, name: l.name, about: l.about, data: () => look(key) })),
-    { key: 'bridge', name: 'Bridge console', about: 'The Neon city look, with a checklist for the captain on the map.', data: () => ({ ...look('neon'), panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 300, items: [text('BRIDGE LOG', { main: true, color: '#22E6FF' }), line('#FF3DA5'), text('Science ships: on survey?'), text('Yards: something in the queue?'), text('Borders: any open lanes?')] }] }) },
+    { key: 'bridge', name: 'Bridge console', about: 'The Neon city look, with a checklist for the captain on the map.', data: () => ({ ...look('neon'), panels: [{ screen: 'Campaign', at: 6, x: 40, y: 74, w: 300, line: '#0E7C94', items: [text('BRIDGE LOG', { main: true, color: '#22E6FF' }), line('#FF3DA5'), text('Science ships: on survey?'), text('Yards: something in the queue?'), text('Borders: any open lanes?')] }] }) },
     { key: 'station', name: 'Station terminal', about: 'The Retro terminal look, with a greeting and shortcuts in the main menu.', data: () => ({ ...look('terminal'), panels: [{ screen: 'MainMenu', at: 8, x: 60, y: 100, w: 360, items: [text('> WELCOME BACK, COMMANDER', { main: true }), text('> ALL SYSTEMS NOMINAL'), line('#1F6B3A'), button('> LOAD CAMPAIGN', 'button_load', { main: true }), button('> MODS', 'button_mods')] }] }) },
   ];
   /* Fills a new part from its template. */
@@ -3076,12 +3085,12 @@ const Blueprints = (() => {
       h('div.ms', { 'aria-hidden': 'true' }, h('b', null, 'CONTINUE TARGET'), h('span', null, 'AUTOSAVE 3'), h('b', null, 'BUILD'), h('span', null, 'VERSION'))), h('i.planet', { 'aria-hidden': 'true' }),
       h('div.brand', { 'aria-hidden': 'true' }, h('b', null, 'ORION'), h('i')), h('div.mf', { 'aria-hidden': 'true' }, 'GAME HASH'), d.badge ? lookText(d, 'badge', 40, 60) : null, ownPanels(d, x, 'MainMenu')];
     const map = () => [h('div.mapart', { 'aria-hidden': 'true' }, [[30, 38, 15], [47, 58, 22], [66, 34, 18], [77, 66, 12]].map(([l, t, w]) => h('span.realm', { style: `left:${l}%;top:${t}%;width:${w}%` })), [[27, 34], [33, 42], [41, 52], [48, 62], [54, 55], [62, 30], [69, 38], [76, 66], [81, 62], [20, 70], [88, 25]].map(([l, t], i) => h('span.star', { class: i === 3 ? 'on' : '', style: `left:${l}%;top:${t}%` }))),
-      h('div.hud', { 'aria-hidden': 'true' }, ['ENERGY', 'MINERALS', 'FOOD', 'ALLOY'].map(t => h('span', null, h('i'), t))), iconsOf(d).map((n, i) => h('span.mapmark', { title: n, style: `left:${[33, 47, 66, 77, 28, 52, 71, 84, 40][i % 9]}%;top:${[30, 47, 25, 58, 60, 72, 45, 38, 24][i % 9] + (i > 8 ? 7 : 0)}%;--pic:url("${P.pics[Parts.picKey(x, 'map-' + n)]}")` })), d.panel ? lookText(d, 'panel', 60, 60) : null, ownPanels(d, x, 'Campaign')];
+      h('div.hud', { 'aria-hidden': 'true' }, h('b', null, 'YOUR EMPIRE'), ['ENR', 'MIN', 'ALY', 'SCI', 'FOD', 'SUP', 'INF'].map(t => h('span', null, h('i'), t))), h('div.hud.cap', { 'aria-hidden': 'true' }, h('b', null, 'CAPACITY'), ['MIL', 'FRT', 'CON', 'RES', 'COL', 'ADM', 'STN'].map(t => h('span', null, h('i'), t))), h('div.spd', { 'aria-hidden': 'true' }, h('span', null, 'SPD'), ['<<', '<', 'PAUSED', '>>', '>>>'].map(t => h('span', { class: t === '>>>' ? 'on' : '' }, t)), h('span', null, 'DATE 2200.10.01'), h('span', null, 'LOG')), iconsOf(d).map((n, i) => h('span.mapmark', { title: n, style: `left:${[33, 47, 66, 77, 28, 52, 71, 84, 40][i % 9]}%;top:${[30, 47, 25, 58, 60, 72, 45, 38, 24][i % 9] + (i > 8 ? 7 : 0)}%;--pic:url("${P.pics[Parts.picKey(x, 'map-' + n)]}")` })), d.panel ? lookText(d, 'panel', 60, 60) : null, ownPanels(d, x, 'Campaign')];
     const key = act?.dataset?.k; if (lookAt === 'win' || lookAt.startsWith('w:')) return drawWindow(st, d, key);
     st.replaceChildren(h('div.scr', { class: `${lookAt}${d.shape === 'cut' || (!d.shape && !d.round) ? ' cutc' : ''}`, style: `font-family:${face(d, d.font || 'ChakraPetch-SemiBold')}` }, lookAt === 'menu' ? menu() : map()));
     const k = lookAt === 'menu' ? 'badge' : 'panel', back = lookAt === 'menu' ? hidden : [];
     $('#lookfoot').replaceChildren(h('div.row', { id: 'lookpick', 'aria-live': 'polite', hidden: true }), h('div.row', null, d[k] ? null : h('button', { 'data-k': 'look.add', onclick: () => { edit(() => { d[k] = k === 'badge' ? 'MY MOD' : 'MY NOTE'; }); const f = document.querySelector(`#lookscreen [data-k="look.${k}"]`); f?.focus(); f?.select(); } }, '+ Text'), h('button', { 'data-k': 'look.addpanel', onclick: () => addPanel(d, lookAt === 'menu' ? 'MainMenu' : 'Campaign') }, '+ Panel'), back.map(b => h('button', { 'data-k': 'look.show.' + b, onclick: () => edit(() => { d.hide = hidden.filter(v => v !== b); }) }, 'Show ' + Parts.MENU[b]))),
-      h('p.hint', { style: 'margin:8px 0 0' }, (lookAt === 'menu' ? 'Click something to select it, and press Delete to remove it. Drag to move it, also the menu buttons. ' : 'The galaxy map, as players see it in a campaign. Click a panel or text to select it, and press Delete to remove it. Drag to move it. ') + 'This is a drawing, so the game looks a little different.'));
+      h('p.hint', { style: 'margin:8px 0 0' }, (lookAt === 'menu' ? 'Click something to select it, and press Delete to remove it. Drag to move it, also the menu buttons. ' : 'The galaxy map, as players see it in a campaign. Your panels stay in front when a window opens, so keep them small. Click a panel or text to select it, and press Delete to remove it. Drag to move it. ') + 'This is a drawing, so the game looks a little different.'));
     markPick();
     if (key && !document.activeElement?.dataset?.k) document.querySelector(`#lookscreen [data-k="${CSS.escape(key)}"], #lookfoot [data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
@@ -3200,13 +3209,13 @@ const Blueprints = (() => {
   const GUESS = { Pane: { bg: [11, 16, 20, .94], bc: [61, 76, 85, 1], b: [1, 1, 1, 1] }, Button: { bg: [16, 21, 25, 1], bc: [61, 76, 85, 1], b: [1, 1, 1, 1] }, ButtonPrimary: { bg: [231, 154, 85, 1], fg: [16, 12, 8, 1] }, Heading: { fs: 18 / 7 } };
   /* Lines a panel sticks to while you drag it: the same margin on every side, the middle, and the other panels. */
   function snapLines(e, screen) {
-    const s = $('#lookscreen').getBoundingClientRect(), u = s.width / 1920, menu = screen === 'MainMenu', m = 40, X = [[s.left + m * u, ['start']], [s.right - m * u, ['end']], [s.left + s.width / 2, ['mid']]], Y = [[s.top + (m + (menu ? 37 : 0)) * u, ['start']], [s.bottom - (m + (menu ? 27 : 0)) * u, ['end']], [s.top + s.height / 2, ['mid']]]; if (menu) X.push([s.left + (368 + m) * u, ['start']]);
+    const s = $('#lookscreen').getBoundingClientRect(), u = s.width / 1920, menu = screen === 'MainMenu', m = 40, bars = menu ? [37, 27] : [62, 34], X = [[s.left + m * u, ['start']], [s.right - m * u, ['end']], [s.left + s.width / 2, ['mid']]], Y = [[s.top + (m + bars[0]) * u, ['start']], [s.bottom - (m + bars[1]) * u, ['end']], [s.top + s.height / 2, ['mid']]]; if (menu) X.push([s.left + (368 + m) * u, ['start']]);
     document.querySelectorAll('#lookscreen .own').forEach(o => { if (o === e) return; const b = o.getBoundingClientRect(); X.push([b.left, ['start']], [b.right, ['end']]); Y.push([b.top, ['start']], [b.bottom, ['end']]); }); return [X, Y];
   }
   function ownPanels(d, x, screen) {
     const put = drawer(d, x, { whole: true });
     return (d.panels || []).map((n, i) => {
-      if (n.screen !== screen) return null; const o = slim(Parts.panelFile(P, x, i).Root), it = n.items || []; Object.assign(o, { ...GUESS.Pane, ...o }); (o.c || []).forEach((k, j) => { Object.entries(GUESS[k.role] || {}).forEach(([a, v]) => { if (k[a] == null || (a === 'fs' && !it[j].size)) k[a] = v; }); if (it[j].t === 'pic') k.url = P.pics?.[Parts.picKey(x, 'box-' + it[j].id)]; if (it[j].action && it[j].t === 'text' && !k.x) k.x = '…'; });
+      if (n.screen !== screen) return null; const o = slim(Parts.panelFile(P, x, i).Root), it = n.items || []; Object.assign(o, { ...GUESS.Pane, ...o }, n.bg && { hb: n.bg }, n.line && { hl: n.line }); (o.c || []).forEach((k, j) => { Object.entries(GUESS[k.role] || {}).forEach(([a, v]) => { if (k[a] == null || (a === 'fs' && !it[j].size)) k[a] = v; }); { const w = it[j], text = w.t === 'text'; if (text && w.color) k.ht = w.color; if (w.t === 'button') Object.assign(k, w.bg && { hb: w.bg }, w.color && { ht: w.color }, w.line && { hl: w.line }); if (w.t === 'line') k.hb = w.color || '#3D4C55'; } if (it[j].t === 'pic') k.url = P.pics?.[Parts.picKey(x, 'box-' + it[j].id)]; if (it[j].action && it[j].t === 'text' && !k.x) k.x = '…'; });
       const e = put(o, null, 0, []); e.classList.add('own'); [...e.children].forEach((o, j) => { o.dataset.sel = `pn:${i}:${j}`; }); e.dataset.sel = 'pn:' + i; let from = null;
       const grip = h('button.grip', { 'data-k': 'look.pn' + i, title: 'Drag, or use the arrow keys. Shift moves 10 pixels.', 'aria-label': `Move panel ${i + 1} with the arrow keys`,
         onkeydown: v => { const z = v.shiftKey ? 10 : 1, s = { ArrowLeft: [-z, 0], ArrowRight: [z, 0], ArrowUp: [0, -z], ArrowDown: [0, z] }[v.key]; if (!s) return; v.preventDefault(); v.stopPropagation(); const a = n.at || 0; edit(() => { n.x = (n.x || 0) + (a % 3 === 2 ? -s[0] : s[0]); n.y = (n.y || 0) + (a > 5 ? -s[1] : s[1]); }); } }, '✥');

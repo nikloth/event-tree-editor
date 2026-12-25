@@ -58,7 +58,7 @@ const Blueprints = (() => {
   const look = k => { const { name, about, ...v } = structuredClone(Parts.LOOKS[k]); return v; };
   T.interface = [
     ...Object.entries(Parts.LOOKS).map(([key, l]) => ({ key, name: l.name, about: l.about, data: () => look(key) })),
-    { key: 'bridge', name: 'Bridge console', about: 'The Neon city look, with a checklist for the captain on the map.', data: () => ({ ...look('neon'), panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 300, items: [text('BRIDGE LOG', { main: true, color: '#22E6FF' }), line('#FF3DA5'), text('Science ships: on survey?'), text('Yards: something in the queue?'), text('Borders: any open lanes?')] }] }) },
+    { key: 'bridge', name: 'Bridge console', about: 'The Neon city look, with a checklist for the captain on the map.', data: () => ({ ...look('neon'), panels: [{ screen: 'Campaign', at: 6, x: 40, y: 74, w: 300, line: '#0E7C94', items: [text('BRIDGE LOG', { main: true, color: '#22E6FF' }), line('#FF3DA5'), text('Science ships: on survey?'), text('Yards: something in the queue?'), text('Borders: any open lanes?')] }] }) },
     { key: 'station', name: 'Station terminal', about: 'The Retro terminal look, with a greeting and shortcuts in the main menu.', data: () => ({ ...look('terminal'), panels: [{ screen: 'MainMenu', at: 8, x: 60, y: 100, w: 360, items: [text('> WELCOME BACK, COMMANDER', { main: true }), text('> ALL SYSTEMS NOMINAL'), line('#1F6B3A'), button('> LOAD CAMPAIGN', 'button_load', { main: true }), button('> MODS', 'button_mods')] }] }) },
   ];
   /* Fills a new part from its template. */
