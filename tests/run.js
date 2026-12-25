@@ -18,7 +18,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   const json = async () => { await btn('JSON').click(); return JSON.parse(await p.locator('#json').inputValue()); };
   await p.goto(page0);
   // Most tests use the author name and a code; the default has a test of its own.
-  await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); });
+  await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); localStorage.setItem('orion-mode', 'sandbox'); });
 
   await ok('core: the examples have no errors and survive export unchanged', async () => {
     const evs = [example('decision'), example('branching'), example('expedition'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i)), ...[0, 1, 2, 3].map(i => example('lamps', i))];
@@ -208,20 +208,19 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.getByLabel('Event id', { exact: true }).fill(pre + 'mine'); await p.keyboard.press('Tab'); await btn('Change id').click(); await title('Other'); assert.equal(await id(), pre + 'mine');
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
-  await ok('a step and an answer each have their own view; first steps guide a beginner', async () => {
+  await ok('a step and an answer each have their own view', async () => {
     await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Panel Mod'); await p.getByLabel('Author').fill('Test'); await btn('Create mod').click(); await saved();
-    await p.evaluate(() => localStorage.removeItem('orion-guided')); await p.reload(); await btn('Create event').or(btn('+ New event')).first().click(); await btn('Create event').click();
-    const guide = p.locator('.guide'), done = () => p.locator('.guide .done').count(); await guide.waitFor(); await shot('guide'); assert.equal(await done(), 0);
-    await p.getByLabel('Text', { exact: true }).fill('Something drifts by.'); assert.equal(await done(), 1); await btn('+ Add answer').click();
+    await p.reload(); await btn('Create event').or(btn('+ New event')).first().click(); await btn('Create event').click();
+    await p.getByLabel('Text', { exact: true }).fill('Something drifts by.'); await btn('+ Add answer').click();
     // The answer view holds only the answer, and its next chapter needs no scrolling.
     assert.equal(await p.getByLabel('Text', { exact: true }).count(), 0); await p.getByRole('heading', { name: 'Answer 1 of 1' }).waitFor(); await shot('answer-view');
     assert.ok(await p.evaluate(() => { const l = document.querySelector('.linkbox').getBoundingClientRect(); return l.bottom < 768; }));
     await p.getByLabel('What the player clicks').fill('Take it'); await btn('+ Add answer').click(); await p.getByRole('heading', { name: 'Answer 2 of 2' }).waitFor(); await btn('Move up').click(); await p.getByRole('heading', { name: 'Answer 1 of 2' }).waitFor();
-    await btn('← Back to New Event').click(); assert.equal(await p.locator('.card').count(), 2); assert.equal(await done(), 2); await shot('step-view');
+    await btn('← Back to New Event').click(); assert.equal(await p.locator('.card').count(), 2); await shot('step-view');
     await p.locator('.card .t', { hasText: 'Take it' }).click(); assert.equal(await p.getByLabel('What the player clicks').inputValue(), 'Take it'); assert.ok(await p.locator('.node.ans.sel', { hasText: 'Take it' }).count());
     // Advanced stays as it was left, also after an edit.
     await p.getByText('Advanced', { exact: true }).click(); await p.getByLabel('Answer id').waitFor(); await btn('+ Cost').click(); await p.getByText('so it must be free').waitFor(); assert.ok(await p.getByLabel('Answer id').isVisible()); await p.getByText('Advanced', { exact: true }).click(); await btn('+ Effect').click(); assert.ok(!await p.getByLabel('Answer id').isVisible());
-    await btn('Delete answer').click(); assert.equal(await p.locator('.card').count(), 1); await btn('Undo').click(); await btn('Step: New Event').click(); await btn('Try it in Play event').click(); await p.locator('.ga button').first().waitFor(); await btn('Edit').click(); assert.equal(await guide.count(), 0);
+    await btn('Delete answer').click(); assert.equal(await p.locator('.card').count(), 1); await btn('Undo').click(); await btn('Step: New Event').click(); await btn('Play event').click(); await p.locator('.ga button').first().waitFor(); await btn('Edit').click();
     await p.locator('.plus').first().hover(); assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.plus:hover'), '::after').content), /Add a/); await shot('plus');
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
@@ -254,7 +253,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     const one = await check(/^quiet_mod_[a-z0-9]{4}$/); assert.equal(await p.getByLabel('Author').inputValue(), 'Test Two'); await shot('ids-details'); await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); await btn('Continue').click(); assert.equal(await check(/./), one);
     for (const [to, coded, re] of [['mod', false, /^quiet_mod$/], ['mod', true, /^quiet_mod_[a-z0-9]{4}$/], ['author', false, /^test_two$/], ['both', true, /^test_two_quiet_mod_[a-z0-9]{4}$/], ['author', true, /^test_two_[a-z0-9]{4}$/], ['both', false, /^test_two_quiet_mod$/], ['author', false, /^test_two$/], ['mod', false, /^quiet_mod$/]]) { await change(to, coded); assert.equal(await check(re), promised); }
     await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); assert.ok(!await code.isChecked()); await btn('Cancel').click();
-    await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
+    await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); localStorage.setItem('orion-mode', 'sandbox'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('opened examples follow the same id rule as a new mod', async () => {
     const ids = [];
@@ -274,7 +273,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   });
   await ok('play shows the name boxes only for names the texts use', async () => {
     await btn('Examples').click(); await btn('One decision', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /One decision/.test(document.querySelector('.proj').textContent)); await btn('Play event').click();
-    await p.getByText('Simulated empire name in the preview').click(); assert.equal(await p.locator('#panel').getByLabel('Planet').count(), 0); await shot('names'); await p.locator('#panel').getByLabel('Empire').fill('The Long Name League'); await p.keyboard.press('Tab'); assert.match(await p.locator('#panel').innerText(), /The Long Name League/);
+    await p.getByText('Simulated empire name in the preview').click(); assert.equal(await p.locator('#panel').getByLabel('Planet').count(), 0); await shot('names'); await p.locator('#panel').getByLabel('Empire').fill('The Long Name League'); await p.keyboard.press('Tab'); await p.locator('#panel .gb', { hasText: 'The Long Name League' }).waitFor();
     const e = await json(); assert.ok(JSON.stringify(e).includes('{faction_name}') && !JSON.stringify(e).includes('Long Name')); await btn('Edit').click(); await p.locator('[data-node="s:found"]').click(); await p.getByLabel('Text', { exact: true }).fill('No names.'); await btn('Play event').click(); assert.ok(!JSON.stringify(await json()).includes('{faction_name}'), JSON.stringify(await json())); await btn('Play event').click(); assert.equal(await p.getByText('in the preview').count(), 0);
   });
   await ok('the science expedition plays through to every ending', async () => {

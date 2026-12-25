@@ -18,6 +18,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
 - **Science ships and chance:** start an event when a science ship surveys a planet, let the ship work there for some months, and let chance or a condition decide what happens. Messages and endings can give rewards too.
+- **Guided or Sandbox:** learn by making your first event in six short levels, or start right away. Both use the whole tool, and you can switch at the top at any time.
 - **Select, copy and paste:** mark several steps, answers or events and copy, move or delete them together, also into another mod. Search the whole mod, and use the keyboard for most things: press `?` for the list.
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
@@ -72,4 +73,5 @@ The tests need Playwright:
 ```bash
 node tests/run.js
 node tests/select.js
+node tests/tour.js
 ```

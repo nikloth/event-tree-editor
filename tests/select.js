@@ -74,6 +74,13 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
     await example('Science ship story', 'A Light'); await p.keyboard.press('Control+f'); await p.keyboard.type('switch'); await p.locator('#events .item', { hasText: 'The First Switch' }).waitFor(); await shot('find'); await p.keyboard.press('Enter'); assert.equal(await p.getByLabel('Title', { exact: true }).inputValue(), 'The First Switch');
     await p.getByLabel('Find in this mod').fill('rock_lit'); assert.match(await p.locator('#events').innerText(), /Standing Again/); await p.getByLabel('Find in this mod').fill('zzz'); await p.getByText('Nothing found.').waitFor(); await p.getByLabel('Find in this mod').press('Escape'); await p.locator('#side .chain').waitFor();
   });
+  await ok('after a title, the text field keeps the cursor, with Tab and with the mouse', async () => {
+    await example('One decision', 'Drifting'); for (const how of ['tab', 'mouse']) {
+      await node('c:found:1').click(); await p.getByLabel('Then goes to').selectOption('+end'); await p.locator('.node.k-end', { hasText: 'step_' }).click(); await p.getByLabel('Title', { exact: true }).click(); await p.keyboard.type('Quiet ' + how);
+      if (how === 'tab') await p.keyboard.press('Tab'); else await p.getByLabel('Text', { exact: true }).click(); await p.keyboard.type('Nothing stirs.');
+      assert.equal(await p.getByLabel('Title', { exact: true }).inputValue(), 'Quiet ' + how); assert.equal(await p.getByLabel('Text', { exact: true }).inputValue(), 'Nothing stirs.'); assert.ok((await steps()).steps['quiet_' + how]); await undoAll();
+    }
+  });
   await ok('tabs work with the arrow keys', async () => { await p.locator('#tab-edit').click(); await p.keyboard.press('ArrowRight'); assert.equal(await p.locator('[role=tab][aria-selected=true]').innerText(), 'Play event'); assert.equal(await p.evaluate(() => document.activeElement.id), 'tab-play'); });
   await ok('no errors on the page', async () => assert.deepEqual(errors, []));
   console.log(passed + ' passed'); await b.close();

@@ -154,7 +154,7 @@
       }
     }
     if (!did) { download(name, new Blob([projectText(p)], { type: 'application/json' })); fileDirty = false; toast('Project file sent to your downloads'); }
-    fileAt = Date.now();
+    fileAt = Date.now(); if (P === p) renderTour();
     await autosave(); await snapshot('Saved', false).catch(() => {});
     status(saveState, saveBad);
   }
@@ -196,7 +196,10 @@
   function newProject() {
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
     const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
+    const radio = v => h('input', { type: 'radio', name: 'mode', value: v, checked: v === (firstTime() ? 'guided' : mode) }), gu = radio('guided'), sa = radio('sandbox');
+    const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
     const go = () => {
+      setMode(gu.checked ? 'guided' : 'sandbox');
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
       ids.remember();
@@ -206,6 +209,7 @@
     };
     const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
+      h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Learn by making your first event, in six short levels.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
       ids.el),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     name.oninput = author.oninput = ids.draw;
@@ -303,6 +307,7 @@
       if (!/^[\w-]+$/.test(P.folder) || !/^[\w-]+(\/[\w-]+)*$/.test(P.manifest.contentPath || '') || ids.some(i => !/^[\w-]+$/.test(i || '')) || new Set(ids).size < ids.length)
         return toast('Fix the event ids and the mod folder first: each event becomes a file with that name.', true);
       download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip(C.modFiles(P, test)));
+      tour().exported = 1; keepTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
       toast('ZIP sent to your downloads');
@@ -531,6 +536,7 @@
   addEventListener('pointerdown', () => { pointer = true; }, true);
   const release = () => setTimeout(() => { pointer = false; if (pending) { pending = false; render(); } }, 0);
   addEventListener('click', () => { pointer = false; }, true); // the click has found its target, so drawing is safe again
+  addEventListener('keydown', e => { if (e.key === 'Tab') { pointer = true; release(); } }, true); // the same for Tab: draw when the next field has the cursor
   addEventListener('pointerup', release, true); addEventListener('pointercancel', release, true); addEventListener('dragend', release, true);
 
   function render() {
@@ -543,19 +549,21 @@
     renderTop(); 
     if (P && sel.uid && !curEv()) selectFirst();
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
-    renderLight(true); renderPanel(); reveal();
+    renderLight(true); renderPanel(); renderTour(); reveal(); if (blink) blinkAt()?.classList.add('here');
     pn.dataset.at = [P?.id, sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
-    if (key) { const e = document.querySelector(`[data-k="${CSS.escape(key)}"]`); if (e) { e.focus({ preventScroll: true }); try { if (pos != null) e.setSelectionRange(pos, end); } catch {} } }
+    if (key) {
+      // A new title renames its step, and the names of the fields with it.
+      const at = k => document.querySelector(`[data-k="${CSS.escape(k)}"]`), e = at(key) || (/^s\./.test(key) ? at(`s.${sel.node}.${key.split('.').pop()}`) : null); if (e) { e.focus({ preventScroll: true }); try { if (pos != null) e.setSelectionRange(pos, end); } catch {} } }
     // Drawing replaces the boxes, so give the keyboard its place back.
     if (inTree && !$('#view').contains(document.activeElement)) document.querySelector('.node.sel')?.focus({ preventScroll: true });
   }
   function renderLight(full) {
-    if (!P) { $('#events').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
+    if (!P) { $('#tour').hidden = true; $('#events').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
     problems = C.validate(P);
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
     if (sel.view === 'mod') { if (full) renderMod(); } else renderTree();
-    if (!full) { fillProblems(); const pj = $('#top .proj'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
+    if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
     const upd = newer ? [h('button.update', { title: 'Saves your work and loads the new version', onclick: applyUpdate }, 'Update available')] : [];
@@ -563,6 +571,7 @@
       h('button', { onclick: projectsDialog }, 'Mods'), h('button', { onclick: examplesDialog }, 'Examples'),
       ...(P ? [
         h('h1.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()), ...upd,
+        h('div.seg', { role: 'group', 'aria-label': 'Mode' }, [['guided', 'Guided', 'Learn step by step. Everything stays open.'], ['sandbox', 'Sandbox', 'The whole tool without the guide']].map(([m, l, t]) => h('button', { 'data-k': 'mode.' + m, title: t, 'aria-pressed': String(mode === m), class: mode === m ? 'on' : '', onclick: () => { setMode(m); render(); } }, l))),
         h('button', { 'data-u': 'u', 'data-k': 'undo', title: 'Undo (Ctrl+Z)', disabled: !undo.length, onclick: () => travel(undo, redo) }, 'Undo'),
         h('button', { 'data-u': 'r', 'data-k': 'redo', title: 'Redo (Ctrl+Y)', disabled: !redo.length, onclick: () => travel(redo, undo) }, 'Redo'),
         h('button', { onclick: importMenu }, 'Import'),
@@ -986,7 +995,6 @@
   }
   const slot = (where) => h('div', { 'data-slot': JSON.stringify(where) });
   function fillProblems() {
-    fillGuide();
     document.querySelectorAll('#panel [data-slot]').forEach(s => {
       const w = JSON.parse(s.dataset.slot);
       s.replaceChildren(...problems.filter(p => p.lvl !== 'info' && p.uid === sel.uid && (w.entry ? p.entry : p.step === w.step && (p.choice ?? null) === (w.choice ?? null))).map(p => h('div.inl', { class: p.lvl }, p.msg)));
@@ -1137,7 +1145,7 @@
     const autoName = () => { if (/^step_\d+$/.test(n) && s.title && has(ev.steps, n) && ev.steps[n] === s) { const v = C.unique(C.slug(s.title, n).slice(0, 40), Object.keys(ev.steps)); if (v !== n) edit(() => { C.renameStep(ev, n, v); if (sel.node === n) sel.node = v; }, { key: k + 'title' }); } if (sel.node === ev.start) followTitle(curEv()); };
     if (s.kind === 'choice' && s.choices?.[sel.choice]) return answerPanel(ev, n, s, s.choices[sel.choice], sel.choice);
     const known = has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'];
-    return [editSwitch(ev), n === ev.start ? firstSteps() : null,
+    return [editSwitch(ev), 
       h('div.lbl', null, 'Kind of step'), h('div.kinds', null, Object.entries(C.KINDS).map(([v, l]) => h('button', { 'data-k': k + 'kind.' + v, 'aria-pressed': String(s.kind === v), class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { const m = s.months_from; setKind(s, v); if (v === 'research') s.months_from = m; complete(ev, n, v === 'research' ? null : m); sel.choice = null; }) }, l))),
       has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
       slot({ step: n }),
@@ -1232,17 +1240,96 @@
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { onclick: removeMany }, 'Delete answer'), h('button', { title: 'Ctrl+D', onclick: duplicate }, 'Duplicate answer'), h('button', { title: 'Ctrl+C', onclick: copyMarked }, 'Copy answer'),
         i ? h('button', { onclick: () => moveUp(s, i) }, 'Move up') : null, i < s.choices.length - 1 ? h('button', { onclick: () => { moveUp(s, i + 1); sel.choice = i + 1; render(); } }, 'Move down') : null)];
   }
-  /* Three steps for a first event. Gone for good once someone has tried Play event, or closes it. */
-  let guided = false; try { guided = !!localStorage.getItem('orion-guided'); } catch {}
-  const endGuide = () => { guided = true; try { localStorage.setItem('orion-guided', '1'); } catch {} };
-  const firstSteps = () => !guided && curEv().auto ? h('div.guide', { 'data-guide': '' }) : null;
-  function fillGuide() {
-    const box = $('#panel [data-guide]'), ev = box && curEv()?.data, s = ev && ev.steps[ev.start]; if (!s) return;
-    const all = Object.values(ev.steps), text = !!s.text, more = s.kind === 'choice' ? !!(s.choices || []).length : all.length > 1;
-    const row = (done, t) => h('li', { class: done ? 'done' : '' }, done ? '✓ ' : '', t);
-    box.replaceChildren(h('div.line', null, h('b.grow', null, 'Your first event'), h('button.x', { title: 'Hide these steps', 'aria-label': 'Hide these steps', onclick: () => { endGuide(); render(); } }, '✕')),
-      h('ol', null, row(text, 'Write a title and a text.'), row(more, s.kind === 'choice' ? 'Add at least one answer.' : 'Choose what comes next.'),
-        h('li', null, text && more ? h('button.link', { onclick: () => { endGuide(); tab = 'play'; render(); } }, 'Try it in Play event') : 'Try it in Play event.')));
+  /* ---- guided and sandbox ---- */
+  // Guided is the whole tool with a list of small tasks on top. It never locks anything, so switching is always safe.
+  let mode = 'sandbox'; try { mode = localStorage.getItem('orion-mode') || mode; } catch {}
+  const firstTime = () => { try { return !localStorage.getItem('orion-mode'); } catch { return false; } };
+  function setMode(m) { mode = m; try { localStorage.setItem('orion-mode', m); } catch {} }
+  /* What cannot be read from the mod itself: the open level, what was played, and what was looked at. Kept for each mod. */
+  let tours = {}; try { tours = JSON.parse(localStorage.getItem('orion-tour')) || {}; } catch {}
+  const tour = () => tours[P.id] = tours[P.id] || { at: 0, played: {} };
+  function keepTour() { const ids = Object.keys(tours); if (ids.length > 60) ids.slice(0, ids.length - 60).forEach(x => delete tours[x]); try { localStorage.setItem('orion-tour', JSON.stringify(tours)); } catch {} }
+  function noteTour() {
+    const t = tour(), was = JSON.stringify(t);
+    if (tab === 'play' && play) {
+      const at = t.played[play.uid] = t.played[play.uid] || { ends: [] }, s = curEv()?.data.steps[play.step], end = play.path[play.path.length - 1];
+      if (play.path.length > 1) at.tried = 1; if (play.played.length > 1) t.across = 1;
+      if (play.path.length > 1 && (!s || s.kind === 'end') && !at.ends.includes(end)) at.ends.push(end);
+    }
+    if (fileAt) t.saved = 1;
+    if (JSON.stringify(t) !== was) keepTour();
+  }
+  /* Shows where something is: opens the place, scrolls there and makes it blink. */
+  let blink = null, blinkT;
+  const blinkAt = () => typeof blink === 'string' ? document.querySelector(blink) : blink?.();
+  function point(find) {
+    document.querySelectorAll('.here').forEach(e => e.classList.remove('here'));
+    blink = find; clearTimeout(blinkT); blinkT = setTimeout(() => { blink = null; document.querySelectorAll('.here').forEach(e => e.classList.remove('here')); }, 2600);
+    const e = blinkAt(); if (!e) return;
+    e.scrollIntoView({ block: 'center', inline: 'nearest' }); e.classList.add('here'); if (e.matches('input,textarea,select,button')) e.focus({ preventScroll: true });
+  }
+  const button = t => () => [...document.querySelectorAll('#panel button, #bar button, #top button')].find(b => b.textContent.trim() === t);
+  const LEVELS = (() => {
+    const list = ev => Object.entries(ev.steps), asks = ev => ev.steps[ev.start]?.kind === 'choice' ? ev.start : (list(ev).find(([, s]) => s.kind === 'choice') || [])[0];
+    const answers = ev => list(ev).flatMap(([n, s]) => (s.choices || []).map((c, i) => ({ n, i, c }))), pays = c => (c.costs || []).length || (c.effects || []).some(e => !/_flag$|^roll/.test(e.type));
+    const ends = ev => { const r = C.reachable(ev); return list(ev).filter(([n, s]) => s.kind === 'end' && r.has(n)).length; };
+    const told = ev => list(ev).filter(([, s]) => s.kind === 'end' && s.title && s.text);
+    const played = e => tour().played[e?.uid] || { ends: [] }, sceneOf = kind => ev => list(ev).find(([, s]) => s.kind === kind);
+    const toStep = (e, n, at) => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; tab = 'edit'; select(e.uid, n); point(at); }, toAnswer = (e, a, at) => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; tab = 'edit'; if (a) select(e.uid, a.n, a.i); else select(e.uid, asks(e.data) || e.data.start); point(a ? at : button('+ Add answer')); };
+    const toPlay = e => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; select(e.uid, 'entry'); tab = 'play'; play = null; render(); point('.game'); };
+    const open = ev => answers(ev).find(a => !a.c.next), made = e => !!e;
+    const first = [ 'Make an event', made, () => newEvent() ];
+    return [
+      { name: 'Your first decision', goal: 'An event tells the player something and asks what to do.', tasks: [first,
+        ['Write a text that says what happened', e => !!e.data.steps[asks(e.data) || e.data.start]?.text, e => toStep(e, asks(e.data) || e.data.start, '#panel textarea')],
+        ['Give the player two answers', e => (e.data.steps[asks(e.data)]?.choices || []).length > 1, e => toStep(e, asks(e.data) || e.data.start, button('+ Add answer'))],
+        ['Let an answer give or cost something', e => answers(e.data).some(a => pays(a.c)), e => toAnswer(e, answers(e.data)[0], button('+ Effect'))],
+        ['Press Play event and pick an answer', e => !!played(e).tried, toPlay]] },
+      { name: 'A story that branches', goal: 'Answers can lead to new steps, so every choice tells a different story.', tasks: [first,
+        ['Let an answer lead to a new step', e => answers(e.data).some(a => a.c.next), e => toAnswer(e, open(e.data) || answers(e.data)[0], '#panel [data-k$=".next"]')],
+        ['Give the story two different endings', e => ends(e.data) > 1, e => toAnswer(e, open(e.data) || answers(e.data)[0], '#panel [data-k$=".next"]')],
+        ['Give both endings a title and a text', e => told(e.data).length > 1, e => { const n = list(e.data).find(([, s]) => s.kind === 'end' && !(s.title && s.text)); if (n) toStep(e, n[0], n[1].title ? '#panel textarea' : '#panel [data-k$=".title"]'); }],
+        ['Play it twice and reach two endings', e => played(e).ends.length > 1, toPlay]] },
+      { name: 'When does it start?', goal: 'Start rules decide when the event shows up, and for whom.', tasks: [first,
+        ['Set the chance to less than 100%', e => !!e.data.entry?.chance, e => toStep(e, 'entry', '#panel [data-k="chance"]')],
+        ['Add a condition', e => { let n = 0; C.walkTrigger(e.data.entry?.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) n++; }); return n > 0; }, e => toStep(e, 'entry', button('+ Condition'))],
+        ['Leave nothing red under Problems', e => !problems.some(p => p.lvl === 'error' && p.uid === e.uid), () => { tab = 'problems'; render(); point('#panel .prob'); }]] },
+      { name: 'The next chapter', goal: 'An answer or an ending can start a whole new event later.', tasks: [first,
+        ['Let an answer or an ending start a new event', () => P.events.some(x => C.linksInto(P.events, x).length), e => { const n = sceneOf('end')(e.data)?.[0], a = open(e.data); if (n) toStep(e, n, '.linkbox select'); else toAnswer(e, a || answers(e.data)[0], '.linkbox select'); }],
+        ['Write a text for the new event', () => P.events.some(x => C.linksInto(P.events, x).length && x.data.steps[x.data.start]?.text), () => { const x = P.events.find(y => C.linksInto(P.events, y).length); if (x) toStep(x, x.data.start, '#panel textarea'); }],
+        ['Give the new event an answer', () => P.events.some(x => C.linksInto(P.events, x).length && answers(x.data).length), () => { const x = P.events.find(y => C.linksInto(P.events, y).length); if (x) toStep(x, asks(x.data) || x.data.start, button('+ Add answer')); }],
+        ['Play from the first event into the next one', () => !!tour().across, e => toPlay(P.events.find(x => C.linksFrom && answers(x.data).some(a => C.linksFrom(P.events, x.uid, a.c).length) || list(x.data).some(([, s]) => C.linksFrom(P.events, x.uid, s).length)) || e)]] },
+      { name: 'Science ship and chance', bonus: 1, goal: 'A science ship can stay and work at a planet, and luck can decide what it finds.', tasks: [first,
+        ['Add a Science ship step', e => !!sceneOf('research')(e.data), e => toAnswer(e, open(e.data) || answers(e.data)[0], '#panel [data-k$=".next"]')],
+        ['Let a Chance step follow', e => !!sceneOf('branch')(e.data), e => { const n = sceneOf('research')(e.data)?.[0]; if (n) toStep(e, n, '#panel [data-k$=".next"]'); else toAnswer(e, open(e.data) || answers(e.data)[0], '#panel [data-k$=".next"]'); }],
+        ['Give an ending a reward', e => list(e.data).some(([, s]) => s.kind === 'end' && pays(s)), e => { const n = sceneOf('end')(e.data)?.[0]; if (n) toStep(e, n, button('+ Effect')); }]] },
+      { name: 'Into the game', goal: 'Turn it into a mod that ORION can load.', tasks: [first,
+        ['Leave nothing red under Problems', () => !problems.some(p => p.lvl === 'error'), () => { tab = 'problems'; render(); point('#panel .prob'); }],
+        ['Say what your mod is about', () => !!P.manifest.description, () => { sel = { ...sel, view: 'mod' }; render(); point('#view [data-k="m.description"]'); }],
+        ['Save a project file on your computer', () => !!(fileAt || tour().saved), () => point(button('Save file'))],
+        ['Export to ORION', () => !!tour().exported, () => point(button('Export to ORION'))]] },
+    ];
+  })();
+  /* The tasks of a level are about one event: the one that is furthest, and the open one when it is a tie. */
+  function levelState(l) {
+    const evs = [curEv(), ...P.events].filter(Boolean), score = e => l.tasks.map(t => { try { return !!t[1](e); } catch { return false; } });
+    let e = evs[0], done = e ? score(e) : l.tasks.map(() => false), n = done.filter(Boolean).length;
+    for (const x of evs.slice(1)) { const d = score(x), m = d.filter(Boolean).length; if (m > n) { e = x; done = d; n = m; } }
+    return { e, done, all: n === l.tasks.length };
+  }
+  function renderTour() {
+    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren();
+    if (P.id.startsWith('example-')) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'This is a finished example to look around in. The guide goes on in your own mod. ', h('button.link', { onclick: projectsDialog }, 'Open my mods')));
+    noteTour();
+    const t = tour(), at = Math.min(t.at, LEVELS.length - 1), l = LEVELS[at], states = LEVELS.map(levelState), st = states[at], next = st.done.indexOf(false), key = document.activeElement?.dataset?.k;
+    const go = i => { t.at = i; keepTour(); renderTour(); };
+    box.replaceChildren(
+      h('div.levels', { role: 'group', 'aria-label': 'Levels' }, LEVELS.map((x, i) => h('button', { 'data-k': 'level.' + i, title: x.name, 'aria-label': `Level ${i + 1}: ${x.name}${states[i].all ? ', done' : ''}`, 'aria-pressed': String(i === at), class: (i === at ? 'on ' : '') + (states[i].all ? 'done' : ''), onclick: () => go(i) }, states[i].all ? '✓' : String(i + 1)))),
+      h('h2', null, `Level ${at + 1}: ${l.name}`, l.bonus ? h('span.hint', null, ' Bonus') : null), h('p.hint', { style: 'margin:0 0 6px' }, l.goal),
+      h('ol', null, l.tasks.map(([text, , show], i) => i === 0 && st.done[0] ? null : h('li', { class: st.done[i] ? 'done' : i === next ? 'now' : '' }, h('span.tick', { 'aria-hidden': 'true' }, st.done[i] ? '✓' : ''), h('span.grow', null, text, st.done[i] ? h('span.sr', null, ', done') : null), i === next ? h('button.link', { 'data-k': 'show', onclick: () => show(st.e) }, 'Show me') : null))),
+      st.all ? h('div.row.won', { role: 'status' }, h('b.grow', null, at < LEVELS.length - 1 ? 'Level complete!' : states.every(x => x.all) ? 'You finished every level!' : 'Level complete! Your mod is ready to try in ORION.'),
+        at < LEVELS.length - 1 ? h('button.primary', { 'data-k': 'nextlevel', onclick: () => go(at + 1) }, 'Next level') : h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '');
+    if (key && !document.activeElement?.dataset?.k) box.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
   /* ---- play ---- */
