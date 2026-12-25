@@ -163,3 +163,6 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-
 .modcard b{font-weight:600;overflow-wrap:anywhere}.modcard .edit{color:var(--cyan);font-size:12.5px;align-self:flex-start;white-space:nowrap}
 header .proj button{font:inherit;background:none;border-color:transparent;padding:4px 7px;margin:0 -4px;max-width:300px;overflow:hidden;text-overflow:ellipsis;display:block}header .proj{flex:none;max-width:none;overflow:visible}
 .modline{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:6px;margin-bottom:14px}.modline small{display:block;color:var(--muted)}
+.extabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 0 12px}.extabs button{background:none;border-color:transparent;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;white-space:nowrap;color:var(--muted)}.extabs button.on{color:var(--text);border-bottom-color:var(--orange)}.exlist{min-height:310px}
+.tpl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}.tpl .opt{margin:0;padding:7px 11px}@media(max-width:560px){.tpl{grid-template-columns:1fr}}
+dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -20px -20px;padding:12px 20px 20px}

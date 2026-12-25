@@ -12,7 +12,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   let passed = 0; const ok = async (name, fn) => { try { await fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message); process.exitCode = 1; if (shots) await p.screenshot({ path: path.join(shots, 'fail.png') }); } };
   const shot = n => shots && p.screenshot({ path: path.join(shots, n + '.png') });
   const btn = (n, exact = true) => p.getByRole('button', { name: n, exact }).or(p.getByRole('tab', { name: n, exact }));
-  const pickEx = n => p.locator('dialog .pick').filter({ has: p.getByText(n, { exact: true }) }).or(p.locator('dialog button', { hasText: n })).first();
+  const pickEx = n => ({ click: async () => { const x = examples.find(e => e.name === n); await p.getByRole('tab', { name: x.group, exact: true }).click(); await p.locator('dialog .pick').filter({ has: p.getByText(n, { exact: true }) }).click(); } });
   const down = async act => { const [d] = await Promise.all([p.waitForEvent('download'), act()]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return f; };
   const choose = async (act, files) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), act()]); await c.setFiles(files); };
   const saved = () => p.waitForFunction(() => /Autosave(d| on)/.test(document.querySelector('#top .status')?.textContent));
@@ -256,6 +256,12 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Change what ids start with…').click(); assert.equal(await from.inputValue(), 'mod'); assert.ok(!await code.isChecked()); await btn('Cancel').click();
     await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); localStorage.setItem('orion-mode', 'sandbox'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
+  await ok('the examples are sorted into tabs, also for the keyboard', async () => {
+    assert.deepEqual([...new Set(examples.map(x => x.group))].sort(), ['Basics', 'Chains', 'Science ships', 'Ways to start']); await btn('Examples').click();
+    for (const g of ['Basics', 'Ways to start', 'Chains', 'Science ships']) { await p.locator('dialog').getByRole('tab', { name: g }).click(); assert.deepEqual(await p.locator('dialog .pick b').allInnerTexts(), examples.filter(x => x.group === g).map(x => x.name)); await shot('ex-' + g.split(' ')[0]); }
+    await p.keyboard.press('ArrowRight'); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Basics'); await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Science ships');
+    await btn('Close').click(); await btn('Examples').click(); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Science ships'); await p.locator('dialog').getByRole('tab', { name: 'Basics' }).click(); await btn('Close').click();
+  });
   await ok('opened examples follow the same id rule as a new mod', async () => {
     const ids = [];
     for (let i = 0; i < 2; i++) { await btn('Examples').click(); await pickEx('Two-part story').click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent)); await btn('JSON').click(); await p.waitForFunction(old => { const t = document.querySelector('#json')?.value; return t && !old.includes(JSON.parse(t).id); }, ids); ids.push((await json()).id); }
@@ -478,33 +484,6 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     }
   });
   await ok('controls stay inside the side panel', async () => { await p.locator('[data-node="entry"]').click(); await btn('+ Condition').click(); assert.ok(await p.evaluate(() => { const x = document.querySelector('#panel'); return x.scrollWidth <= x.clientWidth; })); });
-  await ok('the website offers an update and keeps the work', async () => {
-    const root = path.join(__dirname, '..'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), v1 = JSON.parse(fs.readFileSync(path.join(root, 'version.json'))).version, v2 = 'newversion01';
-    assert.ok(html.includes(`content="${v1}"`), 'run node build.js first');
-    let page = v1, info = v1;
-    const srv = require('http').createServer((q, r) => { const j = q.url.includes('version.json'); r.setHeader('content-type', j ? 'application/json' : 'text/html'); r.setHeader('cache-control', 'max-age=600'); r.end(j ? JSON.stringify({ version: info }) : html.replace(v1, page)); });
-    await new Promise(r => srv.listen(0, r));
-    const q = await ctx.newPage(); q.setDefaultTimeout(5000); q.on('pageerror', e => errors.push(e.stack)); const b2 = n => q.getByRole('button', { name: n }), look = () => q.evaluate(() => dispatchEvent(new Event('focus')));
-    await q.goto(`http://localhost:${srv.address().port}/`); await b2('Look at an example').click(); await b2('One decision').click(); await q.waitForFunction(() => /Autosaved/.test(document.querySelector('.status').textContent)); await b2('Examples').click(); await b2('Two-part story').click(); await q.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent) && /Autosaved/.test(document.querySelector('.status').textContent)); await q.locator('[data-node="s:stranded"]').click();
-    await look(); await q.waitForTimeout(200); assert.equal(await b2('Update available').count(), 0);
-    info = v2; await look(); await b2('Update available').waitFor(); if (shots) await q.screenshot({ path: path.join(shots, 'update.png') });
-    await b2('Update available').click(); await q.getByText('still on its way').waitFor();
-    page = v2; await q.getByLabel('Title', { exact: true }).fill('Typed just before'); await b2('Update available').click();
-    await q.waitForFunction(v => document.querySelector('meta[name=app-version]').content === v && /Typed just before/.test(document.querySelector('#side').textContent), v2);
-    await q.waitForTimeout(200); assert.equal(await b2('Update available').count(), 0); 
-    const snaps = await q.evaluate(() => new Promise(ok => { const r = indexedDB.open('orion-event-manager'); r.onsuccess = () => { r.result.transaction('snaps').objectStore('snaps').getAll().onsuccess = e => ok(e.target.result.map(s => s.label + '|' + s.data.events[0].data.steps[s.data.events[0].data.start].title)); }; }));
-    assert.deepEqual(snaps.filter(s => s.startsWith('Before an update')).sort(), ['Before an update|Drifting Cargo', 'Before an update|Typed just before']);
-    await q.close(); srv.closeAllConnections(); srv.close();
-  });
-  await ok('saving that fails blocks the update', async () => {
-    const root = path.join(__dirname, '..'), srv = require('http').createServer((r0, r) => { const j = r0.url.includes('version.json'); r.setHeader('content-type', j ? 'application/json' : 'text/html'); r.end(j ? '{"version":"other"}' : fs.readFileSync(path.join(root, 'index.html'))); });
-    await new Promise(r => srv.listen(0, r)); const q = await ctx.newPage(); q.setDefaultTimeout(5000);
-    await q.addInitScript(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (window.full) throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, a); }; });
-    await q.goto(`http://localhost:${srv.address().port}/`); await q.getByRole('button', { name: 'Look at an example' }).click(); await q.getByRole('button', { name: 'One decision' }).click(); await q.locator('[data-node="s:found"]').click();
-    await q.evaluate(() => { window.full = true; window.same = true; }); await q.getByLabel('Title', { exact: true }).fill('Keep me'); await q.getByRole('button', { name: 'Update available' }).click();
-    await q.getByText('Use Save file first').waitFor(); assert.ok(await q.evaluate(() => window.same)); assert.equal(await q.getByLabel('Title', { exact: true }).inputValue(), 'Keep me');
-    await q.close({ runBeforeUnload: false }); srv.closeAllConnections(); srv.close();
-  });
   await ok('no errors in the page', async () => assert.deepEqual(errors, []));
   console.log(passed, 'passed'); await b.close(); fs.rmSync(tmp, { recursive: true });
 })().catch(e => { console.error(e); process.exit(1); });

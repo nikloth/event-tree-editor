@@ -246,10 +246,19 @@
     render(); fit();
     if (!stored) { lastSnap = Date.now(); await autosave(); } else { await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
   }
+  let exTab = 'Basics'; // stays while the page is open
   function examplesDialog() {
-    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'),
-      Examples.map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows)))),
+    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
+    const show = (g, focus) => {
+      exTab = g; list.setAttribute('aria-label', g);
+      bar.replaceChildren(...groups.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === g), 'aria-controls': 'exlist', tabindex: x === g ? 0 : -1, class: x === g ? 'on' : '', onclick: () => show(x, true),
+        onkeydown: e => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: groups.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); show(groups[(to + groups.length) % groups.length], true); } }, x)));
+      list.replaceChildren(...Examples.filter(x => x.group === g).map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows))));
+      if (focus) bar.querySelector('.on').focus();
+    };
+    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'), bar, list),
     [h('button', { onclick: () => d.close() }, 'Close')]);
+    show(exTab);
   }
   async function openExample(x) {
     const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
@@ -420,7 +429,19 @@
   const freshId = base => C.unique(C.slug(C.prefixed(base, P.prefix), 'event'), evIds());
   const human = () => ({ type: 'negate', children: [{ type: 'is_ai_controlled' }] });
   const answer = (id, text, x = {}) => ({ id, text, preview: '', ...x });
-  const emptyEvent = id => ({ schema_version: 1, id, start: 'start', entry: { scope: 'faction' }, steps: { start: { kind: 'choice', title: '', text: '', choices: [] } } });
+  function eventFrom(id, key = 'empty', entry = {}) {
+    const t = Templates.find(x => x.key === key), ev = { schema_version: 1, id, start: 'start', entry: { scope: 'faction', ...entry }, steps: t.steps() };
+    if (t.scope) { C.setScope(ev, t.scope); ev.entry.chance = 100; }
+    Object.entries(t.months || {}).forEach(([n, m]) => C.setMonths(ev, n, ...m));
+    return ev;
+  }
+  /* Empty or a skeleton to fill in. */
+  function templateBox() {
+    const box = h('div', null, h('div.lbl', null, 'Start with'), h('div.tpl', { role: 'radiogroup', 'aria-label': 'Start with' }, Templates.map((t, i) =>
+      h('label.opt', null, h('input', { type: 'radio', name: 'evtpl', value: t.key, checked: !i }), h('span', null, t.name, h('small', null, t.about))))),
+      h('p.hint', { style: 'margin-top:0' }, 'Empty gives you one blank decision. The others give you the steps, and you write the texts.'));
+    return [box, () => box.querySelector(':checked').value];
+  }
   function newEvent() {
     const used = P.events.map(e => C.evTitle(e.data)); let def = 'New Event'; for (let i = 2; used.includes(def); i++) def = 'New Event ' + i;
     const name = h('input', { placeholder: def, oninput: () => { ctitle.placeholder = name.value.trim() || def; } });
@@ -429,14 +450,15 @@
     const which = h('select', { onchange: () => show() }, h('option', { value: '' }, 'A new chain'), old.map((c, i) => h('option', { value: i }, 'Add to: ' + (c.title || c.id))));
     const fresh = h('div.two', null, lab('Chain title', ctitle), lab('Number of chapters', count, h('p.hint', null, 'You can change this later.')));
     const more = h('div.group', { style: 'margin:0 0 12px 6px' }, old.length ? lab('Which chain?', which) : null, fresh), ok = h('button.primary', { onclick: () => create() });
-    const show = () => { const add = chain.checked && which.value !== ''; more.hidden = !chain.checked; fresh.hidden = add; ok.textContent = add ? 'Next' : 'Create event'; };
+    const [tpl, tplKey] = templateBox();
+    const show = () => { const add = chain.checked && which.value !== ''; tpl.hidden = add; more.hidden = !chain.checked; fresh.hidden = add; ok.textContent = add ? 'Next' : 'Create event'; };
     const create = () => {
       const title = name.value.trim() || def;
       if (chain.checked && which.value !== '') {
         const c = old[which.value], told = chainEvents(c.id).flatMap(e => C.chaptersOf(e.data)); let ch = 1; while (told.includes(ch)) ch++;
         d.close(); return newChapter(c, ch, name.value.trim());
       }
-      const ev = emptyEvent(freshId(title)), id = C.uid(), n = Math.round(Number(count.value)); d.close();
+      const ev = eventFrom(freshId(title), tplKey()), id = C.uid(), n = Math.round(Number(count.value)); d.close();
       ev.steps[ev.start].title = title;
       if (chain.checked) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), old.map(c => c.id)), title: ctitle.value.trim() || title, chapters: n >= 1 ? n : 2 };
       edit(() => { P.events.push({ uid: id, data: ev, auto: true }); sel = { view: 'event', uid: id, node: ev.start, choice: null }; tab = 'edit'; }); fit();
@@ -444,7 +466,7 @@
     };
     const opt = (r, t, sub) => h('label.opt', null, r, h('span', null, t, h('small', null, sub)));
     const d = dialog('New event', h('div', null, lab('Event title', name),
-      h('div', { role: 'radiogroup', 'aria-label': 'Kind of event', style: 'margin-bottom:12px' }, opt(single, 'Single event', 'One story that stands on its own.'), opt(chain, 'Chain', 'A longer story told by several events, one per chapter.')), more,
+      h('div', { class: 'tpl', role: 'radiogroup', 'aria-label': 'Kind of event', style: 'margin-bottom:12px' }, opt(single, 'Single event', 'One story that stands on its own.'), opt(chain, 'Chain', 'Several events, one per chapter.')), more, tpl,
       h('p.hint', null, 'New to this? ', h('button.link', { onclick: () => { d.close(); examplesDialog(); } }, 'Look at an example'))),
     [h('button', { onclick: () => d.close() }, 'Cancel'), ok]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); create(); } };
@@ -485,13 +507,13 @@
     if (fresh) { s.title = ''; s.text = ''; }
   }
   /* Makes the event for chapter ch. With an answer given, only empires that picked it get the event. */
-  function addChapter(ev, c, ch, title) {
+  function addChapter(ev, c, ch, title, tpl) {
     const id = C.uid();
     edit(() => {
       const nid = freshId(C.slug(title, '') || ev.id.replace(/_part_?\d+$/, '') + '_part' + ch);
       if (!ev.chain) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), chains().map(x => x.id)), title: C.evTitle(ev), chapters: 1 };
       ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
-      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100 };
+      const n = eventFrom(nid, tpl, { chance: 100 });
       n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, ...(ch > 1 ? { chapter: ch } : {}), title: title || `${C.evTitle(ev)}, part ${ch}` };
       P.events.push({ uid: id, data: n, auto: true }); if (c) C.link(P.events, { uid: P.events.find(e => e.data === ev).uid, ev, c }, P.events[P.events.length - 1]);
       sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null }; tab = 'edit';
@@ -507,9 +529,10 @@
     // Next to an existing event, start with an answer that leads nowhere yet.
     const twin = evs.some(e => C.chapterOf(e.data) === ch), free = twin ? answers.findIndex(a => !a.c.next && !C.linksFrom(P.events, evs.find(e => e.data === a.data).uid, a.c).length) : -1;
     if (free >= 0) from.value = free;
-    const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def); };
+    const [tpl, tplKey] = templateBox();
+    const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def, tplKey()); };
     const d = dialog(twin ? `Another chapter ${ch}` : `Create chapter ${ch}`, h('div', null, twin ? h('p', null, `Give each answer its own chapter ${ch}. The player gets the one their answer leads to.`) : null, h('label.f', null, h('span', null, 'Event title'), name),
-      ch > 1 ? h('label.f', null, h('span', null, 'Which answer leads here?'), from, h('p.hint', null, answers.length ? 'Only empires that picked this answer get the new event.' : 'The earlier chapters have no answers yet, so the event can start by itself. Add an answer there first to link them.')) : null),
+      ch > 1 ? h('label.f', null, h('span', null, 'Which answer leads here?'), from, h('p.hint', null, answers.length ? 'Only empires that picked this answer get the new event.' : 'The earlier chapters have no answers yet, so the event can start by itself. Add an answer there first to link them.')) : null, tpl),
     [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create event')]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } };
     name.focus();

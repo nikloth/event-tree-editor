@@ -12,7 +12,8 @@ To work offline, download `index.html` and open it with a double-click. There is
 
 ## What it does
 
-- **Examples:** six finished mini-mods to open, play and take apart: one decision, a branching story, a risky survey by a science ship, a two-part story, a story where each answer leads to its own sequel, and a treasure hunt where two of three finds unlock the finale.
+- **Skeletons:** start a new event empty, or with the steps in place, such as two paths, a risk or a science ship, and write the texts yourself.
+- **Examples:** ten finished mini-mods to open, play and take apart, sorted into basics, ways to start, chains and science ships.
 - **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
 - **Play event:** click through the event as a player would, without start rules and waiting times. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
@@ -75,4 +76,6 @@ node tests/run.js
 node tests/select.js
 node tests/tour.js
 node tests/crisis.js
+node tests/templates.js
+node tests/update.js
 ```

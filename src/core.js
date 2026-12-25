@@ -646,6 +646,8 @@ const Core = (() => {
   }
 
   /* ---- checks ---- */
+  /* Words from the skeletons in templates.js. They are a reminder for the author, not for the player. */
+  const FILLER = ['Ending', 'First ending', 'Second ending', 'Second decision', 'Result', 'Good result', 'Bad result', 'Work on site', 'What the ship found', 'Left behind'];
   function validate(p) {
     const out = [];
     const add = (lvl, msg, at = {}) => out.push({ lvl, msg, ...at });
@@ -760,6 +762,7 @@ const Core = (() => {
         if (en && !['planet', 'colony_founded', 'survey'].includes(en.scope) && JSON.stringify(s).includes('{planet_name}')) warn('{planet_name} is only documented for events that are checked per planet.', sa);
         if (en && !hasPlace(ev) && JSON.stringify(s).includes('{system_name}')) warn('{system_name} needs an event with a place, such as one that starts with a survey.', sa);
         if (kind && kind !== 'wait' && kind !== 'branch' && !s.title && !s.text) warn('The step has no title or text.', sa);
+        else if (kind && !s.text && FILLER.includes(s.title)) warn('Write a text for this step, and a title of your own.', sa);
         if ((kind === 'action' || kind === 'wait') && !s.next) err('Choose which step comes next.', sa);
         if (kind === 'wait' && !posInt(s.ticks)) err('Set how long to wait.', sa);
         if (kind === 'choice' || kind === 'action' || kind === 'end') (s.effects || []).forEach(e => {
@@ -803,6 +806,7 @@ const Core = (() => {
             const ca = { ...sa, choice: i };
             idOk(c.id, 'The answer id', ca); if (cids[c.id]) err(`Two answers use the id "${c.id}".`, ca); cids[c.id] = 1;
             if (!c.text) err('The answer has no text.', ca);
+            if (/^(First|Second) answer$/.test(c.text)) warn('Write what the player can answer here.', ca);
             if (!c.preview) warn('No preview: the player will not know what this does.', ca);
             fields(c, KNOWN.choice, 'Answer', ca);
             if (has(c, 'ai_weight') && !posInt(c.ai_weight)) err('The number for computer empires must be a whole number above 0.', ca);

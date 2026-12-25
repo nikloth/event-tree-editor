@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="5c350ec3c7fd">
+<meta name="app-version" content="baed6b360155">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -172,6 +172,9 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-
 .modcard b{font-weight:600;overflow-wrap:anywhere}.modcard .edit{color:var(--cyan);font-size:12.5px;align-self:flex-start;white-space:nowrap}
 header .proj button{font:inherit;background:none;border-color:transparent;padding:4px 7px;margin:0 -4px;max-width:300px;overflow:hidden;text-overflow:ellipsis;display:block}header .proj{flex:none;max-width:none;overflow:visible}
 .modline{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:6px;margin-bottom:14px}.modline small{display:block;color:var(--muted)}
+.extabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 0 12px}.extabs button{background:none;border-color:transparent;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;white-space:nowrap;color:var(--muted)}.extabs button.on{color:var(--text);border-bottom-color:var(--orange)}.exlist{min-height:310px}
+.tpl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}.tpl .opt{margin:0;padding:7px 11px}@media(max-width:560px){.tpl{grid-template-columns:1fr}}
+dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -20px -20px;padding:12px 20px 20px}
 </style>
 </head>
 <body>
@@ -855,6 +858,8 @@ const Core = (() => {
   }
 
   /* ---- checks ---- */
+  /* Words from the skeletons in templates.js. They are a reminder for the author, not for the player. */
+  const FILLER = ['Ending', 'First ending', 'Second ending', 'Second decision', 'Result', 'Good result', 'Bad result', 'Work on site', 'What the ship found', 'Left behind'];
   function validate(p) {
     const out = [];
     const add = (lvl, msg, at = {}) => out.push({ lvl, msg, ...at });
@@ -969,6 +974,7 @@ const Core = (() => {
         if (en && !['planet', 'colony_founded', 'survey'].includes(en.scope) && JSON.stringify(s).includes('{planet_name}')) warn('{planet_name} is only documented for events that are checked per planet.', sa);
         if (en && !hasPlace(ev) && JSON.stringify(s).includes('{system_name}')) warn('{system_name} needs an event with a place, such as one that starts with a survey.', sa);
         if (kind && kind !== 'wait' && kind !== 'branch' && !s.title && !s.text) warn('The step has no title or text.', sa);
+        else if (kind && !s.text && FILLER.includes(s.title)) warn('Write a text for this step, and a title of your own.', sa);
         if ((kind === 'action' || kind === 'wait') && !s.next) err('Choose which step comes next.', sa);
         if (kind === 'wait' && !posInt(s.ticks)) err('Set how long to wait.', sa);
         if (kind === 'choice' || kind === 'action' || kind === 'end') (s.effects || []).forEach(e => {
@@ -1012,6 +1018,7 @@ const Core = (() => {
             const ca = { ...sa, choice: i };
             idOk(c.id, 'The answer id', ca); if (cids[c.id]) err(`Two answers use the id "${c.id}".`, ca); cids[c.id] = 1;
             if (!c.text) err('The answer has no text.', ca);
+            if (/^(First|Second) answer$/.test(c.text)) warn('Write what the player can answer here.', ca);
             if (!c.preview) warn('No preview: the player will not know what this does.', ca);
             fields(c, KNOWN.choice, 'Answer', ca);
             if (has(c, 'ai_weight') && !posInt(c.ai_weight)) err('The number for computer empires must be a whole number above 0.', ca);
@@ -1048,7 +1055,7 @@ const Examples = (() => {
   const lamps = { id: 'example_lamps', title: 'The Lamplighters', chapters: 2 }, site = { site: { required: true } };
   return [
     {
-      key: 'decision', name: 'One decision', about: 'The simplest event: one question, two answers and an ending.',
+      key: 'decision', group: 'Basics', name: 'One decision', about: 'The simplest event: one question, two answers and an ending.',
       shows: 'An answer with a reward, a free default answer, and a rule that only human players get it.',
       events: [{
         schema_version: 1, id: 'example_drifting_cargo', start: 'found',
@@ -1062,7 +1069,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'branching', name: 'Branching story', about: 'One event with several paths, a wait and three endings.',
+      key: 'branching', group: 'Basics', name: 'Branching story', about: 'One event with several paths, a wait and three endings.',
       shows: 'Costs, a second decision after half a year, two answers that share an ending, and an event that waits until the second year.',
       events: [{
         schema_version: 1, id: 'example_silent_station', start: 'signal',
@@ -1084,7 +1091,67 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'expedition', name: 'Risky survey', about: 'One event: a science ship finds something, stays to work on it, and chance decides if it ends well or badly.',
+      key: 'rivals', group: 'Basics', name: 'Computer empires choose', about: 'One event that every empire can get, with answers that computer empires pick more or less often.',
+      shows: 'A start during a war, how often computer empires pick each answer, and no time limit for the player. The last two come from the game itself, not from the public guide.',
+      events: [{
+        schema_version: 1, id: 'example_arms_dealer', start: 'offer',
+        entry: { scope: 'faction', chance: 100, trigger: { type: 'at_war' } },
+        steps: {
+          offer: { kind: 'choice', title: 'The Arms Dealer', text: 'A trader with no flag asks for a meeting. Wars are good for business, and {faction_name} is in one.', timeout_ticks: -1, fallback: 'refuse', choices: [
+            { id: 'buy', text: 'Buy the armour plates', preview: 'Costs 200 Energy. Gain 150 Alloy.', ai_weight: 5, costs: cost('Energy', 200), effects: [gain('Alloy', 150)], next: 'bought' },
+            { id: 'seize', text: 'Seize the cargo', preview: 'Gain 150 Alloy. Approval falls by 10.', ai_weight: 2, effects: [gain('Alloy', 150), { type: 'decrease_approval', amount: 10 }], next: 'seized' },
+            { id: 'refuse', text: 'Send the trader away', preview: 'Nothing happens.', ai_weight: 3 }] },
+          bought: { kind: 'end', title: 'Fair Trade', text: 'The plates are good. The trader leaves the same evening, towards the other side of the front.' },
+          seized: { kind: 'end', title: 'No Refunds', text: 'The cargo is yours. Pictures of the arrest are on every screen by morning.' },
+        },
+      }],
+    },
+    {
+      key: 'contact', group: 'Ways to start', name: 'Meeting another empire', about: 'One event that starts the first time an empire meets another.',
+      shows: 'A start by first contact, a cost for the better reward, and a short message.',
+      events: [{
+        schema_version: 1, id: 'example_first_words', start: 'greeting',
+        entry: { scope: 'first_contact', trigger: human },
+        steps: {
+          greeting: { kind: 'choice', title: 'First Words', text: 'For the first time, somebody out there has answered. All of {faction_name} waits to hear what is said next.', fallback: 'listen', choices: [
+            { id: 'celebrate', text: 'Declare a day of celebration', preview: 'Costs 100 Food. Approval rises by 15.', costs: cost('Food', 100), effects: [{ type: 'increase_approval', amount: 15 }], next: 'party' },
+            { id: 'listen', text: 'Record everything', preview: 'Gain 100 Science.', effects: [gain('Science', 100), { type: 'notify', text: 'Every word of the first contact is now on record.' }] }] },
+          party: { kind: 'end', title: 'Not Alone', text: 'The lights stay on all night, from the capital to the smallest outpost.' },
+        },
+      }],
+    },
+    {
+      key: 'colony', group: 'Ways to start', name: 'Founding a colony', about: 'One event that starts when an empire founds a colony.',
+      shows: 'A start by a new colony, the name of the planet in the text, and a wait before the ending.',
+      events: [{
+        schema_version: 1, id: 'example_first_harvest', start: 'landing',
+        entry: { scope: 'colony_founded', trigger: human },
+        steps: {
+          landing: { kind: 'choice', title: 'First Harvest', text: 'The settlers on {planet_name} have one field ready before winter. They ask what they should plant.', fallback: 'grain', choices: [
+            { id: 'grain', text: 'Plant food', preview: 'Gain 150 Food after half a year.', next: 'grain_grows' },
+            { id: 'flowers', text: 'Plant flowers from home', preview: 'Stability rises by 5 after half a year.', next: 'flowers_grow' }] },
+          grain_grows: { kind: 'wait', ticks: 360, next: 'full' },
+          flowers_grow: { kind: 'wait', ticks: 360, next: 'bloom' },
+          full: { kind: 'end', title: 'Full Stores', text: 'The first harvest on {planet_name} is in, and there is enough to share.', effects: [gain('Food', 150)] },
+          bloom: { kind: 'end', title: 'In Bloom', text: 'There is colour on {planet_name} now. More settlers unpack for good.', effects: [{ type: 'increase_stability', amount: 5 }] },
+        },
+      }],
+    },
+    {
+      key: 'again', group: 'Ways to start', name: 'An event that returns', about: 'One event about a planet that can happen again after two years.',
+      shows: 'A check for each planet, a repeat with a pause of two years, and a rule that the empire owns three planets.',
+      events: [{
+        schema_version: 1, id: 'example_storm_season', start: 'storm',
+        entry: { scope: 'planet', chance: 20, repeat: 'repeatable', cooldown_ticks: 1440, trigger: { type: 'all', children: [human, { type: 'planet_count_at_least', count: 3 }] } },
+        steps: {
+          storm: { kind: 'choice', title: 'Storm Season', text: 'The sky over {planet_name} has turned dark. The harbour can be closed in time, but only just.', fallback: 'wait', choices: [
+            { id: 'close', text: 'Close the harbour', preview: 'Costs 75 Minerals. Approval rises by 5.', costs: cost('Minerals', 75), effects: [{ type: 'increase_approval', amount: 5 }] },
+            { id: 'wait', text: 'Hope it passes', preview: 'Stability falls by 5.', effects: [{ type: 'decrease_stability', amount: 5 }] }] },
+        },
+      }],
+    },
+    {
+      key: 'expedition', group: 'Science ships', name: 'Risky survey', about: 'One event: a science ship finds something, stays to work on it, and chance decides if it ends well or badly.',
       shows: 'A start by survey, work for a science ship, a result that depends on chance, and endings that give something. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_buried_archive', start: 'signal',
@@ -1109,7 +1176,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'chain', name: 'Two-part story', about: 'Two events, where an answer in the first unlocks the second.',
+      key: 'chain', group: 'Chains', name: 'Two-part story', about: 'Two events, where an answer in the first unlocks the second.',
       shows: 'A flag that remembers the answer, and a chain that joins both events as chapters. Look at it under All events.',
       events: [{
         schema_version: 1, id: 'example_envoy_part1', start: 'stranded',
@@ -1134,7 +1201,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'sequels', name: 'Two different sequels', about: 'Three events, where each answer in the first leads to its own chapter 2.',
+      key: 'sequels', group: 'Chains', name: 'Two different sequels', about: 'Three events, where each answer in the first leads to its own chapter 2.',
       shows: 'Two flags that lead to two different events, both chapter 2, and an answer that ends the whole story. Look at it under Whole chain.',
       events: [{
         schema_version: 1, id: 'example_sleepers_part1', start: 'found',
@@ -1167,7 +1234,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'lamps', name: 'Collect two of three', about: 'Four events: science ships search for three old lamps, and finding any two of them starts the finale.',
+      key: 'lamps', group: 'Science ships', name: 'Collect two of three', about: 'Four events: science ships search for three old lamps, and finding any two of them starts the finale.',
       shows: 'Endings that start the next chapter, a finale that needs two of three finds, a step that depends on the origin of the empire, and bonuses every month. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_lamps_ice', start: 'found', entry: survey('Arctic', 'example_lamps_ice_lit'), chain: lamps, variables: { melting: 0 }, targets: site,
@@ -1218,6 +1285,33 @@ const Examples = (() => {
         },
       }],
     },
+  ];
+})();
+
+/* Skeletons for a new event: the steps are there, the texts are yours to write. */
+const Templates = (() => {
+  const gain = (amount, resource = 'Minerals') => ({ type: 'add_resource', resource, amount });
+  const yes = (next, x = {}) => ({ id: 'choice_1', text: 'First answer', preview: '', ...x, next });
+  const no = next => ({ id: 'choice_2', text: 'Second answer', preview: 'Nothing happens.', ...(next ? { next } : {}) });
+  const ask = (first, second = no()) => ({ kind: 'choice', title: '', text: '', fallback: second.id, choices: [first, second] });
+  const end = (title, ...effects) => ({ kind: 'end', title, text: '', ...(effects.length ? { effects } : {}) });
+  return [
+    { key: 'empty', name: 'Empty', about: 'Build it from scratch.', steps: () => ({ start: { kind: 'choice', title: '', text: '', choices: [] } }) },
+    { key: 'message', name: 'Message', about: 'Only tells the player something.', steps: () => ({ start: end('') }) },
+    { key: 'decision', name: 'One decision', about: 'Two answers, one with a reward.', steps: () => ({
+      start: ask(yes('step_2', { preview: 'Gain 100 Minerals.', effects: [gain(100)] })), step_2: end('Ending') }) },
+    { key: 'paths', name: 'Two paths', about: 'Each answer has its own ending.', steps: () => ({
+      start: ask(yes('step_2'), { ...no('step_3'), preview: '' }), step_2: end('First ending'), step_3: end('Second ending') }) },
+    { key: 'second', name: 'Two decisions', about: 'The first answer leads to another choice.', steps: () => ({
+      start: ask(yes('step_2')), step_2: { ...ask(yes('step_3'), { ...no('step_4'), preview: '' }), title: 'Second decision' }, step_3: end('First ending'), step_4: end('Second ending') }) },
+    { key: 'wait', name: 'Pay now, gain later', about: 'A cost, half a year of waiting, a reward.', steps: () => ({
+      start: ask(yes('step_2', { preview: 'Costs 100 Energy. Takes half a year.', costs: [{ resource: 'Energy', amount: 100 }] })), step_2: { kind: 'wait', ticks: 360, next: 'step_3' }, step_3: end('Result', gain(200)) }) },
+    { key: 'risk', name: 'Take a risk', about: 'Chance picks a good or a bad ending.', steps: () => ({
+      start: ask(yes('step_2', { preview: 'It may go well or badly.' })), step_2: { kind: 'branch', weighted: true, fallback: 'step_3', branches: [{ id: 'good', weight: 50, next: 'step_3' }, { id: 'bad', weight: 50, next: 'step_4' }] },
+      step_3: end('Good result', gain(200)), step_4: end('Bad result', { type: 'decrease_approval', amount: 10 }) }) },
+    { key: 'ship', name: 'Science ship', about: 'Starts with a survey, then the ship works.', scope: 'survey', months: { step_2: [2, 3] }, steps: () => ({
+      start: ask(yes('step_2', { preview: 'Your science ship stays here for a few months.' })), step_2: { kind: 'research', title: 'Work on site', text: '', next: 'step_3', abandon: 'step_4' },
+      step_3: end('What the ship found', gain(200, 'Science')), step_4: end('Left behind') }) },
   ];
 })();
 </script>
@@ -1470,10 +1564,19 @@ const Examples = (() => {
     render(); fit();
     if (!stored) { lastSnap = Date.now(); await autosave(); } else { await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
   }
+  let exTab = 'Basics'; // stays while the page is open
   function examplesDialog() {
-    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'),
-      Examples.map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows)))),
+    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
+    const show = (g, focus) => {
+      exTab = g; list.setAttribute('aria-label', g);
+      bar.replaceChildren(...groups.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === g), 'aria-controls': 'exlist', tabindex: x === g ? 0 : -1, class: x === g ? 'on' : '', onclick: () => show(x, true),
+        onkeydown: e => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: groups.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); show(groups[(to + groups.length) % groups.length], true); } }, x)));
+      list.replaceChildren(...Examples.filter(x => x.group === g).map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows))));
+      if (focus) bar.querySelector('.on').focus();
+    };
+    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'), bar, list),
     [h('button', { onclick: () => d.close() }, 'Close')]);
+    show(exTab);
   }
   async function openExample(x) {
     const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
@@ -1644,7 +1747,19 @@ const Examples = (() => {
   const freshId = base => C.unique(C.slug(C.prefixed(base, P.prefix), 'event'), evIds());
   const human = () => ({ type: 'negate', children: [{ type: 'is_ai_controlled' }] });
   const answer = (id, text, x = {}) => ({ id, text, preview: '', ...x });
-  const emptyEvent = id => ({ schema_version: 1, id, start: 'start', entry: { scope: 'faction' }, steps: { start: { kind: 'choice', title: '', text: '', choices: [] } } });
+  function eventFrom(id, key = 'empty', entry = {}) {
+    const t = Templates.find(x => x.key === key), ev = { schema_version: 1, id, start: 'start', entry: { scope: 'faction', ...entry }, steps: t.steps() };
+    if (t.scope) { C.setScope(ev, t.scope); ev.entry.chance = 100; }
+    Object.entries(t.months || {}).forEach(([n, m]) => C.setMonths(ev, n, ...m));
+    return ev;
+  }
+  /* Empty or a skeleton to fill in. */
+  function templateBox() {
+    const box = h('div', null, h('div.lbl', null, 'Start with'), h('div.tpl', { role: 'radiogroup', 'aria-label': 'Start with' }, Templates.map((t, i) =>
+      h('label.opt', null, h('input', { type: 'radio', name: 'evtpl', value: t.key, checked: !i }), h('span', null, t.name, h('small', null, t.about))))),
+      h('p.hint', { style: 'margin-top:0' }, 'Empty gives you one blank decision. The others give you the steps, and you write the texts.'));
+    return [box, () => box.querySelector(':checked').value];
+  }
   function newEvent() {
     const used = P.events.map(e => C.evTitle(e.data)); let def = 'New Event'; for (let i = 2; used.includes(def); i++) def = 'New Event ' + i;
     const name = h('input', { placeholder: def, oninput: () => { ctitle.placeholder = name.value.trim() || def; } });
@@ -1653,14 +1768,15 @@ const Examples = (() => {
     const which = h('select', { onchange: () => show() }, h('option', { value: '' }, 'A new chain'), old.map((c, i) => h('option', { value: i }, 'Add to: ' + (c.title || c.id))));
     const fresh = h('div.two', null, lab('Chain title', ctitle), lab('Number of chapters', count, h('p.hint', null, 'You can change this later.')));
     const more = h('div.group', { style: 'margin:0 0 12px 6px' }, old.length ? lab('Which chain?', which) : null, fresh), ok = h('button.primary', { onclick: () => create() });
-    const show = () => { const add = chain.checked && which.value !== ''; more.hidden = !chain.checked; fresh.hidden = add; ok.textContent = add ? 'Next' : 'Create event'; };
+    const [tpl, tplKey] = templateBox();
+    const show = () => { const add = chain.checked && which.value !== ''; tpl.hidden = add; more.hidden = !chain.checked; fresh.hidden = add; ok.textContent = add ? 'Next' : 'Create event'; };
     const create = () => {
       const title = name.value.trim() || def;
       if (chain.checked && which.value !== '') {
         const c = old[which.value], told = chainEvents(c.id).flatMap(e => C.chaptersOf(e.data)); let ch = 1; while (told.includes(ch)) ch++;
         d.close(); return newChapter(c, ch, name.value.trim());
       }
-      const ev = emptyEvent(freshId(title)), id = C.uid(), n = Math.round(Number(count.value)); d.close();
+      const ev = eventFrom(freshId(title), tplKey()), id = C.uid(), n = Math.round(Number(count.value)); d.close();
       ev.steps[ev.start].title = title;
       if (chain.checked) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), old.map(c => c.id)), title: ctitle.value.trim() || title, chapters: n >= 1 ? n : 2 };
       edit(() => { P.events.push({ uid: id, data: ev, auto: true }); sel = { view: 'event', uid: id, node: ev.start, choice: null }; tab = 'edit'; }); fit();
@@ -1668,7 +1784,7 @@ const Examples = (() => {
     };
     const opt = (r, t, sub) => h('label.opt', null, r, h('span', null, t, h('small', null, sub)));
     const d = dialog('New event', h('div', null, lab('Event title', name),
-      h('div', { role: 'radiogroup', 'aria-label': 'Kind of event', style: 'margin-bottom:12px' }, opt(single, 'Single event', 'One story that stands on its own.'), opt(chain, 'Chain', 'A longer story told by several events, one per chapter.')), more,
+      h('div', { class: 'tpl', role: 'radiogroup', 'aria-label': 'Kind of event', style: 'margin-bottom:12px' }, opt(single, 'Single event', 'One story that stands on its own.'), opt(chain, 'Chain', 'Several events, one per chapter.')), more, tpl,
       h('p.hint', null, 'New to this? ', h('button.link', { onclick: () => { d.close(); examplesDialog(); } }, 'Look at an example'))),
     [h('button', { onclick: () => d.close() }, 'Cancel'), ok]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); create(); } };
@@ -1709,13 +1825,13 @@ const Examples = (() => {
     if (fresh) { s.title = ''; s.text = ''; }
   }
   /* Makes the event for chapter ch. With an answer given, only empires that picked it get the event. */
-  function addChapter(ev, c, ch, title) {
+  function addChapter(ev, c, ch, title, tpl) {
     const id = C.uid();
     edit(() => {
       const nid = freshId(C.slug(title, '') || ev.id.replace(/_part_?\d+$/, '') + '_part' + ch);
       if (!ev.chain) ev.chain = { id: C.unique(C.slug(ev.id + '_chain'), chains().map(x => x.id)), title: C.evTitle(ev), chapters: 1 };
       ev.chain.chapters = Math.max(ev.chain.chapters || 1, ch); syncChain(ev.chain);
-      const n = emptyEvent(nid); n.entry = { scope: 'faction', chance: 100 };
+      const n = eventFrom(nid, tpl, { chance: 100 });
       n.chain = clone(ev.chain); n.steps.start = { ...n.steps.start, ...(ch > 1 ? { chapter: ch } : {}), title: title || `${C.evTitle(ev)}, part ${ch}` };
       P.events.push({ uid: id, data: n, auto: true }); if (c) C.link(P.events, { uid: P.events.find(e => e.data === ev).uid, ev, c }, P.events[P.events.length - 1]);
       sel = { view: sel.view === 'all' ? 'all' : 'chain', uid: id, node: 'start', choice: null }; tab = 'edit';
@@ -1731,9 +1847,10 @@ const Examples = (() => {
     // Next to an existing event, start with an answer that leads nowhere yet.
     const twin = evs.some(e => C.chapterOf(e.data) === ch), free = twin ? answers.findIndex(a => !a.c.next && !C.linksFrom(P.events, evs.find(e => e.data === a.data).uid, a.c).length) : -1;
     if (free >= 0) from.value = free;
-    const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def); };
+    const [tpl, tplKey] = templateBox();
+    const go = () => { const a = from.value === '' ? null : answers[from.value]; d.close(); addChapter(a ? a.data : (before[0] || evs[0]).data, a && a.c, ch, name.value.trim() || def, tplKey()); };
     const d = dialog(twin ? `Another chapter ${ch}` : `Create chapter ${ch}`, h('div', null, twin ? h('p', null, `Give each answer its own chapter ${ch}. The player gets the one their answer leads to.`) : null, h('label.f', null, h('span', null, 'Event title'), name),
-      ch > 1 ? h('label.f', null, h('span', null, 'Which answer leads here?'), from, h('p.hint', null, answers.length ? 'Only empires that picked this answer get the new event.' : 'The earlier chapters have no answers yet, so the event can start by itself. Add an answer there first to link them.')) : null),
+      ch > 1 ? h('label.f', null, h('span', null, 'Which answer leads here?'), from, h('p.hint', null, answers.length ? 'Only empires that picked this answer get the new event.' : 'The earlier chapters have no answers yet, so the event can start by itself. Add an answer there first to link them.')) : null, tpl),
     [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create event')]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } };
     name.focus();

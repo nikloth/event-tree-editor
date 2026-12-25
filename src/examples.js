@@ -9,7 +9,7 @@ const Examples = (() => {
   const lamps = { id: 'example_lamps', title: 'The Lamplighters', chapters: 2 }, site = { site: { required: true } };
   return [
     {
-      key: 'decision', name: 'One decision', about: 'The simplest event: one question, two answers and an ending.',
+      key: 'decision', group: 'Basics', name: 'One decision', about: 'The simplest event: one question, two answers and an ending.',
       shows: 'An answer with a reward, a free default answer, and a rule that only human players get it.',
       events: [{
         schema_version: 1, id: 'example_drifting_cargo', start: 'found',
@@ -23,7 +23,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'branching', name: 'Branching story', about: 'One event with several paths, a wait and three endings.',
+      key: 'branching', group: 'Basics', name: 'Branching story', about: 'One event with several paths, a wait and three endings.',
       shows: 'Costs, a second decision after half a year, two answers that share an ending, and an event that waits until the second year.',
       events: [{
         schema_version: 1, id: 'example_silent_station', start: 'signal',
@@ -45,7 +45,67 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'expedition', name: 'Risky survey', about: 'One event: a science ship finds something, stays to work on it, and chance decides if it ends well or badly.',
+      key: 'rivals', group: 'Basics', name: 'Computer empires choose', about: 'One event that every empire can get, with answers that computer empires pick more or less often.',
+      shows: 'A start during a war, how often computer empires pick each answer, and no time limit for the player. The last two come from the game itself, not from the public guide.',
+      events: [{
+        schema_version: 1, id: 'example_arms_dealer', start: 'offer',
+        entry: { scope: 'faction', chance: 100, trigger: { type: 'at_war' } },
+        steps: {
+          offer: { kind: 'choice', title: 'The Arms Dealer', text: 'A trader with no flag asks for a meeting. Wars are good for business, and {faction_name} is in one.', timeout_ticks: -1, fallback: 'refuse', choices: [
+            { id: 'buy', text: 'Buy the armour plates', preview: 'Costs 200 Energy. Gain 150 Alloy.', ai_weight: 5, costs: cost('Energy', 200), effects: [gain('Alloy', 150)], next: 'bought' },
+            { id: 'seize', text: 'Seize the cargo', preview: 'Gain 150 Alloy. Approval falls by 10.', ai_weight: 2, effects: [gain('Alloy', 150), { type: 'decrease_approval', amount: 10 }], next: 'seized' },
+            { id: 'refuse', text: 'Send the trader away', preview: 'Nothing happens.', ai_weight: 3 }] },
+          bought: { kind: 'end', title: 'Fair Trade', text: 'The plates are good. The trader leaves the same evening, towards the other side of the front.' },
+          seized: { kind: 'end', title: 'No Refunds', text: 'The cargo is yours. Pictures of the arrest are on every screen by morning.' },
+        },
+      }],
+    },
+    {
+      key: 'contact', group: 'Ways to start', name: 'Meeting another empire', about: 'One event that starts the first time an empire meets another.',
+      shows: 'A start by first contact, a cost for the better reward, and a short message.',
+      events: [{
+        schema_version: 1, id: 'example_first_words', start: 'greeting',
+        entry: { scope: 'first_contact', trigger: human },
+        steps: {
+          greeting: { kind: 'choice', title: 'First Words', text: 'For the first time, somebody out there has answered. All of {faction_name} waits to hear what is said next.', fallback: 'listen', choices: [
+            { id: 'celebrate', text: 'Declare a day of celebration', preview: 'Costs 100 Food. Approval rises by 15.', costs: cost('Food', 100), effects: [{ type: 'increase_approval', amount: 15 }], next: 'party' },
+            { id: 'listen', text: 'Record everything', preview: 'Gain 100 Science.', effects: [gain('Science', 100), { type: 'notify', text: 'Every word of the first contact is now on record.' }] }] },
+          party: { kind: 'end', title: 'Not Alone', text: 'The lights stay on all night, from the capital to the smallest outpost.' },
+        },
+      }],
+    },
+    {
+      key: 'colony', group: 'Ways to start', name: 'Founding a colony', about: 'One event that starts when an empire founds a colony.',
+      shows: 'A start by a new colony, the name of the planet in the text, and a wait before the ending.',
+      events: [{
+        schema_version: 1, id: 'example_first_harvest', start: 'landing',
+        entry: { scope: 'colony_founded', trigger: human },
+        steps: {
+          landing: { kind: 'choice', title: 'First Harvest', text: 'The settlers on {planet_name} have one field ready before winter. They ask what they should plant.', fallback: 'grain', choices: [
+            { id: 'grain', text: 'Plant food', preview: 'Gain 150 Food after half a year.', next: 'grain_grows' },
+            { id: 'flowers', text: 'Plant flowers from home', preview: 'Stability rises by 5 after half a year.', next: 'flowers_grow' }] },
+          grain_grows: { kind: 'wait', ticks: 360, next: 'full' },
+          flowers_grow: { kind: 'wait', ticks: 360, next: 'bloom' },
+          full: { kind: 'end', title: 'Full Stores', text: 'The first harvest on {planet_name} is in, and there is enough to share.', effects: [gain('Food', 150)] },
+          bloom: { kind: 'end', title: 'In Bloom', text: 'There is colour on {planet_name} now. More settlers unpack for good.', effects: [{ type: 'increase_stability', amount: 5 }] },
+        },
+      }],
+    },
+    {
+      key: 'again', group: 'Ways to start', name: 'An event that returns', about: 'One event about a planet that can happen again after two years.',
+      shows: 'A check for each planet, a repeat with a pause of two years, and a rule that the empire owns three planets.',
+      events: [{
+        schema_version: 1, id: 'example_storm_season', start: 'storm',
+        entry: { scope: 'planet', chance: 20, repeat: 'repeatable', cooldown_ticks: 1440, trigger: { type: 'all', children: [human, { type: 'planet_count_at_least', count: 3 }] } },
+        steps: {
+          storm: { kind: 'choice', title: 'Storm Season', text: 'The sky over {planet_name} has turned dark. The harbour can be closed in time, but only just.', fallback: 'wait', choices: [
+            { id: 'close', text: 'Close the harbour', preview: 'Costs 75 Minerals. Approval rises by 5.', costs: cost('Minerals', 75), effects: [{ type: 'increase_approval', amount: 5 }] },
+            { id: 'wait', text: 'Hope it passes', preview: 'Stability falls by 5.', effects: [{ type: 'decrease_stability', amount: 5 }] }] },
+        },
+      }],
+    },
+    {
+      key: 'expedition', group: 'Science ships', name: 'Risky survey', about: 'One event: a science ship finds something, stays to work on it, and chance decides if it ends well or badly.',
       shows: 'A start by survey, work for a science ship, a result that depends on chance, and endings that give something. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_buried_archive', start: 'signal',
@@ -70,7 +130,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'chain', name: 'Two-part story', about: 'Two events, where an answer in the first unlocks the second.',
+      key: 'chain', group: 'Chains', name: 'Two-part story', about: 'Two events, where an answer in the first unlocks the second.',
       shows: 'A flag that remembers the answer, and a chain that joins both events as chapters. Look at it under All events.',
       events: [{
         schema_version: 1, id: 'example_envoy_part1', start: 'stranded',
@@ -95,7 +155,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'sequels', name: 'Two different sequels', about: 'Three events, where each answer in the first leads to its own chapter 2.',
+      key: 'sequels', group: 'Chains', name: 'Two different sequels', about: 'Three events, where each answer in the first leads to its own chapter 2.',
       shows: 'Two flags that lead to two different events, both chapter 2, and an answer that ends the whole story. Look at it under Whole chain.',
       events: [{
         schema_version: 1, id: 'example_sleepers_part1', start: 'found',
@@ -128,7 +188,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'lamps', name: 'Collect two of three', about: 'Four events: science ships search for three old lamps, and finding any two of them starts the finale.',
+      key: 'lamps', group: 'Science ships', name: 'Collect two of three', about: 'Four events: science ships search for three old lamps, and finding any two of them starts the finale.',
       shows: 'Endings that start the next chapter, a finale that needs two of three finds, a step that depends on the origin of the empire, and bonuses every month. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_lamps_ice', start: 'found', entry: survey('Arctic', 'example_lamps_ice_lit'), chain: lamps, variables: { melting: 0 }, targets: site,
