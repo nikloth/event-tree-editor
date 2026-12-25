@@ -199,6 +199,7 @@ const Parts = (() => {
     fxButtons(fx, 'glow').forEach(n => { const [R, G, B] = fxColor(fx.glowColor); set('MainMenu', n, { GlowSpread: fxn.size, GlowR: R, GlowG: G, GlowB: B, GlowA: fxn.strength / 100 }); });
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
+    if (d.nofade) set('MainMenu', 'main_menu_navigation', { GradientMode: 0, GradientA: 0 });
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });

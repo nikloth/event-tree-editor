@@ -220,6 +220,7 @@ const { C, Parts, Techs, Blueprints } = new Function(src('core.js') + src('techs
     }),
     ok('the main menu can be plain text without boxes', async (p, t) => {
       await t.mod('Plain', 'interface'); await t.tab('menu'); await p.locator('[data-k="p.textonly"]').click(); await p.locator('[data-k="p.bare"]').check(); await p.mouse.move(5, 5); await p.locator('#lookscreen').scrollIntoViewIfNeeded(); await t.shot('plain'); for (const n of ['load', 'continue', 'quit']) assert.deepEqual(await p.locator(`#lookscreen [data-mi=button_${n}]`).evaluate(e => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopWidth, c.color]; }), ['rgba(0, 0, 0, 0)', '0px', 'rgb(255, 255, 255)']); assert.equal(await p.locator('#lookscreen .ms').count(), 0);
+      assert.equal(await p.locator('.rail.fade').count(), 1); await p.locator('[data-k="p.nofade"]').check(); assert.equal(await p.locator('.rail.fade').count(), 0); { const n = JSON.parse(read(await t.zip(), /menu\.json/)).Prefabs.MainMenu.main_menu_navigation; assert.deepEqual(n, { GradientMode: 0, GradientA: 0 }); }
       const z = await t.zip(), m = JSON.parse(read(z, /menu\.json/)).Prefabs.MainMenu, s = read(z, /style\.claystyle/); assert.deepEqual(m.main_menu_version_row, { Remove: true }); assert.match(s, /MenuRail:\n    Background: "#00000000"/); assert.match(s, /MenuItemDanger:[^]*EdgeBorder: \[0, 0, 0, 0\]/); assert.equal(await t.red(), 0);
     }),
     ok('things in the preview can be selected, deleted and duplicated', async (p, t) => {

@@ -249,3 +249,4 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 .ce.kd{cursor:pointer}.ce.kd:hover:not(.picked){outline:1px dashed #dbe4ea;outline-offset:2px}.ce.kd.picked{outline-offset:2px}.mi.kdon{outline:2px solid #4bb8d1;outline-offset:-2px}
 @supports(corner-shape:bevel){.scr.cutc .mi.glow{clip-path:none;border-radius:0 var(--cut) 0 var(--cut);corner-shape:bevel}}
 .kinds .sample{white-space:normal;text-align:center}
+.rail.fade::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(transparent,#00000069);pointer-events:none}
