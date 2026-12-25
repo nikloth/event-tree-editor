@@ -150,7 +150,7 @@ const Parts = (() => {
   const fxButtons = (fx, k) => fx[k] === 'all' ? MENU_BUTTONS : fx[k] === 'one' ? ['button_continue'] : fx[k] === 'some' ? MENU_BUTTONS.filter(n => (fx[k + 'On'] || []).includes(n)) : [];
   /* The boxes under the menu buttons: the last save, the guide and the version. */
   const MENU_BOXES = words('main_menu_continue_strip, main_menu_continue, main_menu_guide, main_menu_build_strip, main_menu_version_row, main_menu_hash_row, main_menu_engine_row');
-  const ACCENT = '#F2A03D', FX_SPEED = { slow: 0.15, '': 0.35, fast: 0.8 };
+  const ACCENT = '#D96B26', FX_SPEED = { slow: 0.15, '': 0.35, fast: 0.8 };
   /* The main menu from top to bottom. "first" is how older projects kept it. */
   const MENU_ORDER = [...MENU_BUTTONS, 'main_menu_discord'], menuOrder = d => { const l = (d.order || (d.first ? [d.first] : [])).filter((k, i, a) => MENU_ORDER.includes(k) && a.indexOf(k) === i); return [...l, ...MENU_ORDER.filter(k => !l.includes(k))]; };
   const picFile = url => ({ 'svg+xml': 'svg', ttf: 'ttf', otf: 'otf' })[/^data:\w+\/([\w+.-]+)/.exec(url)?.[1]] || 'png';
