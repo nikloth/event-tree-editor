@@ -239,3 +239,7 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 .risk{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 10px;border:1px solid var(--orange,#e79a55);border-radius:6px;background:#2a1d10}.risk span{flex:1;min-width:200px}.folderbox{padding:12px;margin-bottom:16px;border:1px solid var(--line);border-radius:8px}.folderbox .hint{margin:4px 0 10px}
 #lookscreen:focus{outline:none}
 .acts{text-align:right}@media(min-width:700px){.acts{white-space:nowrap}}
+.scr.menu.hv .mi:not(.sel):not(.quit):hover{background:var(--hv)!important}.scr.menu.hvs .mi.sel:hover{background:var(--hvs)!important}.scr.menu.hvq .mi.quit:hover{background:var(--hvq)!important}
+.which{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:12px}.which label{display:flex;align-items:center;gap:6px;color:var(--text);min-height:26px}
+.scr.menu .mi.quit{border-width:var(--mqw,1px);background:var(--mqbg,transparent);border-color:var(--mqln,#26313a)}.scr.menu .mh,.scr.menu .mf{background:var(--rail,#07080ad9)}
+.scr.menu .mh,.scr.menu .mf,.scr.menu .rail{border-width:var(--rlw)}

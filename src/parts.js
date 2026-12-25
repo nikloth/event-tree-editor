@@ -146,6 +146,10 @@ const Parts = (() => {
   const elementLines = (m, cut) => { if (m.Remove) return { Remove: true }; const { Round, Glow, Line, ...o } = m; if (Round != null) Object.assign(o, corners(Round, cut)); if (Line != null) for (const k of ['Top', 'Right', 'Bottom', 'Left']) o['Border' + k] = Line; if (Glow) { const [R, G, B] = part4(Glow); Object.assign(o, { GlowSpread: 18, GlowR: R, GlowG: G, GlowB: B, GlowA: 1 }); } return o; };
   const roundable = o => o.n && (o.t === 2 || o.t === 7 || (!o.t && o.b?.every(Boolean))), eachEl = (o, fn) => { fn(o); (o.c || []).forEach(k => eachEl(k, fn)); };
   const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
+  /* The buttons with an effect: every one, only Continue, or the chosen ones. */
+  const fxButtons = (fx, k) => fx[k] === 'all' ? MENU_BUTTONS : fx[k] === 'one' ? ['button_continue'] : fx[k] === 'some' ? MENU_BUTTONS.filter(n => (fx[k + 'On'] || []).includes(n)) : [];
+  /* The boxes under the menu buttons: the last save, the guide and the version. */
+  const MENU_BOXES = words('main_menu_continue_strip, main_menu_continue, main_menu_guide, main_menu_build_strip, main_menu_version_row, main_menu_hash_row, main_menu_engine_row');
   const ACCENT = '#F2A03D', FX_SPEED = { slow: 0.15, '': 0.35, fast: 0.8 };
   /* The main menu from top to bottom. "first" is how older projects kept it. */
   const MENU_ORDER = [...MENU_BUTTONS, 'main_menu_discord'], menuOrder = d => { const l = (d.order || (d.first ? [d.first] : [])).filter((k, i, a) => MENU_ORDER.includes(k) && a.indexOf(k) === i); return [...l, ...MENU_ORDER.filter(k => !l.includes(k))]; };
@@ -184,10 +188,11 @@ const Parts = (() => {
     const all = {}, set = (w, n, o) => { all[w] = all[w] || {}; all[w][n] = { ...all[w][n], ...o }; };
     const all0 = d.shape === 'square' ? 0 : d.round; // square takes away the cut corners the game has
     if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(all0, cut))); }
-    const fx = d.fx || {}, fxOn = v => v === 'all' ? MENU_BUTTONS : v === 'one' ? ['button_continue'] : [], fxColor = c => part4(/^#[0-9a-f]{6}/i.test(c || '') ? c : /^#[0-9a-f]{6}/i.test(d.accent || '') ? d.accent : ACCENT);
-    fxOn(fx.trace).forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: 2, BorderTraceSpeed: FX_SPEED[fx.speed] || FX_SPEED[''], BorderTraceLength: 0.18, BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
-    fxOn(fx.glow).forEach(n => { const [R, G, B] = fxColor(fx.glowColor); set('MainMenu', n, { GlowSpread: 14, GlowR: R, GlowG: G, GlowB: B, GlowA: 0.8 }); });
+    const fx = d.fx || {}, fxColor = c => part4(/^#[0-9a-f]{6}/i.test(c || '') ? c : /^#[0-9a-f]{6}/i.test(d.accent || '') ? d.accent : ACCENT);
+    fxButtons(fx, 'trace').forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: 2, BorderTraceSpeed: FX_SPEED[fx.speed] || FX_SPEED[''], BorderTraceLength: 0.18, BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
+    fxButtons(fx, 'glow').forEach(n => { const [R, G, B] = fxColor(fx.glowColor); set('MainMenu', n, { GlowSpread: 14, GlowR: R, GlowG: G, GlowB: B, GlowA: 0.8 }); });
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
+    if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
@@ -358,6 +363,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { MENU_BUTTONS, fxButtons, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();
