@@ -68,8 +68,8 @@ const Parts = (() => {
       hive: look('Alien hive', 'Acid green over dark flesh. Something moved.', '#C6F03C', ['#140B12', '#1E111B', '#2C1828', '#6A3560', '#F6E9F2', '#C4A3BB', '#17200A', '#4A2242'], { round: 26 }),
       warm: look('Warm and round', 'Warm greys, clay accents and soft corners.', '#D97757', ['#1F1E1D', '#262624', '#30302E', '#4A4843', '#F5F4EF', '#B0AEA5', '#1F1E1D', '#4A3228'], { round: 16 }), glacier: look('Glacier', 'Deep blue glass.', '#7CC7F2', ['#0A1420', '#0F1D2D', '#16293D', '#2C4A66', '#E6F2FB', '#9DB8CE', '#0A1420', '#1D4059'], { round: 8 }),
       garden: look('Garden', 'Green, calm and a little overgrown.', '#8CCB6B', ['#0F1812', '#152219', '#1D3022', '#38563F', '#EDF5E6', '#A8BFA5', '#0F1812', '#2B4A2A'], { round: 12 }), royal: look('Royal', 'Purple and gold, with angular titles.', '#E3B95B', ['#150F22', '#1D1530', '#291E42', '#4F3D78', '#F4ECFF', '#B8A9D4', '#1D1530', '#47326B'], { round: 4, font: 'ChakraPetch-SemiBold' }),
-      ember: look('Ember', 'Red alert: dark metal with cut corners.', '#FF5A3C', ['#120808', '#1B0D0C', '#291412', '#5E2B25', '#FFEDE8', '#CDA39B', '#160807', '#4B1C15'], { round: 12, shape: 'cut', font: 'ChakraPetch-SemiBold' }), terminal: look('Retro terminal', 'Green letters on black, like an old ship computer.', '#5CFF8F', ['#000000', '#020A05', '#06150B', '#1F6B3A', '#A8FFC4', '#63B981', '#001A08', '#0C3A1C'], { font: 'IBMPlexMono-SemiBold', font2: 'IBMPlexMono-Regular' }),
-      contrast: look('High contrast', 'Black, white and yellow. Easy to read.', '#FFD400', ['#000000', '#000000', '#141414', '#FFFFFF', '#FFFFFF', '#E0E0E0', '#000000', '#4A3F00'], {}) };
+      ember: look('Ember', 'Red alert: dark metal with cut corners.', '#FF5A3C', ['#120808', '#1B0D0C', '#291412', '#5E2B25', '#FFEDE8', '#CDA39B', '#160807', '#4B1C15'], { round: 12, shape: 'cut', font: 'ChakraPetch-SemiBold' }), terminal: look('Retro terminal', 'Green letters on black, like an old ship computer.', '#5CFF8F', ['#000000', '#020A05', '#06150B', '#1F6B3A', '#A8FFC4', '#63B981', '#001A08', '#0C3A1C'], { shape: 'square', font: 'IBMPlexMono-SemiBold', font2: 'IBMPlexMono-Regular' }),
+      contrast: look('High contrast', 'Black, white and yellow. Easy to read.', '#FFD400', ['#000000', '#000000', '#141414', '#FFFFFF', '#FFFFFF', '#E0E0E0', '#000000', '#4A3F00'], { shape: 'square' }) };
   })();
   const MAP_ICONS = words('science-ship, constructor, colony-ship, corvette, destroyer, battleship, mothership, freighter, fleet, outpost, shipyard, mining-station, research-station, capital-planet, colonized-planet, habitable-planet, gas-giant, space-creature');
   const CORNERS = { 0: 'Top left', 1: 'Top', 2: 'Top right', 3: 'Left', 4: 'Middle', 5: 'Right', 6: 'Bottom left', 7: 'Bottom', 8: 'Bottom right' };
@@ -152,9 +152,9 @@ const Parts = (() => {
   function panelFile(p, x, i) {
     const [pre, camel] = names(p), n = x.data.panels[i], id = `${pre}_box${i + 1}`, a = n.at || 0, off = (v, k) => k === 2 ? -v : v, fit = { WidthKind: 0, HeightKind: 0 };
     return { Name: `${camel}Box${i + 1}`, Root: { Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16,
-      ...(n.bg ? { Background: n.bg } : {}), ...(n.line ? { BorderColor: n.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(n.round ?? x.data.round ?? 0, x.data.shape === 'cut'),
+      ...(n.bg ? { Background: n.bg } : {}), ...(n.line ? { BorderColor: n.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(n.round ?? (x.data.shape === 'square' ? 0 : x.data.round ?? 0), x.data.shape === 'cut'),
       Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, big = t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, color = t.color ? { TextColor: t.color } : {}, act = t.action ? { ActionId: t.action } : {};
-        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...corners(x.data.round || 0, x.data.shape === 'cut') };
+        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...corners(x.data.shape === 'square' ? 0 : x.data.round || 0, x.data.shape === 'cut') };
         if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
         if (t.t === 'line') return { ...o, Type: 0, Background: t.color || '#3D4C55', WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 };
         return { ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...big, ...color, ...(n.w ? { WidthKind: 1 } : {}) }; }) } };
@@ -172,7 +172,8 @@ const Parts = (() => {
     if (style) out.push([`UI/Styles/${pre}_style.claystyle`, style]);
     // ---- the layout files. Later lines win: the shape of everything, then what was set for one part.
     const all = {}, set = (w, n, o) => { all[w] = all[w] || {}; all[w][n] = { ...all[w][n], ...o }; };
-    if (d.round) { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(d.round, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(d.round, cut))); }
+    const all0 = d.shape === 'square' ? 0 : d.round; // square takes away the cut corners the game has
+    if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(all0, cut))); }
     if (d.first && !(d.hide || []).includes(d.first) && d.first !== 'button_continue') set('MainMenu', d.first, { Before: 'button_continue' });
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
@@ -183,7 +184,7 @@ const Parts = (() => {
     // ---- panels and pictures
     const docs = {};
     if (d.panel) {
-      out.push([`UI/Prefabs/${camel}Panel.clayprefab`, json({ Name: camel + 'Panel', Root: { Name: pre + '_panel', Type: 0, StyleRole: 'Pane', ...place(d.panelCorner, 60, 60), WidthKind: 0, HeightKind: 0, PadLeft: 16, PadRight: 16, PadTop: 12, PadBottom: 12, ...(d.round ? corners(d.round, cut) : {}), Children: [{ Name: pre + '_panel_text', Type: 1, Text: d.panel, StyleRole: 'Heading', WidthKind: 0, HeightKind: 0, BgA: 0 }] } })]);
+      out.push([`UI/Prefabs/${camel}Panel.clayprefab`, json({ Name: camel + 'Panel', Root: { Name: pre + '_panel', Type: 0, StyleRole: 'Pane', ...place(d.panelCorner, 60, 60), WidthKind: 0, HeightKind: 0, PadLeft: 16, PadRight: 16, PadTop: 12, PadBottom: 12, ...(all0 ? corners(all0, cut) : {}), Children: [{ Name: pre + '_panel_text', Type: 1, Text: d.panel, StyleRole: 'Heading', WidthKind: 0, HeightKind: 0, BgA: 0 }] } })]);
       docs.Campaign = [camel + 'Panel'];
     }
     (d.panels || []).forEach((n, i) => { const f = panelFile(p, me, i); out.push([`UI/Prefabs/${f.Name}.clayprefab`, json(f)]); (docs[n.screen] = docs[n.screen] || []).push(f.Name); });

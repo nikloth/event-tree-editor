@@ -212,3 +212,5 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 .lookbox .seg{flex:none}.lookbox select[data-k="look.wins"]{width:auto;min-width:0;flex:0 1 220px}.looks button{white-space:normal;line-height:1.2}
 .ce.own{cursor:grab;touch-action:none}.ce.own>.grip{position:absolute;top:0;right:0;z-index:2;opacity:0}.ce.own:hover{outline:1px dashed #dbe4ea}.ce.own>.grip:focus-visible{opacity:1}
 .extabs.sub{margin-top:-4px}.extabs.sub button{font-size:13px;padding:4px 10px}.extabs[hidden]{display:none}
+.lookform .styles{width:100%;table-layout:fixed}.lookform .styles thead td{width:36%}.lookform .styles td,.lookform .styles th{padding-right:2px;overflow-wrap:anywhere}.lookform .swatch.small{width:30px;flex:none}.lookform .styles .x{padding:2px 5px}.lookform .pitem .line{flex-wrap:wrap}.lookform input,.lookform select{min-width:0}
+.found.game{border:0;background:none}
