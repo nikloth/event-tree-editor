@@ -56,6 +56,22 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
     await card(D).locator('.t').click(); await btn('Move down').click(); await p.getByRole('heading', { name: 'Answer 3 of 3' }).waitFor(); assert.equal(await p.getByLabel('What the player clicks').inputValue(), D); await btn('Move up').click(); await btn('Move up').click(); await p.getByRole('heading', { name: 'Answer 1 of 3' }).waitFor();
     const ev = await json(); assert.deepEqual(ev.steps[ev.start].choices.map(c => c.text), [D, A, B]); assert.equal(ev.steps[ev.start].fallback, fb); assert.deepEqual(ev.steps[ev.start].choices.find(c => c.text === B), was.steps[was.start].choices.find(c => c.text === B));
   });
+  await ok('a chapter can be deleted: the later ones move up and no old links stay', async () => {
+    await btn('Examples').click(); await p.locator('dialog').getByRole('tab', { name: 'Chains' }).click(); await p.locator('dialog .pick', { hasText: 'Two-part story' }).click(); await p.locator('#side .chain').waitFor();
+    const nums = () => p.locator('#side .chrow:not(:has(.addch)) .chno').allInnerTexts(), rows = p.locator('#side .chrow [data-ev]'), all = () => p.evaluate(() => document.querySelector('#side').innerText); assert.deepEqual(await nums(), ['1', '2']);
+    await btn('+ Add chapter').click(); await p.getByLabel('Event title').fill('Part Three'); await btn('Create event').click(); assert.deepEqual(await nums(), ['1', '2', '3']);
+    await rows.nth(1).click(); await p.getByRole('button', { name: 'Delete chapter 2', exact: true }).waitFor(); await shot('del-chapter'); await p.getByRole('button', { name: /^Delete chapter 2: / }).click(); await p.getByText(/^Chapter 2 deleted\. Nothing starts “Part Three” now/).waitFor();
+    assert.deepEqual(await nums(), ['1', '2']); assert.doesNotMatch(await all(), /is empty/); await rows.nth(1).click(); let ev = await json(); assert.equal(ev.steps[ev.start].chapter, 2); assert.equal(ev.chain.chapters, 2);
+    await rows.first().click(); ev = await json(); assert.equal(ev.chain.chapters, 2); assert.doesNotMatch(JSON.stringify(ev), /set_flag/);
+    await p.getByRole('button', { name: 'Undo', exact: true }).click(); await p.getByRole('button', { name: 'Undo', exact: true }).waitFor(); assert.deepEqual(await nums(), ['1', '2', '3']); assert.match(JSON.stringify(await json()), /set_flag/);
+    await rows.first().click(); await p.getByLabel('Chapters in total').fill('5'); await p.getByRole('button', { name: 'Remove empty chapter 4' }).click(); assert.deepEqual(await nums(), ['1', '2', '3', '4']); await shot('gap-remove'); await p.getByRole('button', { name: 'Remove empty chapter 4' }).click(); assert.deepEqual(await nums(), ['1', '2', '3']);
+    await rows.first().click(); await p.locator('#panel').getByRole('button', { name: 'Delete chapter 1' }).click(); assert.deepEqual(await nums(), ['1', '2']); await rows.first().click(); ev = await json(); assert.equal(ev.steps[ev.start].chapter, undefined); assert.equal(ev.chain.chapters, 2);
+  });
+  await ok('one of two events for a chapter can go without changing the numbers', async () => {
+    await btn('Examples').click(); await p.locator('dialog .pick', { hasText: 'Two different sequels' }).click(); await p.locator('#side .chrow').nth(2).waitFor(); await p.locator('#side .chrow [data-ev]').nth(1).click();
+    await p.locator('#panel').getByRole('button', { name: 'Delete event' }).click(); await p.getByText('Event deleted.').waitFor(); assert.deepEqual(await p.locator('#side .chrow:not(:has(.addch)) .chno').allInnerTexts(), ['1', '2']); const ev = await (await p.locator('#side .chrow [data-ev]').nth(1).click(), json()); assert.equal(ev.chain.chapters, 2);
+    await p.locator('#tab-problems').click(); assert.doesNotMatch(await p.locator('#panel').innerText(), /cannot start/);
+  });
   await ok('no errors in the page', async () => assert.deepEqual(errors, []));
   console.log(passed, 'passed'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

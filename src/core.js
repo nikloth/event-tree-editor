@@ -360,6 +360,25 @@ const Core = (() => {
 
   /* All chapters an event tells: the one it opens in, and any a later step moves on to. */
   const chaptersOf = ev => [...new Set([chapterOf(ev), ...Object.values(ev.steps).map(s => s.chapter).filter(posInt)])].sort((a, b) => a - b);
+  /* Takes chapters out of a chain and moves the later ones up, so no number is missing. */
+  function dropChapters(events, id, gone) {
+    const now = n => n - gone.filter(g => g < n).length;
+    events.filter(e => e.data.chain?.id === id).forEach(({ data }) => {
+      const ch = data.chain;
+      for (const f of ['labels', 'hints']) if (Array.isArray(ch[f])) ch[f] = ch[f].filter((_, i) => !gone.includes(i + 1));
+      if (posInt(ch.chapters)) ch.chapters = Math.max(1, ch.chapters - gone.filter(g => g <= ch.chapters).length);
+      Object.entries(data.steps).forEach(([n, s]) => { if (posInt(s.chapter)) { s.chapter = now(s.chapter); if (s.chapter === 1 && n === data.start) delete s.chapter; } });
+    });
+  }
+  /* Chapters that only these events tell. */
+  const chaptersOnlyIn = (events, evs, id) => { const told = l => l.filter(e => e.data.chain?.id === id).flatMap(e => chaptersOf(e.data)), rest = told(events.filter(e => !evs.includes(e))); return [...new Set(told(evs))].filter(n => !rest.includes(n)); };
+  /* Deletes events with the links into them, and the chapters that are empty after that. Returns what is left, and the events that nothing starts any more. */
+  function dropEvents(events, evs) {
+    const rest = events.filter(e => !evs.includes(e)), had = rest.filter(e => linksInto(events, e).length);
+    evs.forEach(e => settersOf(rest).filter(a => sets(a.c).some(f => wants(e.data).includes(f))).forEach(a => { if (linksFrom(events, a.uid, a.c).includes(e)) unlink(events, a, e); }));
+    [...new Set(evs.map(e => e.data.chain?.id).filter(Boolean))].forEach(id => dropChapters(rest, id, chaptersOnlyIn(events, evs, id)));
+    return { events: rest, lost: had.filter(e => !linksInto(rest, e).length) };
+  }
   const evTitle = ev => ev.steps[ev.start]?.title || ev.id || 'Untitled event';
 
   /* ---- words for the player ---- */
@@ -842,5 +861,5 @@ const Core = (() => {
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
-    ordered, cleanEvent, testVersion, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
+    ordered, cleanEvent, testVersion, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
 })();

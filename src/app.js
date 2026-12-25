@@ -623,11 +623,14 @@
   /* Not needed by the game, but players see them. */
   const modGaps = () => [['author', !P.manifest.author || P.manifest.author === 'Your name'], ['description', !P.manifest.description]].filter(x => x[1]).map(x => x[0]);
   let shownEv = null;
+  const delLabel = e => { const id = e.data.chain?.id, n = id ? C.chaptersOnlyIn(P.events, [e], id) : []; return n.length ? `Delete chapter ${n.join(', ')}` : 'Delete event'; };
   function renderSide() {
     const it = (on, fn, a, b, badge, x) => h('button.item', { class: on ? 'on' : '', 'aria-current': on ? 'true' : null, onclick: fn, ...x }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
     const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && sel.view !== 'mod', x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
-    const loose = P.events.filter(e => !e.data.chain);
+    const loose = P.events.filter(e => !e.data.chain), isOpen = e => !manyEv.size && sel.uid === e.uid && sel.view !== 'mod';
+    const delBtn = e => h('button.x.evdel', { title: delLabel(e), 'aria-label': `${delLabel(e)}: ${C.evTitle(e.data)}`, onclick: () => removeEvents([e]) }, '✕');
+    const evRow = e => isOpen(e) ? h('div.evrow', null, evItem(e), delBtn(e)) : evItem(e);
     $('#modbox').replaceChildren(
       h('button.item.modcard', { 'data-k': 'moddetails', class: sel.view === 'mod' ? 'on' : '', 'aria-current': sel.view === 'mod' ? 'true' : null, title: 'Name, author, description, version and ids', onclick: openMod },
         h('span.row.nw', null, h('b.grow', null, P.manifest.name || P.folder), h('span.edit', null, 'Mod details')),
@@ -641,19 +644,19 @@
       ...chains().map(c => {
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
         // Chapters that no event tells yet, so a gap in the story is easy to see.
-        for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('button.item.gap', { onclick: () => newChapter(c, i) }, '+ Create event', h('small', null, `Chapter ${i} is empty`))]);
+        for (let i = 1; i <= Math.min(c.chapters || 0, 30); i++) if (!told.has(i)) rows.push([i, h('button.item.gap', { onclick: () => newChapter(c, i) }, '+ Create event', h('small', null, `Chapter ${i} is empty`)), 0, h('button.x.evdel', { title: `Remove empty chapter ${i}`, 'aria-label': `Remove empty chapter ${i}`, onclick: () => { edit(() => C.dropChapters(P.events, c.id, [i])); toast(`Chapter ${i} removed.`, false, true); } }, '✕')]);
         // With every chapter written, offer the next one. It raises the chain's number of chapters by itself.
         const next = Math.max(c.chapters || 0, ...told) + 1;
         if (rows.length === evs.length) rows.push([next, h('button.item.addch', { onclick: () => newChapter(c, next) }, '+ Add chapter'), 1]);
         // A second event for a chapter, for a story that splits on an earlier answer. One + for each chapter number.
         const another = {}; evs.forEach(e => { const n = C.chapterOf(e.data); if (n > 1) another[n] = e; });
-        rows.forEach((row, i) => { const e = evs[i], n = row[0]; if (e && another[n] === e) row[3] = h('button.x.twin', { title: `Another chapter ${n}`, 'aria-label': `Another chapter ${n}`, onclick: () => newChapter(c, n) }, '+'); });
+        rows.forEach((row, i) => { const e = evs[i], n = row[0]; if (e && another[n] === e) row[3] = h('button.x.twin', { title: `Another chapter ${n}`, 'aria-label': `Another chapter ${n}`, onclick: () => newChapter(c, n) }, '+'); if (e && isOpen(e)) row[4] = delBtn(e); });
         return h('section.chain', { 'aria-label': 'Chain: ' + (c.title || c.id) },
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
-          rows.sort((a, b) => a[0] - b[0]).map(([n, el, more, twin]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el, twin)));
+          rows.sort((a, b) => a[0] - b[0]).map(([n, el, more, twin, del]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el, twin, del)));
       }),
-      ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evItem),
-      ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem),
+      ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evRow),
+      ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evRow),
       h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event')), unofficial());
     // Bring an event into view when it has just been chosen, also a new one at the end of a long list.
     const now = sel.view === 'mod' ? 'mod' : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev]')?.scrollIntoView({ block: 'nearest' }); }
@@ -921,9 +924,15 @@
     edit(() => { const by = {}, on = []; m.answers.forEach(b => (by[b.step] = by[b.step] || []).push(ev.steps[b.step].choices[b.i])); for (const n in by) addAnswers(ev.steps[n], by[n]).forEach(i => on.push([n, i])); dropMany(); if (on.length > 1) many = new Set(on.map(([n, i]) => `c:${n}:${i}`)); sel = { ...sel, node: on[0][0], choice: on[0][1] }; });
     toast(`${count(m.answers.length, 'answer')} duplicated.`, false, true); return true;
   }
-  function removeMany() {
+  /* Cutting keeps the links and the place in the chain, because the events may come back. */
+  function removeEvents(evs, cut) {
+    const solo = evs.length === 1 && evs[0].data.chain?.id, nums = solo ? C.chaptersOnlyIn(P.events, evs, solo) : []; let lost = [];
+    edit(() => { if (cut) P.events = P.events.filter(e => !evs.includes(e)); else { const x = C.dropEvents(P.events, evs); P.events = x.events; lost = x.lost; } dropMany(); if (!curEv()) selectFirst(); }); fit();
+    toast((!cut && nums.length ? `Chapter ${nums.join(', ')} deleted.` : evs.length === 1 ? 'Event deleted.' : `${count(evs.length, 'event')} deleted.`) + (lost.length ? ` Nothing starts ${lost.map(e => `“${C.evTitle(e.data)}”`).join(' and ')} now, see Problems.` : ''), false, true);
+  }
+  function removeMany(cut) {
     const evs = markedEv(), ev = curEv()?.data, m = marked();
-    if (evs.length) { edit(() => { P.events = P.events.filter(e => !evs.includes(e)); dropMany(); if (!curEv()) selectFirst(); }); fit(); toast(`${count(evs.length, 'event')} deleted.`, false, true); return true; }
+    if (evs.length) { removeEvents(evs, cut === true); return true; }
     if (!ev || !(m.steps.length + m.answers.length)) return false;
     const first = m.steps.includes(ev.start), steps = m.steps.filter(n => n !== ev.start);
     if (!steps.length && !m.answers.length) { toast('The first step stays. Make another step the first one before you delete this.'); return true; }
@@ -1138,7 +1147,7 @@
       h('h3', null, 'Event'),
       idBox(ev, e),
       h('div.row', null, h('button', { title: 'Ctrl+D', onclick: () => { manyEv = new Set([e.uid]); duplicate(); } }, 'Duplicate event'),
-        h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted.', false, true); } }, 'Delete event')),
+        h('button.danger', { onclick: () => removeEvents([e]) }, delLabel(e))),
       advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, en.scope === 'survey' ? h('label.row.nw', null, h('input', { type: 'checkbox', checked: !!en.unmarked, onchange: x => edit(() => { if (x.target.checked) en.unmarked = true; else delete en.unmarked; }) }), h('span', null, 'Unmarked, like the surveys in the game itself')) : null, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
   }
 
@@ -1580,7 +1589,7 @@
       if (typing || sel.view === 'mod' && !manyEv.size && k !== 'v') return;
       if (k === 'd') return done(duplicate());
       if (k === 'v') return done(paste());
-      if ((k === 'c' || k === 'x') && !String(getSelection())) { const ok = copyMarked(); done(ok); if (ok && k === 'x') { if (clip.events && !manyEv.size) manyEv = new Set([sel.uid]); removeMany(); } return; }
+      if ((k === 'c' || k === 'x') && !String(getSelection())) { const ok = copyMarked(); done(ok); if (ok && k === 'x') { if (clip.events && !manyEv.size) manyEv = new Set([sel.uid]); removeMany(true); } return; }
       if (k === 'a' && curEv()) { done(); return mark(sel.uid, Object.keys(curEv().data.steps).map(n => 's:' + n)); }
       return;
     }

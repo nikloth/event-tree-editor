@@ -101,7 +101,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     for (let i = 0; i < 50 && !await stored(); i++) await p.waitForTimeout(50); await p.reload(); await p.locator('.node').first().waitFor(); assert.match(await p.locator('#side').innerText(), /The payoff|Silent|Opening/);
   });
   await ok('restore a backup', async () => {
-    await btn('Delete event').click(); await saved(); await btn('Backups').click(); await p.locator('dialog table').waitFor(); await shot('backups');
+    await p.locator('#panel').getByRole('button', { name: /^Delete (event|chapter)/ }).click(); await saved(); await btn('Backups').click(); await p.locator('dialog table').waitFor(); await shot('backups');
     await p.locator('tr', { hasText: 'Saved' }).getByRole('button', { name: 'Restore' }).click(); await p.waitForFunction(() => document.querySelectorAll('#side .item:not(.addch,.gap)').length === 3);
   });
   await ok('open the project file as a copy; re-import the ZIP (also deflated)', async () => {
@@ -178,7 +178,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     assert.equal(await shown(), '■ Whole story ends'); await btn('Play event').click(); await p.locator('.ga button', { hasText: 'Go north' }).click();
     await btn('Back one step').click(); await p.locator('.ga button', { hasText: 'Go south' }).click(); assert.equal(await p.locator('.nextch').count(), 0); assert.match(await p.locator('#panel').innerText(), /Chapter 2: Beta does not start/);
     await btn('See what starts it').click(); assert.equal(await p.locator('.linkrow').count(), 1);
-    for (const t of ['Gamma', 'Beta', 'Alpha']) { await p.locator('#side .item', { hasText: t }).click(); await btn('Delete event').click(); }
+    for (const t of ['Gamma', 'Beta', 'Alpha']) { await p.locator('#side .item', { hasText: t }).click(); await p.locator('#panel').getByRole('button', { name: /^Delete (event|chapter)/ }).click(); }
   });
   await ok('core: unique ids rename every use and leave foreign flags alone', async () => {
     const o = await p.evaluate(() => {
@@ -350,7 +350,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Undo').click(); await btn('Undo').click(); await btn('Start rules').first().click(); await is(id);
     await btn('Mod details', false).click(); const f = p.locator('[data-k=prefix]'), pre = await f.inputValue(); await f.fill('test_author'); await p.keyboard.press('Tab');
     await p.getByRole('button', { name: /^(Restore code|Make ids unique…)$/ }).click(); await p.locator('dialog').getByRole('button', { name: /^(Restore code|Change ids)$/ }).click(); await p.getByText('Every id in this mod').waitFor(); assert.equal(await f.inputValue(), pre);
-    await p.locator('#side .item', { hasText: 'Lost Code' }).click(); assert.equal((await json()).id, id); await btn('Edit').click(); await btn('Start rules').first().click(); await btn('Delete event').click();
+    await p.locator('#side .item', { hasText: 'Lost Code' }).click(); assert.equal((await json()).id, id); await btn('Edit').click(); await btn('Start rules').first().click(); await p.locator('#panel').getByRole('button', { name: /^Delete (event|chapter)/ }).click();
     await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('every ending says if the whole story ends or what follows', async () => {
@@ -436,7 +436,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('+ New event').click(); await p.getByLabel('Event title').fill('Echo'); await btn('Create event').click(); await btn('Start rules').first().click(); await p.getByLabel('Part of a longer story').selectOption({ label: 'Delta' });
     assert.equal((await json()).steps.start.chapter, 2); await p.locator('.node.step').click(); await btn('Message').click(); await p.getByLabel('Then goes to').selectOption('+end');
     await p.getByText('Advanced', { exact: true }).click(); await btn('Make this the first step').click(); const e = await json(); assert.equal(e.steps[e.start].kind, 'end'); assert.equal(e.steps[e.start].chapter, 2); assert.equal(e.steps.start.chapter, undefined);
-    for (const t of ['Delta', 'Chapter']) { await p.locator('#side .chain .item:not(.gap,.addch)', { hasText: t }).first().click(); await btn('Delete event').click(); }
+    for (const t of ['Delta', 'Chapter']) { await p.locator('#side .chain .item:not(.gap,.addch)', { hasText: t }).first().click(); await p.locator('#panel').getByRole('button', { name: /^Delete (event|chapter)/ }).click(); }
   });
   await ok('play goes on to the next chapter, or says why not', async () => {
     await saved(); await btn('Examples').click(); await pickEx('Two-part story').click(); await btn('Start again').click(); await p.waitForFunction(() => /Two-part/.test(document.querySelector('.proj').textContent));
