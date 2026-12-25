@@ -174,7 +174,7 @@ const Parts = (() => {
     return { Name: `${camel}Box${i + 1}`, Root: withStyle({ Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16, ...line(n.line), ...round(n.round),
       Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, act = t.action ? { ActionId: t.action } : {};
         if (t.t === 'button') return withStyle({ ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...size(t), ...line(t.line), ...round(t.round) }, [[t.bg, RGBA], [t.color, ON('Bg')], [t.line, ON('Border')]], wins);
-        if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
+        if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `UI/Art/${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
         if (t.t === 'line') return withStyle({ ...o, Type: 0, WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 }, [[t.color || '#3D4C55', RGBA]]);
         return withStyle({ ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...size(t), ...(n.w ? { WidthKind: 1 } : {}) }, [[t.color, RGBA]], wins); }) }, [[n.bg, RGBA], [n.line, ON('Border')]], wins) };
   }
@@ -218,8 +218,9 @@ const Parts = (() => {
     (d.panels || []).forEach((n, i) => { const f = panelFile(p, me, i); out.push([`UI/Prefabs/${f.Name}.clayprefab`, json(f)]); (docs[n.screen] = docs[n.screen] || []).push(f.Name); });
     if (Object.keys(docs).length) out.push([`UI/Layout/${pre}_campaign.json`, json({ Documents: docs })]);
     const used = new Set((d.panels || []).flatMap(n => (n.items || []).map(t => 'box-' + t.id)));
+    // The game names a picture by its full path, such as UI/Art/Comms/scene_fade.png.
     for (const [k, url] of pics) {
-      if (k.startsWith('map-')) out.push([`Resources/MapIcons/${k.slice(4)}.svg`, bytes(url)]); else if (k.startsWith('art-')) out.push([`UI/Art/${k.slice(4)}`, bytes(url)]); else if (used.has(k)) out.push([`UI/Art/${pre}/${k.slice(4)}.${picFile(url)}`, bytes(url)]);
+      if (k.startsWith('map-')) out.push([`Resources/MapIcons/${k.slice(4)}.svg`, bytes(url)]); else if (k.startsWith('art-')) out.push([k.slice(4), bytes(url)]); else if (used.has(k)) out.push([`UI/Art/${pre}/${k.slice(4)}.${picFile(url)}`, bytes(url)]);
       else if (k === 'font') (d.fontAll ? GAME_FONTS : GAME_FONTS.slice(1, 3)).forEach(n => out.push([`UI/Fonts/${n}.${picFile(url)}`, bytes(url)]));
     }
     return out;
