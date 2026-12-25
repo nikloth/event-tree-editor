@@ -339,6 +339,7 @@
     const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
     const d = dialog('Export to ORION', h('div', null,
       h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'}${modGaps().includes('author') ? '' : ` by ${P.manifest.author}`}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
+      Parts.of(P, 'interface').some(x => !Parts.interfaceFiles(P, x.data).length) ? h('div.inl.warn', null, 'Your interface changes nothing yet. Choose a look, a color or a text first, or it looks like the mod does not work.') : null,
       errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake can stop all enabled mods from loading.`)
         : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
       problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
@@ -347,7 +348,7 @@
         testable() ? h('button', { onclick: () => mk(true) }, 'Export test version') : null),
       !testable() ? null : h('p.hint', null, 'In the test version you see your work sooner.' + (P.events.length ? ' Events start as early as they can in a new campaign. Wait steps and other conditions stay.' : '') + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
       h('h3', null, 'Put it in the game'),
-      h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
+      h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. `, h('b', null, 'If your computer made an extra folder around it, move the inner one out.')), h('p', null, 'Open MODS in ORION and enable the mod. ' + (Parts.of(P, 'interface').length ? 'Close the MODS page to see your changes to the interface. ' : '') + (P.events.length || Parts.list(P).some(x => x.kind !== 'interface') ? 'Start a new campaign for the rest. ' : '') + 'If something is wrong, a message stands under the description of the mod.'),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
@@ -990,7 +991,7 @@
   }
   function keysDialog() {
     const mac = /Mac|iP/.test(navigator.platform), c = mac ? 'Cmd' : 'Ctrl';
-    const rows = [[`${c}+click`, 'Add or remove a box, or an event in the list'], ['Shift+drag', 'Select all boxes in an area'], [`${c}+A`, 'Select all steps of the event'], [`${c}+C, ${c}+X, ${c}+V`, 'Copy, cut and paste'], [`${c}+D`, 'Duplicate'], ['Delete', 'Delete what is selected'], ['Arrow keys', 'Move between boxes in the tree'], ['Enter', 'Edit the selected box'], ['Esc', 'Clear the selection'], [`${c}+F`, 'Find in this mod'], [`${c}+Z, ${c}+Y`, 'Undo and redo'], [`${c}+S`, 'Save a project file'], [`${c}+scroll`, 'Zoom'], ['?', 'Show this list']];
+    const rows = [[`${c}+click`, 'Add or remove a box, or an event in the list'], ['Shift+drag', 'Select all boxes in an area'], [`${c}+A`, 'Select all steps of the event'], [`${c}+C, ${c}+X, ${c}+V`, 'Copy, cut and paste'], [`${c}+D`, 'Duplicate'], ['Delete', 'Delete what is selected'], ['Arrow keys', 'Move between boxes in the tree'], ['Enter', 'Edit the selected box'], ['Esc', 'Clear the selection'], [`${c}+F`, 'Find in this mod'], [`${c}+Z, ${c}+Y`, 'Undo and redo'], [`${c}+S`, 'Save a project file'], [`${c}+scroll`, 'Zoom'], ...(Parts.of(P, 'interface').length ? [['Arrow keys', 'In the interface preview: move a panel 1 pixel, with Shift 10'], ['Alt+drag', 'In the interface preview: move a panel without snapping'], ['Double-click', 'In the interface preview: edit a text of a panel']] : []), ['?', 'Show this list']];
     const d = dialog('Keyboard shortcuts', h('table.tbl', null, h('tbody', null, rows.map(([a, b]) => h('tr', null, h('td', null, h('code', null, a)), h('td', null, b))))), [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   /* The nearest box in a direction. Left and right stay in the row. */
@@ -1367,6 +1368,7 @@
   function point(find) {
     document.querySelectorAll('.here').forEach(e => e.classList.remove('here'));
     blink = find; clearTimeout(blinkT); blinkT = setTimeout(() => { blink = null; document.querySelectorAll('.here').forEach(e => e.classList.remove('here')); }, 2600);
+    const shut = blinkAt()?.closest('[data-sec][hidden]'); if (shut) openTab(shut.dataset.sec);
     const e = blinkAt(); if (!e) return;
     e.scrollIntoView({ block: 'center', inline: 'nearest' }); e.classList.add('here'); if (e.matches('input,textarea,select,button')) e.focus({ preventScroll: true });
   }
@@ -1567,7 +1569,7 @@
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
       !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. The values in this mod are small, so check if they are meant that way.'),
         h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
-      h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks everything in it. You see every change first.'),
+      h('h2.sec', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks everything in it. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
       uniqueBox(), extraBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),

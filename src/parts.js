@@ -50,7 +50,7 @@ const Parts = (() => {
   };
   const INVADERS = { the_converted: 'The Converted (from the game)', the_devourers: 'The Devourers (from the game)' };
   const LIMITS = { BaseWork: [60, 600, 'Shared research and engineering needed'], SiteCount: [1, 9, 'Crisis sites at the start'], HoldMonths: [1, 24, 'Months the solution must last'], SpreadInterval: [3, 12, 'Months until it spreads further'], WaveInterval: [6, 36, 'Months between waves'], Weight: [50, 150, 'Weight: chance to be chosen (100 is normal)'] };
-  const MENU = { button_continue: 'Continue', button_new_game: 'New campaign', button_load: 'Load', button_multiplayer: 'Multiplayer', button_mods: 'Mods', button_settings: 'Settings', button_game_guide: 'Game guide', button_about: 'About', main_menu_discord: 'Discord line' };
+  const MENU = { button_continue: 'Continue', button_new_game: 'New campaign', button_load: 'Load', button_multiplayer: 'Multiplayer', button_mods: 'Mods', button_settings: 'Settings', button_game_guide: 'Game guide', button_about: 'About', button_quit: 'Quit', main_menu_discord: 'Discord line' };
   const HIDEABLE = ['button_multiplayer', 'button_game_guide', 'button_about', 'main_menu_discord'];
   // Styles of the game by name, in groups that belong together, with the colors that show in the table.
   const BTN = ['Background', 'Text', 'Border'], STYLES = { window: ['Windows', ['Window', 'Pane', 'Box', 'Card'], ['Background', 'Border']], header: ['Title bars', ['Header', 'Strip'], ['Background']], title: ['Titles', ['Title', 'Headline', 'Heading'], ['Text']], body: ['Texts', ['Body', 'Label', 'Prose', 'Value', 'LabelText'], ['Text']], quiet: ['Secondary texts', ['HeadingMuted', 'BodyMuted', 'ProseMuted'], ['Text']],
@@ -146,6 +146,9 @@ const Parts = (() => {
   const elementLines = (m, cut) => { if (m.Remove) return { Remove: true }; const { Round, Glow, Line, ...o } = m; if (Round != null) Object.assign(o, corners(Round, cut)); if (Line != null) for (const k of ['Top', 'Right', 'Bottom', 'Left']) o['Border' + k] = Line; if (Glow) { const [R, G, B] = part4(Glow); Object.assign(o, { GlowSpread: 18, GlowR: R, GlowG: G, GlowB: B, GlowA: 1 }); } return o; };
   const roundable = o => o.n && (o.t === 2 || o.t === 7 || (!o.t && o.b?.every(Boolean))), eachEl = (o, fn) => { fn(o); (o.c || []).forEach(k => eachEl(k, fn)); };
   const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
+  const ACCENT = '#F2A03D', FX_SPEED = { slow: 0.15, '': 0.35, fast: 0.8 };
+  /* The main menu from top to bottom. "first" is how older projects kept it. */
+  const MENU_ORDER = [...MENU_BUTTONS, 'main_menu_discord'], menuOrder = d => { const l = (d.order || (d.first ? [d.first] : [])).filter((k, i, a) => MENU_ORDER.includes(k) && a.indexOf(k) === i); return [...l, ...MENU_ORDER.filter(k => !l.includes(k))]; };
   const picFile = url => ({ 'svg+xml': 'svg', ttf: 'ttf', otf: 'otf' })[/^data:\w+\/([\w+.-]+)/.exec(url)?.[1]] || 'png';
   const names = p => { const pre = C.slug(p.prefix, 'mod'); return [pre, pre.split('_').filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('')]; };
   /* One of your own panels, as a window file of the game. */
@@ -154,7 +157,7 @@ const Parts = (() => {
     return { Name: `${camel}Box${i + 1}`, Root: { Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16,
       ...(n.bg ? { Background: n.bg } : {}), ...(n.line ? { BorderColor: n.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(n.round ?? (x.data.shape === 'square' ? 0 : x.data.round ?? 0), x.data.shape === 'cut'),
       Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, big = t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, color = t.color ? { TextColor: t.color } : {}, act = t.action ? { ActionId: t.action } : {};
-        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...corners(x.data.shape === 'square' ? 0 : x.data.round || 0, x.data.shape === 'cut') };
+        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...(t.bg ? { Background: t.bg } : {}), ...(t.line ? { BorderColor: t.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(t.round ?? (x.data.shape === 'square' ? 0 : x.data.round || 0), x.data.shape === 'cut') };
         if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
         if (t.t === 'line') return { ...o, Type: 0, Background: t.color || '#3D4C55', WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 };
         return { ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...big, ...color, ...(n.w ? { WidthKind: 1 } : {}) }; }) } };
@@ -174,10 +177,16 @@ const Parts = (() => {
     const all = {}, set = (w, n, o) => { all[w] = all[w] || {}; all[w][n] = { ...all[w][n], ...o }; };
     const all0 = d.shape === 'square' ? 0 : d.round; // square takes away the cut corners the game has
     if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(all0, cut))); }
-    if (d.first && !(d.hide || []).includes(d.first) && d.first !== 'button_continue') set('MainMenu', d.first, { Before: 'button_continue' });
+    const fx = d.fx || {}, fxOn = v => v === 'all' ? MENU_BUTTONS : v === 'one' ? ['button_continue'] : [], fxColor = c => part4(/^#[0-9a-f]{6}/i.test(c || '') ? c : /^#[0-9a-f]{6}/i.test(d.accent || '') ? d.accent : ACCENT);
+    fxOn(fx.trace).forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: 2, BorderTraceSpeed: FX_SPEED[fx.speed] || FX_SPEED[''], BorderTraceLength: 0.18, BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
+    fxOn(fx.glow).forEach(n => { const [R, G, B] = fxColor(fx.glowColor); set('MainMenu', n, { GlowSpread: 14, GlowR: R, GlowG: G, GlowB: B, GlowA: 0.8 }); });
+    if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
+    // The order: each one goes after the one above it, from the top down.
+    const seen = l => l.filter(k => !(d.hide || []).includes(k) && !all.MainMenu?.[k]?.Remove), order = seen(menuOrder(d));
+    if (order.join() !== seen(MENU_ORDER).join()) { const old = all.MainMenu || {}, m = {}; order.forEach((k, i) => { m[k] = { ...(i ? { After: order[i - 1] } : {}), ...old[k] }; if (['Before', 'MoveInto'].some(f => old[k]?.[f])) delete m[k].After; if (!Object.keys(m[k]).length) delete m[k]; }); for (const k of Object.keys(old)) if (!m[k]) m[k] = old[k]; all.MainMenu = m; }
     const { MainMenu: menu, ...wins } = all;
     if (menu && Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
     if (Object.keys(wins).length) out.push([`UI/Layout/${pre}_windows.json`, json({ Prefabs: wins })]);
@@ -267,9 +276,9 @@ const Parts = (() => {
       if (x.kind === 'interface') {
         const seen = new Set(), color = v => { if (v && !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) && !seen.has(v)) { seen.add(v); err(`The color ${v} must look like #27C2E8.`); } };
         for (const [k, l] of [['accent', 'Accent color'], ['menuText', 'Main menu text color']]) if (d[k] && !/^#[0-9a-f]{6}$/i.test(d[k])) err(`${l} must look like #27C2E8.`);
-        Object.entries(d.styles || {}).forEach(([k, v]) => { if (!STYLES[k] && !/^[A-Za-z]\w*$/.test(k)) err(`“${k}” cannot be the name of a style.`); Object.keys(STYLE_COLORS).forEach(f => color(v[f])); }); (d.palette || []).flat().forEach(color);
+        Object.entries(d.styles || {}).forEach(([k, v]) => { if (!STYLES[k] && !/^[A-Za-z]\w*$/.test(k)) err(`“${k}” cannot be the name of a style.`); Object.keys(STYLE_COLORS).forEach(f => color(v[f])); }); (d.palette || []).flat().forEach(color); [d.fx?.traceColor, d.fx?.glowColor].forEach(color);
         Object.entries(d.win || {}).forEach(([w, els]) => { const have = new Set(); if (p.wins?.[w]) eachEl(p.wins[w], o => have.add(o.n)); Object.entries(els).forEach(([n, m]) => { ['Background', 'TextColor', 'BorderColor', 'Glow'].forEach(f => color(m[f])); if (p.wins?.[w] && !have.has(n)) warn(`The window ${w} has no part ${n}.`); }); });
-        (d.panels || []).forEach((n, i) => { const l = `Panel ${i + 1}`; [n.bg, n.line].forEach(color); if (!(n.items || []).length) warn(`${l} is still empty.`); (n.items || []).forEach(t => { color(t.color); if (t.t === 'button' && !t.action) warn(`${l}: the button “${t.text || ''}” does nothing yet. Choose what it does.`); if (t.t === 'pic' && !p.pics?.[picKey(x, 'box-' + t.id)]) err(`${l}: choose a picture.`); }); });
+        (d.panels || []).forEach((n, i) => { const l = `Panel ${i + 1}`; [n.bg, n.line].forEach(color); if (!(n.items || []).length) warn(`${l} is still empty.`); (n.items || []).forEach(t => { [t.color, t.bg, t.line].filter(Boolean).forEach(color); if (t.t === 'button' && !t.action) warn(`${l}: the button “${t.text || ''}” does nothing yet. Choose what it does.`); if (t.t === 'pic' && !p.pics?.[picKey(x, 'box-' + t.id)]) err(`${l}: choose a picture.`); }); });
         if (!interfaceFiles(p, d).length) out.push({ lvl: 'info', msg: 'This changes nothing yet.', part: x.uid }); continue;
       }
       if (x.base) { // The game made this file, so only what can go wrong by editing is checked.
@@ -342,6 +351,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();

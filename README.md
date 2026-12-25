@@ -20,7 +20,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 | Planet buildings | What they make, prices and levels, for everyone or only your empire |
 | Technologies | Research cost, bonuses, weapons, shields and armor, what they unlock, a picture |
 | Crises | One of the eight kinds in the game, an invader of your own, and a story window |
-| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, map icons, panels of your own, and any part of a window of the game. All in a live preview you can edit directly |
+| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, with a glow or a light along the border. All in a live preview that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
 
 ## What it does
 
@@ -61,7 +61,7 @@ The website shows an **Update available** button when there is a new version. It
 - It follows the public guide for ORION 0.3.5 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
 - Ships and stations have no form. Fields the tool does not know can be added under **Advanced**, **Key and extra fields** or in the **JSON** tab.
 - The tool knows 419 technologies of the game by name. A newer one, or one from another mod, can still be written, with a warning that it cannot be checked. The same goes for ships.
-- Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
+- Interface mods from this tool have been tried in ORION: colors, fonts, styles, corners and panels in the main menu work. The other kinds of mods have not been tested in the game yet.
 
 ## How it was made
 
