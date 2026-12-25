@@ -21,7 +21,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); });
 
   await ok('core: the examples have no errors and survive export unchanged', async () => {
-    const evs = [example('decision'), example('branching'), example('expedition'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i))];
+    const evs = [example('decision'), example('branching'), example('expedition'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i)), ...[0, 1, 2, 3].map(i => example('lamps', i))];
     const r = await p.evaluate(([evs, m]) => ({ v: Core.validate({ manifest: m, folder: 'traders-event', events: evs.map((data, i) => ({ uid: 'u' + i, data })) }), out: evs.map(Core.cleanEvent) }), [evs, manifest]);
     assert.deepEqual(r.v.filter(x => x.lvl === 'error'), []); assert.deepEqual(r.out, evs);
   });
@@ -286,6 +286,18 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     }
     await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
     await btn('Compare').click(); assert.match(await p.locator('#panel').innerText(), /6 ways through[^]*65% chance[^]*after 6 months/);
+  });
+  await ok('the science ship story needs two of its three finds', async () => {
+    await btn('Examples').click(); await btn('Science ship story', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /Science ship story/.test(document.querySelector('.proj').textContent));
+    await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
+    await btn('Whole chain').click(); await btn('Fit').click(); await shot('lamps');
+    const says = t => p.locator('.node.k-end', { hasText: t }).innerText(); assert.match(await says('The First Switch'), /Counts towards chapter 2/); assert.match(await says('Still Dark'), /Can be found again/); assert.match(await says('Cracked Glass'), /Can be found again/); assert.match(await says('Night Shift'), /Whole story ends/);
+    const f = ['ice', 'sea', 'rock'].map(x => `example_lamps_${x}_lit`), at = l => p.evaluate(([ev, l, f]) => Core.canStart(ev, new Set(l), new Set(f)), [example('lamps', 3), l, f]);
+    assert.equal(await at([f[0]]), false); for (const two of [[f[0], f[1]], [f[1], f[2]], [f[0], f[2]]]) assert.equal(await at(two), true);
+    await p.locator('#side .item', { hasText: 'A Light in the Ice' }).click(); await btn('Play event').click(); for (const a of ['Melt a way', 'work is done']) await p.locator('.ga button', { hasText: a }).click(); await shot('lamps-play');
+    assert.equal(await p.locator('.gt').innerText(), 'The First Switch'); assert.equal(await p.locator('.nextch', { hasText: 'Something Answers' }).count(), 0);
+    for (const a of ['The Broken Lamp', 'Repair it', 'work is done', 'Something Answers', 'Blink back', 'Otherwise']) await p.locator('.ga button', { hasText: a }).click();
+    assert.equal(await p.locator('.gt').innerText(), 'The Lamplighters'); assert.match(await p.locator('#panel').innerText(), /Science \+700/);
   });
   await ok('build a science ship event by hand, with chance and a second chapter', async () => {
     await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Survey Mod'); await p.getByLabel('Author').fill('Test'); await btn('Create mod').click(); await p.getByLabel('Event title').fill('Odd Moon'); await btn('Create event').click();

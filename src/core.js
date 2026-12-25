@@ -437,29 +437,41 @@ const Core = (() => {
   /* Plays the chain from its first chapter up to this event. Returns every set of flags an empire can have when it starts. */
   function incoming(events, e, lost = false) {
     const chain = chainOf(events, e).sort((a, b) => chapterOf(a.data) - chapterOf(b.data)), states = new Map(chain.map(x => [x, new Map()])), known = certain(events, chain), first = chapterOf(chain[0].data);
-    for (const x of chain) {
-      const own = states.get(x);
-      // The first chapter, or an event that can start without the earlier ones.
-      if (!own.size && (lost || chapterOf(x.data) === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(wants(x.data)); own.set(stateKey(f), f); }
-      if (x === e) { if (!own.size) return incoming(events, e, true); break; } // nothing leads here: show what would happen if something did
-      const later = chain.filter(y => chapterOf(y.data) > lastChapter(x.data)); if (!later.length) continue;
-      const done = new Set(), ends = routes(x.data, 500).list.filter(q => !q.loop);
-      for (const f0 of own.values()) for (const q of ends) {
-        const f = flagsAfter(x.data, q.path, f0), k = stateKey(f); if (done.has(k)) continue; done.add(k);
-        for (const y of later) {
-          const can = canStart(y.data, f, known), m = states.get(y); if (can === false || m.size >= 100) continue;
-          const g = can === null ? withFlags(f, wants(y.data).filter(n => !known.has(n))) : f; m.set(stateKey(g), g);
+    for (const at of [...new Set(chain.map(x => chapterOf(x.data)))]) {
+      const group = chain.filter(x => chapterOf(x.data) === at), todo = [];
+      for (const x of group) {
+        const own = states.get(x);
+        // The first chapter, or an event that can start without the earlier ones.
+        if (!own.size && (lost || at === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(wants(x.data)); own.set(stateKey(f), f); }
+        own.forEach(f => todo.push([x, f]));
+      }
+      // Events that share a chapter are alternatives, except surveys: finds on different planets come in any order.
+      const find = x => x.data.entry?.scope === 'survey';
+      const info = new Map(group.map(x => [x, { ends: routes(x.data, 500).list.filter(q => !q.loop), later: chain.filter(y => y !== x && (chapterOf(y.data) > lastChapter(x.data) || (chapterOf(y.data) === at && find(x) && find(y)))), done: new Set() }]));
+      while (todo.length) {
+        const [x, f0] = todo.pop(), { ends, later, done } = info.get(x); if (!later.length) continue;
+        for (const q of ends) {
+          const f = flagsAfter(x.data, q.path, f0), k = stateKey(f); if (done.has(k)) continue; done.add(k);
+          for (const y of later) {
+            const can = canStart(y.data, f, known), m = states.get(y); if (can === false || m.size >= 100) continue;
+            const g = can === null ? withFlags(f, wants(y.data).filter(n => !known.has(n))) : f, gk = stateKey(g); if (m.has(gk)) continue;
+            m.set(gk, g); if (chapterOf(y.data) === at) todo.push([y, g]);
+          }
         }
       }
+      if (group.includes(e)) { if (!states.get(e).size) return incoming(events, e, true); break; } // nothing leads here: show what would happen if something did
     }
     return [...states.get(e).values()];
   }
-  /* What can start after this path: next lists the events. goes and ends are both true when it depends on what came before. */
+  /* What can start after this path: next lists the events. goes and ends are both true when it depends on what came before.
+     counts lists events that need several flags and get one here. again: a survey can find this event on another planet. */
   function follows(events, e, path, states = incoming(events, e)) {
-    const ev = e.data, chain = chainOf(events, e), ch = lastChapter(ev), known = certain(events, chain), o = { next: new Set(), goes: false, ends: false };
+    const ev = e.data, chain = chainOf(events, e), ch = lastChapter(ev), known = certain(events, chain), o = { next: new Set(), goes: false, ends: false, counts: new Set(), again: false };
     const mine = flagsAfter(ev, path, []);
+    for (const x of events) if (x !== e && counted(x.data).some(t => t.flags.some(n => mine.has(n)))) o.counts.add(x);
     for (const s of states) {
       const f = flagsAfter(ev, path, s); let sure = false;
+      if (chain.length > 1 && ev.entry?.repeat === 'once_per_site' && canStart(ev, f, known) !== false) o.again = true;
       for (const x of events) {
         if (x === e || !(wants(x.data).some(n => mine.has(n)) || (chain.includes(x) && chapterOf(x.data) > ch))) continue;
         const can = canStart(x.data, f, known); if (can === false) continue;
@@ -477,8 +489,8 @@ const Core = (() => {
     for (const x of routes(e.data, 500).list) {
       if (x.loop || !x.path.length) continue;
       const key = x.path[x.path.length - 1], same = key + '|' + x.path.filter(k => k.startsWith('c:') || e.data.steps[k.slice(2)]?.effects).join(); if (done.has(same)) continue; done.add(same);
-      const o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, x.path, states);
-      o.goes = o.goes || f.goes; o.ends = o.ends || f.ends; f.next.forEach(n => o.next.add(n));
+      const o = map[key] = map[key] || { next: new Set(), ends: false, goes: false, counts: new Set(), again: false }, f = follows(events, e, x.path, states);
+      o.goes = o.goes || f.goes; o.ends = o.ends || f.ends; o.again = o.again || f.again; f.next.forEach(n => o.next.add(n)); f.counts.forEach(n => o.counts.add(n));
     }
     return map;
   }

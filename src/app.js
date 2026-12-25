@@ -685,7 +685,9 @@
   /* o comes from C.outcomes. The same words are used in the tree, the answer form and Compare. */
   function outcomeText(o, ev) {
     if (!o) return null;
-    const next = [...o.next].map(nextName).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2).join(' or ').replace(/^(chapter \d+ or )chapter /, '$1');
+    const list = l => [...l].map(nextName).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2).join(' or ').replace(/^(chapter \d+ or )chapter /, '$1'), next = list(o.next);
+    if (o.ends && o.counts.size) return { cls: 'maybe', text: `→ Counts towards ${list(o.counts)}`, why: 'That event needs several finds like this one.' };
+    if (o.ends && o.again) return { cls: 'maybe', text: '↻ Can be found again', why: 'A survey of another planet can start this event again.' };
     return !o.goes ? { cls: 'fin', text: ev.chain ? '■ Whole story ends' : '■ Story ends' } : !o.ends ? { cls: 'starts', text: `→ Goes on to ${next}` } : { cls: 'maybe', text: `◆ Ends or goes to ${next}`, why: 'It depends on the answers picked before this.' };
   }
   const outcomeEl = (o, ev, short) => {

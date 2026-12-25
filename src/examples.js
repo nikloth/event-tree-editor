@@ -3,6 +3,10 @@ const Examples = (() => {
   const human = { type: 'negate', children: [{ type: 'is_ai_controlled' }] };
   const gain = (resource, amount) => ({ type: 'add_resource', resource, amount });
   const cost = (resource, amount) => [{ resource, amount }];
+  // Start rules for a survey of one type of planet, until its lamp has been found.
+  const survey = (planet_type, flag) => ({ scope: 'survey', unmarked: true, repeat: 'once_per_site', chance: 250, trigger: { type: 'all', children: [{ type: 'planet_type_is', planet_type }, { type: 'negate', children: [{ type: 'has_flag', flag }] }] } });
+  const lit = flag => ({ type: 'set_flag', flag }), months = (variable, min, max) => ({ type: 'roll_variable', variable, min, max });
+  const lamps = { id: 'example_lamps', title: 'The Lamplighters', chapters: 2 }, site = { site: { required: true } };
   return [
     {
       key: 'decision', name: 'One decision', about: 'The simplest event: one question, two answers and an ending.',
@@ -120,6 +124,58 @@ const Examples = (() => {
           found_out: { kind: 'choice', chapter: 2, title: 'Rude Awakening', text: 'The colony ship woke its crew by itself. They have counted their spare parts, and they know who took them.', fallback: 'deny', choices: [
             { id: 'pay', text: 'Pay for the parts', preview: 'Costs 150 Minerals. Approval rises by 5.', costs: cost('Minerals', 150), effects: [{ type: 'increase_approval', amount: 5 }] },
             { id: 'deny', text: 'Deny everything', preview: 'Approval falls by 10.', effects: [{ type: 'decrease_approval', amount: 10 }] }] },
+        },
+      }],
+    },
+    {
+      key: 'lamps', name: 'Science ship story', about: 'Four events: science ships can find three old lamps, and any two of them unlock the finale.',
+      shows: 'Endings that start the next chapter, a finale that needs two of three finds, a step that depends on the origin of the empire, and bonuses every month. These parts come from the game itself, not from the public guide.',
+      events: [{
+        schema_version: 1, id: 'example_lamps_ice', start: 'found', entry: survey('Arctic', 'example_lamps_ice_lit'), chain: lamps, variables: { melting: 0 }, targets: site,
+        steps: {
+          found: { kind: 'choice', chapter: 1, title: 'A Light in the Ice', text: 'Deep in the ice of {planet_name} stands a tower with a dark lamp at the top. It was built to be seen from very far away.', fallback: 'leave', choices: [
+            { id: 'melt', text: 'Melt a way in', preview: 'Your science ship stays for a few months.', next: 'melting' },
+            { id: 'leave', text: 'Leave it dark', preview: 'Nothing happens. There may be others like it.', next: 'left' }],
+          effects: [months('melting', 2, 4)] },
+          melting: { kind: 'research', title: 'Slow Water', text: 'The crew melts the ice one metre at a time. The tower is older than the ice around it.', months_from: 'melting', next: 'lit', abandon: 'left' },
+          lit: { kind: 'end', title: 'The First Switch', text: 'There is only one switch. The lamp comes on at once, and points at an empty part of the sky.', effects: [gain('Science', 200), lit('example_lamps_ice_lit')] },
+          left: { kind: 'end', title: 'Still Dark', text: 'The ship flies on, and the tower goes back to waiting.' },
+        },
+      }, {
+        schema_version: 1, id: 'example_lamps_sea', start: 'found', entry: survey('Ocean', 'example_lamps_sea_lit'), chain: lamps, variables: { diving: 0 }, targets: site,
+        steps: {
+          found: { kind: 'choice', chapter: 1, title: 'The Drowned Lamp', text: 'The sea of {planet_name} has risen since someone built a lamp on its shore. Now it lies under two kilometres of water.', fallback: 'leave', choices: [
+            { id: 'dive', text: 'Send divers down', preview: 'Your science ship stays for a few months. The old glass may break.', next: 'diving' },
+            { id: 'leave', text: 'Leave it to the fish', preview: 'Nothing happens. There may be others like it.', next: 'left' }],
+          effects: [months('diving', 3, 4)] },
+          diving: { kind: 'research', title: 'Two Kilometres Down', text: 'Every dive takes a day. The divers clean the glass by hand.', months_from: 'diving', next: 'pressure', abandon: 'left' },
+          pressure: { kind: 'branch', weighted: true, fallback: 'lit', branches: [{ id: 'holds', weight: 70, next: 'lit' }, { id: 'breaks', weight: 30, next: 'broken' }] },
+          lit: { kind: 'end', title: 'Light Under Water', text: 'The glass holds. The whole bay glows green, and the light points at the same empty part of the sky.', effects: [gain('Science', 250), lit('example_lamps_sea_lit')] },
+          broken: { kind: 'end', title: 'Cracked Glass', text: 'The glass breaks as the lamp warms up. The divers bring home the pieces, and a good story.', effects: [gain('Science', 50)] },
+          left: { kind: 'end', title: 'Out of Reach', text: 'The ship flies on, and the sea keeps its lamp.' },
+        },
+      }, {
+        schema_version: 1, id: 'example_lamps_rock', start: 'found', entry: survey('Barren', 'example_lamps_rock_lit'), chain: lamps, variables: { repairs: 0 }, targets: site,
+        steps: {
+          found: { kind: 'choice', chapter: 1, title: 'The Broken Lamp', text: 'A lamp lies on its side in the dust of {planet_name}. Whoever built it left tools next to it, as if they meant to come back.', fallback: 'leave', choices: [
+            { id: 'repair', text: 'Repair it', preview: 'Costs 100 Alloy. Your science ship stays for a few months.', costs: cost('Alloy', 100), next: 'repairs' },
+            { id: 'leave', text: 'Leave the tools where they are', preview: 'Nothing happens. There may be others like it.', next: 'left' }],
+          effects: [months('repairs', 2, 3)] },
+          repairs: { kind: 'research', title: 'Borrowed Tools', text: 'The old tools still fit. The crew learns the work as it goes.', months_from: 'repairs', next: 'lit', abandon: 'left' },
+          lit: { kind: 'end', title: 'Standing Again', text: 'The lamp stands up and lights. It turns by itself until it points at an empty part of the sky.', effects: [gain('Science', 200), lit('example_lamps_rock_lit')] },
+          left: { kind: 'end', title: 'Left in the Dust', text: 'The ship flies on. The tools are still there for the next visitor.' },
+        },
+      }, {
+        schema_version: 1, id: 'example_lamps_finale', start: 'answer',
+        entry: { scope: 'faction', trigger: { type: 'flags_at_least', flags: ['example_lamps_ice_lit', 'example_lamps_sea_lit', 'example_lamps_rock_lit'], count: 2 } }, chain: lamps,
+        steps: {
+          answer: { kind: 'choice', chapter: 2, title: 'Something Answers', text: 'The lamps you lit all point at the same empty part of the sky. Last night, something there blinked back at {faction_name}.', fallback: 'watch', choices: [
+            { id: 'reply', text: 'Blink back', preview: 'Someone may know who you are.', next: 'who' },
+            { id: 'watch', text: 'Watch and take notes', preview: 'Gain 2 Science every month.', effects: [{ type: 'add_modifier', modifier: 'ScienceIncomeMonthly', value: 2 }], next: 'notes' }] },
+          who: { kind: 'branch', fallback: 'strangers', branches: [{ id: 'family', condition: { type: 'has_origin', origin: 'LostColony' }, next: 'family' }] },
+          family: { kind: 'end', title: 'They Know This Signal', text: 'The answer is a greeting in an old form of your own language. The lamps were lit for you, so that you could find the way home.', effects: [{ type: 'add_modifier', modifier: 'HappinessMonthly', value: 2 }, { type: 'increase_approval', amount: 20 }] },
+          strangers: { kind: 'end', title: 'The Lamplighters', text: 'The answer is a list of places, each with a lamp. At the bottom there is an empty line, and it seems to be meant for you.', effects: [{ type: 'add_modifier', modifier: 'InfluenceIncomeMonthly', value: 1 }, gain('Science', 300)] },
+          notes: { kind: 'end', title: 'Night Shift', text: 'The light blinks every night at the same time. A whole school of astronomers grows up around it.' },
         },
       }],
     },
