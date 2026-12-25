@@ -7,7 +7,7 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
   const ok = async (n, f) => { try { await f(); passed++; } catch (e) { console.log('FAIL', n, '\n    ', e.message); process.exitCode = 1; } };
   const btn = n => p.getByRole('button', { name: n, exact: true }), shot = n => shots && p.screenshot({ path: path.join(shots, n + '.png') });
   const json = async () => { await p.locator('#tab-json').click(); return JSON.parse(await p.evaluate(() => { const e = document.querySelector('#panel textarea, #panel pre'); return e.value || e.innerText; })); };
-  await p.goto(page0); await btn('New event mod').click(); await p.getByLabel('Mod name').fill('Skeletons'); await btn('Create mod').click(); await btn('Cancel').click();
+  await p.goto(page0); await btn('New mod').click(); await p.getByLabel('Mod name').fill('Skeletons'); await btn('Create mod').click(); await btn('Cancel').click();
   const make = async (name, title) => { await btn('+ New event').click(); await p.getByLabel('Event title').fill(title); if (name) await p.locator('.tpl label', { hasText: name }).first().click(); await btn('Create event').click(); return json(); };
   await ok('empty is the first choice and stays empty', async () => {
     const ev = await make('', 'From Scratch'); assert.equal(Object.keys(ev.steps).length, 1); assert.deepEqual(ev.steps[ev.start].choices, []);

@@ -1,20 +1,32 @@
-# Event Tree Editor
+# Orion's Community Toolbelt
 
-**Unofficial event editor for the grand strategy game ORION.**
+**Unofficial mod suite for the grand strategy game ORION.** It used to be called Event Tree Editor.
 
-Write [ORION event mods](https://www.loworbitgames.com/modding/) as a branching tree, try them out, and export a mod the game can load. This is a fan-made tool, not made or endorsed by LowOrbitGames.
+Make [mods for ORION](https://www.loworbitgames.com/modding/) without writing files by hand: events as a branching tree, empires, technologies, crises and the interface. Export a mod the game can load. Everything is optional, so a mod can be a single event or just an empire. This is a fan-made tool, not made or endorsed by LowOrbitGames.
 
 ## Start
 
-**[Open Event Tree Editor](https://nikloth.github.io/event-tree-editor/)** in your browser. Your mods stay in your own browser; nothing is uploaded.
+**[Open Orion's Community Toolbelt](https://nikloth.github.io/event-tree-editor/)** in your browser. Your mods stay in your own browser; nothing is uploaded.
 
 To work offline, download `index.html` and open it with a double-click. There is nothing to install, but a downloaded copy does not update itself. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
+
+## What you can make
+
+| Part | What you can set |
+|---|---|
+| Events | Decisions, chains of chapters, science ship work, chance, rewards |
+| Empires | Ruler, ethics, government, colors, pictures, home system, character, first ships |
+| Ruler and governor traits | Effects, and how they change the computer's mind |
+| Planet buildings | What they make, prices and levels, for everyone or only your empire |
+| Technologies | Price, bonuses, weapons, shields and armor, what they open, a picture |
+| Crises | One of the eight kinds in the game, an invader of your own, and a story window |
+| Interface | The color of the game, the main menu, a text in the menu or on the map |
 
 ## What it does
 
 - **Skeletons:** start a new event empty, or with the steps in place, such as two paths, a risk or a science ship, and write the texts yourself.
 - **New game versions:** when ORION is updated, one button in **Mod details** marks your mod as working with the new version, checks your events and makes a backup first.
-- **Examples:** ten finished mini-mods to open, play and take apart, sorted into basics, ways to start, chains and science ships.
+- **Examples:** twelve finished mini-mods to open, play and take apart, sorted into basics, ways to start, chains, science ships and whole mods.
 - **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
 - **Play event:** click through the event as a player would, without start rules and waiting times. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
@@ -25,8 +37,8 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
 - **Ids you choose:** ids start with the mod's name. You can use your author name instead, or both, and add a short random code so mods by different people do not clash. Change it any time before you publish, in **Mod details**. The rest of an event's id follows its title until you export the mod. If you build your own mod from an example, rename it and change its ids there first.
-- **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes the chance and the earliest start time, so events start sooner. **Wait** steps and other conditions stay.
-- **Import:** event JSON files, mod ZIPs, mod folders and project files. You can also drop files on the page.
+- **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes the chance and the earliest start time, so events start sooner. **Wait** steps and other conditions stay. Technologies are cheap in it, and an extra event starts your crisis early.
+- **Import:** JSON files, mod ZIPs, mod folders and project files. Files the tool has no form for stay in the mod as they are. You can also drop files on the page.
 
 ## Saving
 
@@ -45,7 +57,8 @@ The website shows an **Update available** button when there is a new version. It
 ## Limits
 
 - It follows the public guide for ORION 0.3.5 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
-- Galactic crises have no form yet. Fields the tool does not know can be added under **Advanced** or in the **JSON** tab.
+- Ships, stations and changes to the game's own empires, technologies and crises have no form. Fields the tool does not know can be added under **Advanced**, **Key and extra fields** or in the **JSON** tab.
+- Only a few names of technologies and ships in the game are in the guides. For others, the tool warns that it cannot check the spelling.
 - Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
 
 ## How it was made
@@ -78,5 +91,6 @@ node tests/select.js
 node tests/tour.js
 node tests/crisis.js
 node tests/templates.js
+node tests/parts.js
 node tests/update.js
 ```

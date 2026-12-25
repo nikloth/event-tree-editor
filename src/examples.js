@@ -239,5 +239,29 @@ const Examples = (() => {
         },
       }],
     },
+    {
+      key: 'empire', group: 'Whole mods', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
+      shows: 'How the parts of a mod point to each other. Every part is optional: a mod can be only an empire.', events: [],
+      build(p) {
+        const add = (kind, name, data) => { const x = Parts.make(p, kind, name); Object.assign(x.data, data); p.parts = [...Parts.list(p), x]; return x.data; };
+        const e = add('empire', 'Moss Assembly', { Description: 'They never learned to throw anything away. Their first ship grew from the roots of their oldest tree, and it still needs watering.', Color: 'moss', ShipPrefix: 'MAS', LeaderName: 'Head Gardener Ilo Fern', RulerTrait: 'Patient Gardener', PreferredPlanetType: 'jungle',
+          Ethics: [{ Id: 'Ecologist', Level: 'Extreme' }, { Id: 'Pacifist', Level: 'Held' }], Aggressiveness: 50, Curiosity: 500, Greed: 200 });
+        add('ruler', 'Patient Gardener', { Effects: 'F+80 Stab+20', Ai: 'Eco+50 Hos-40', Blurb: 'Waits a century for a good harvest.' });
+        const b = add('building', 'Root Cellar', { Description: 'Keeps the harvest fresh. Makes 8 / 16 / 24 food a month when fully staffed.', EffectType: 'Food', FactionId: e.Key }); delete b.StartUnlocked;
+        add('tech', 'Living Cellars', { Description: 'Walls that grow back. Opens the Root Cellar.', Category: 'Society', Branch: 'Ecology', ModifierTypes: ['FoodOutput'], ModifierValues: [50], UnlocksPlanetBuildings: [b.Key] });
+        p.events.push({ uid: Core.uid(), data: { schema_version: 1, id: p.prefix + '_first_bloom', start: 'bloom', entry: { scope: 'faction', faction_id: e.FactionId, trigger: { type: 'tick_at_least', tick: 720 } }, steps: {
+          bloom: { kind: 'choice', title: 'The Ship Is in Bloom', text: 'Your first ship has flowers for the first time in forty years. The crew asks if they may stay in port until the petals fall.', fallback: 'fly', choices: [
+            { id: 'stay', text: 'Let them stay', preview: 'Costs 50 Energy. Approval rises by 10%.', costs: cost('Energy', 50), effects: [{ type: 'increase_approval', amount: 100 }] },
+            { id: 'fly', text: 'Flowers can fly too', preview: 'Gain 50 Food.', effects: [gain('Food', 50)] }] } } } });
+      },
+    },
+    {
+      key: 'crisis', group: 'Whole mods', name: 'A crisis for the galaxy', about: 'A silence spreads from star to star. Every empire has to help to end it.',
+      shows: 'A crisis without an enemy, and the story window where players help. The test version starts it early.', events: [],
+      build(p) {
+        const x = Parts.make(p, 'crisis', 'The Long Quiet'); Object.assign(x.data, { Variants: ['One by one, the radio stations on the rim stop answering.', 'A whole system has gone silent, and nobody there seems to mind.'], SiteCount: 3, HoldMonths: 9 }); p.parts = [x];
+        const data = Parts.story(p, x); data.steps.response.text = '{crisis_status}\n\nPeople in the quiet systems stop talking, then stop working, then forget to eat. Research and engineering must both be complete to wake them.'; x.data.Story = data.id; p.events.push({ uid: Core.uid(), data });
+      },
+    },
   ];
 })();

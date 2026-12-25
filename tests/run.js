@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), assert = require('assert'), os = require('os'), { execFileSync } = require('child_process');
 const page0 = 'file://' + path.join(__dirname, '..', 'index.html'), shots = process.argv[2];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orion-'));
-const examples = new Function(fs.readFileSync(path.join(__dirname, '..', 'src', 'examples.js'), 'utf8') + ';return Examples')();
+const allExamples = new Function(fs.readFileSync(path.join(__dirname, '..', 'src', 'examples.js'), 'utf8') + ';return Examples')(), examples = allExamples.filter(x => !x.build); // whole mods are tested in parts.js
 const example = (key, i = 0) => JSON.parse(JSON.stringify(examples.find(x => x.key === key).events[i]));
 const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test', description: '', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] };
 (async () => {
@@ -42,7 +42,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
 
   await ok('says it is unofficial', async () => { await p.locator('#view .unofficial').waitFor(); await btn('About and license').click(); assert.match(await p.locator('dialog').innerText(), /made entirely with Claude[\s\S]*Mods you make with this tool are yours[\s\S]*Copyright \(c\) 2026 nikloth/); await shot('license'); await btn('Close').click(); });
   await ok('make a mod and a branching event', async () => {
-    await btn('New event mod').click(); await p.getByLabel('Mod name').fill('Star Stories'); await p.getByLabel('Author').fill('Test Author'); await btn('Create mod').click();
+    await btn('New mod').click(); await p.getByLabel('Mod name').fill('Star Stories'); await p.getByLabel('Author').fill('Test Author'); await btn('Create mod').click();
     await p.getByLabel('Event title').fill('Silent Beacon'); await btn('Create event').click(); assert.match((await json()).id, /^test_author_(?=[a-z]*\d)[a-z0-9]{4}_silent_beacon$/);
     await p.locator('#json').fill(fs.readFileSync(path.join(__dirname, 'branching.json'), 'utf8')); await btn('Apply changes').click();
     assert.equal(await p.locator('.node.step').count(), 6); assert.equal(await p.locator('.node.ans').count(), 5);
@@ -257,10 +257,10 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); localStorage.setItem('orion-mode', 'sandbox'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('the examples are sorted into tabs, also for the keyboard', async () => {
-    assert.deepEqual([...new Set(examples.map(x => x.group))].sort(), ['Basics', 'Chains', 'Science ships', 'Ways to start']); await btn('Examples').click();
-    for (const g of ['Basics', 'Ways to start', 'Chains', 'Science ships']) { await p.locator('dialog').getByRole('tab', { name: g }).click(); assert.deepEqual(await p.locator('dialog .pick b').allInnerTexts(), examples.filter(x => x.group === g).map(x => x.name)); await shot('ex-' + g.split(' ')[0]); }
-    await p.keyboard.press('ArrowRight'); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Basics'); await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Science ships');
-    await btn('Close').click(); await btn('Examples').click(); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Science ships'); await p.locator('dialog').getByRole('tab', { name: 'Basics' }).click(); await btn('Close').click();
+    assert.deepEqual([...new Set(allExamples.map(x => x.group))].sort(), ['Basics', 'Chains', 'Science ships', 'Ways to start', 'Whole mods']); await btn('Examples').click();
+    for (const g of ['Basics', 'Ways to start', 'Chains', 'Science ships', 'Whole mods']) { await p.locator('dialog').getByRole('tab', { name: g }).click(); assert.deepEqual(await p.locator('dialog .pick b').allInnerTexts(), allExamples.filter(x => x.group === g).map(x => x.name)); await shot('ex-' + g.split(' ')[0]); }
+    await p.keyboard.press('ArrowRight'); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Basics'); await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Whole mods');
+    await btn('Close').click(); await btn('Examples').click(); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Whole mods'); await p.locator('dialog').getByRole('tab', { name: 'Basics' }).click(); await btn('Close').click();
   });
   await ok('opened examples follow the same id rule as a new mod', async () => {
     const ids = [];

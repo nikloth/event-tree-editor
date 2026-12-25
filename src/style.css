@@ -171,3 +171,14 @@ dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -2
 #side #find{margin:10px 0}
 .card[draggable]{cursor:default}.card .grip{cursor:grab;color:var(--muted);font-size:15px;line-height:1;padding:4px 2px;user-select:none}.card.drag{opacity:.45}.card.before{box-shadow:0 -3px 0 var(--orange)}.card.after{box-shadow:0 3px 0 var(--orange)}.mv[aria-disabled=true]{opacity:.35;cursor:default}
 #side .evrow{display:flex;align-items:center;gap:2px}#side .evrow .item{flex:1;min-width:0}#side .evdel{flex:none;padding:4px 7px}#side .evdel:hover{color:var(--red);border-color:var(--red)}
+#side .addev{display:grid;grid-template-columns:1fr 1fr;gap:6px}#side .addev button{padding-left:4px;padding-right:4px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px}.three input.num:not([type=radio]),.two input.num:not([type=radio]){width:100%}
+.dot{width:20px;height:20px;border-radius:50%;border:1px solid var(--line2);flex:none}
+.partform>.sec{font-size:14px;font-weight:600;margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}.partform>.sec:first-child{margin-top:0;padding-top:0;border:0}
+details.more{margin:14px 0;border:1px solid var(--line);border-radius:7px;padding:9px 12px}details.more>summary{color:var(--text)}
+.pic{display:flex;gap:14px;margin-bottom:14px;align-items:flex-start}.pic img,.nopic{width:72px;height:90px;object-fit:contain;flex:none;border:1px solid var(--line2);border-radius:6px;background:var(--field)}.nopic{border-style:dashed}
+.tblwrap{overflow-x:auto}.lv th{font-weight:400;text-align:left;padding:4px 10px 4px 0;color:var(--muted);font-size:13px}.lv td{padding:3px 6px 3px 0}.lv input.num:not([type=radio]){width:92px}
+input.swatch:not([type=radio]):not([type=checkbox]){width:56px;height:34px;padding:3px;flex:none}
+pre.code{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;margin:0 0 14px}
+ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
+@media(max-width:820px){.three{grid-template-columns:1fr 1fr}}

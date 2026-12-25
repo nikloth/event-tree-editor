@@ -54,8 +54,9 @@
   /* Several boxes of the event sel.uid, by their data-node, or several events. Empty when only one thing is selected. */
   let many = new Set(), manyEv = new Set(), picking = false, clip = null, anchor = null;
   const dropMany = () => { many = new Set(); manyEv = new Set(); };
+  const validate = p => [...C.validate(p), ...Parts.validate(p)];
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
-  const freeze = () => { const { preview, ...rest } = P; return { json: JSON.stringify(rest), preview, sel: { ...sel } }; };
+  const freeze = () => { const { preview, pics, extra, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, sel: { ...sel } }; };
 
   /* Every change goes through here. key groups typing into one undo step. */
   function edit(fn, { key = null, light = false } = {}) {
@@ -74,7 +75,7 @@
   function travel(from, to) {
     if (!from.length) return;
     to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
+    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
@@ -198,19 +199,20 @@
     const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
     const radio = v => h('input', { type: 'radio', name: 'mode', value: v, checked: v === (firstTime() ? 'guided' : mode) }), gu = radio('guided'), sa = radio('sandbox');
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
+    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'The interface'], ['', 'Nothing yet']].map(([v, l]) => h('option', { value: v }, l)));
     const go = () => {
-      setMode(gu.checked ? 'guided' : 'sandbox');
+      const start = first.value; setMode(gu.checked && start === 'event' ? 'guided' : 'sandbox');
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
       ids.remember();
       const pre = ids.make(), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
-      d.close(); openProject(p, false).then(() => newEvent());
+      d.close(); openProject(p, false).then(() => start === 'event' ? newEvent() : start && newPart(start));
     };
-    const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
+    const d = dialog('New mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
       h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Learn by making your first event, in six short levels.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
-      ids.el),
+      lab('Start with', first, h('p.hint', null, 'You can add the others later.')), ids.el),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     name.oninput = author.oninput = ids.draw;
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
@@ -238,9 +240,10 @@
   async function openProject(p, stored) {
     if (saveT) await autosave();
     if (stored) await adoptNewEvents(p).catch(() => {});
+    if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([k]) => Parts.list(p).some(x => k.startsWith(x.uid + ':')))); // pictures of deleted parts
     P = p; if (!stored) P.rev = 0;
     undo = []; redo = []; lastKey = null; play = lit = null; dropMany(); picking = false; $('#find').value = ''; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
-    const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
+    const f = P.events[0], x0 = Parts.list(P)[0]; sel = !f && x0 ? { view: 'part', part: x0.uid, uid: null, node: null, choice: null } : f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
     try { localStorage.setItem('orion-last', P.id); } catch {}
     status(stored ? 'Autosave on' : 'Saving…');
     render(); fit();
@@ -248,7 +251,7 @@
   }
   let exTab = 'Basics'; // stays while the page is open
   function examplesDialog() {
-    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
+    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships', 'Whole mods'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
     const show = (g, focus) => {
       exTab = g; list.setAttribute('aria-label', g);
       bar.replaceChildren(...groups.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === g), 'aria-controls': 'exlist', tabindex: x === g ? 0 : -1, class: x === g ? 'on' : '', onclick: () => show(x, true),
@@ -261,9 +264,10 @@
     show(exTab);
   }
   async function openExample(x) {
-    const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
+    const p = blankProject('Example: ' + x.name, 'Orion\'s Community Toolbelt', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
     const own = idName('mod', '', p.manifest.name); C.applyUniqueIds(p, C.planPrefix(p, wantsCode() ? C.withCode(own) : own)); // the same rule as for a new mod
+    x.build?.(p);
     if (saveT) await autosave(); await saving;
     const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
     if (old) {
@@ -290,7 +294,7 @@
             d.close(); render(); projectsDialog();
           } }, 'Delete')))))
         : h('p', null, 'No mods in this browser yet.')),
-    [h('button', { onclick: () => d.close() }, 'Close'), h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New event mod')]);
+    [h('button', { onclick: () => d.close() }, 'Close'), h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New mod')]);
   }
   async function backupsDialog() {
     if (!db) return toast('This browser gives no storage, so there are no backups. Use Save file.', true);
@@ -300,7 +304,7 @@
       h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
       h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
       h('table.tbl', null, list.map(s => h('tr', null,
-        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}`)),
+        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}${s.data.parts?.length ? `, ${s.data.parts.length} other part${s.data.parts.length === 1 ? '' : 's'}` : ''}`)),
         h('td', { style: 'text-align:right' },
           h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
@@ -308,14 +312,16 @@
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   function exportDialog() {
-    problems = C.validate(P);
+    problems = validate(P);
     const errs = problems.filter(p => p.lvl === 'error'), warns = problems.filter(p => p.lvl === 'warn');
     const mk = async test => {
       // Broken or equal names would make files that overwrite each other or land elsewhere.
       const ids = P.events.map(e => e.data.id);
       if (!/^[\w-]+$/.test(P.folder) || !/^[\w-]+(\/[\w-]+)*$/.test(P.manifest.contentPath || '') || ids.some(i => !/^[\w-]+$/.test(i || '')) || new Set(ids).size < ids.length)
         return toast('Fix the event ids and the mod folder first: each event becomes a file with that name.', true);
-      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip(C.modFiles(P, test)));
+      const root = `${P.folder}/${P.manifest.contentPath}/`, partFiles = Parts.files(P, test).map(([n, d]) => ({ name: root + n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d }));
+      if (new Set(partFiles.map(f => f.name.toLowerCase())).size < partFiles.length || partFiles.some(f => /(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(f.name) || /\/\//.test(f.name))) return toast('Fix the problems first: two parts would get the same file, or a name cannot be a file name.', true);
+      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles]));
       tour().exported = 1; keepTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
@@ -324,13 +330,13 @@
     const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
     const d = dialog('Export to ORION', h('div', null,
       h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'} by ${P.manifest.author || 'nobody yet'}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
-      errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake in any event stops all enabled mods from loading.`)
+      errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake can stop all enabled mods from loading.`)
         : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
       problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
       h('div.row', { style: 'margin:16px 0' },
         h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
         h('button', { onclick: () => mk(true) }, 'Export test version')),
-      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay. Do not publish it.'),
+      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay.' + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
       h('h3', null, 'Put it in the game'),
       h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
@@ -345,7 +351,7 @@
     i.click();
   }
   async function importFiles(files) {
-    const bad = [], evs = []; let manifest = null, root = '', png = null, proj = null, other = 0;
+    const bad = [], evs = [], parts = [], extra = {}; let manifest = null, root = '', png = null, proj = null, other = 0, kept = 0; const manifest0 = f => { try { return f && C.parseLoose(new TextDecoder().decode(f.data)); } catch { return null; } };
     try {
       let all = [];
       for (const f of files) all.push(...(/\.zip$/i.test(f.name) ? await C.unzip(f.data.buffer) : [f]));
@@ -355,13 +361,15 @@
       if (mans[0]) { root = mans[0].name.replace(/[^/]*$/, ''); all = all.filter(f => f.name.startsWith(root)); }
       for (const f of all) {
         if (/(^|\/)preview\.png$/i.test(f.name)) { png = f.data; continue; }
-        if (!/\.json$/i.test(f.name)) { other++; continue; }
+        const inside = mans[0] ? f.name.slice(root.length) : f.name, base = (manifest0(mans[0])?.contentPath || 'content') + '/', keep = () => { if (mans[0] && inside.startsWith(base) && f.data.length < 8.4e6 && (kept += f.data.length) < 24e6) extra[inside.slice(base.length)] = b64(f.data); else other++; };
+        if (!/\.json$/i.test(f.name)) { keep(); continue; }
         try {
           const o = C.parseLoose(new TextDecoder().decode(f.data));
           if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
-          else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) other++;
-          else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire' : 'a ship'}, not an event. This tool only edits events.`);
+          else if (Parts.kindOf(f.name, o) && !o.steps && o.Key) parts.push({ uid: C.uid(), kind: Parts.kindOf(f.name, o), data: o });
+          else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) keep();
+          else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire of the game itself' : 'a ship'}, not an event. Only empires with a line "Key" can be opened here.`);
           else evs.push({ uid: C.uid(), data: C.checkShape(o), auto: false });
         } catch (e) { bad.push(`${f.name}: ${e.message}`); }
       }
@@ -387,19 +395,25 @@
       const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder); delete p.percent; // may come from an early version of this tool
       p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs; p.sent = Object.fromEntries(evs.map(e => [e.uid, e.data.id]));
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
+      if (parts.length) p.parts = parts; if (Object.keys(extra).length) p.extra = extra; Parts.adoptPictures(p);
       await openProject(p, false);
-      return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
+      const ex = Object.keys(p.extra || {}).length;
+      return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}${parts.length ? ` and ${parts.length} other part${parts.length === 1 ? '' : 's'}` : ''}.` + (ex ? ` ${ex} more file${ex > 1 ? 's stay' : ' stays'} in the mod, see Mod details.` : '') + (other ? ` ${other} file${other > 1 ? 's are' : ' is'} not kept.` : ''), other > 0);
     }
-    if (evs.length) {
+    if (evs.length || parts.length) {
+      const fresh = parts.filter(x => !(P && Parts.list(P).some(y => y.data.Key === x.data.Key))), twice = parts.length - fresh.length; if (!evs.length && !fresh.length) return toast('Those parts are already in this mod.', true);
       if (!P) await openProject({ ...blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), percent: false }, false);
-      edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
-      return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
+      edit(() => { P.events.push(...evs); if (fresh.length) P.parts = [...Parts.list(P), ...fresh]; sel = evs.length ? { view: 'event', uid: evs[0].uid, node: 'entry', choice: null } : { ...sel, view: 'part', part: fresh[0].uid }; }); if (evs.length) fit();
+      return toast(`Added ${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : ''}${evs.length && fresh.length ? ' and ' : ''}${fresh.length ? `${fresh.length} part${fresh.length === 1 ? '' : 's'}` : ''}.` + (twice ? ` ${twice} already here.` : ''));
     }
-    if (!bad.length) toast('No ORION events found there.', true);
+    if (!bad.length) toast('Nothing for ORION found there.', true);
   }
   function checkProject(p) {
     if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id) throw new Error('the project file is damaged');
     p.events.forEach(e => { if (!isObj(e) || !e.uid) throw new Error('the project file is damaged'); C.checkShape(e.data); });
+    if (p.parts !== undefined && (!Array.isArray(p.parts) || p.parts.some(x => !isObj(x) || !x.uid || !has(Parts.KINDS, x.kind) || !isObj(x.data)))) throw new Error('the project file is damaged');
+    for (const k of ['pics', 'extra']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
+    if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([, v]) => /^data:image\/(png|svg\+xml);base64,/.test(v)));
     if (p.preview && !/^data:image\/png;base64,/.test(p.preview)) p.preview = null;
   }
   const dialogClose = (t, lines) => { const d = dialog(t, h('div', null, lines.map(l => h('div.inl', null, l))), [h('button', { onclick: () => d.close() }, 'Close')]); };
@@ -541,12 +555,12 @@
   const chapterText = ev => { const c = C.chaptersOf(ev); return (c.length > 1 ? 'Chapters ' : 'Chapter ') + c.join(', '); };
   const chains = () => { const m = new Map(); P.events.forEach(e => { const c = e.data.chain; if (c && c.id && !m.has(c.id)) m.set(c.id, c); }); return [...m.values()]; };
   const syncChain = c => P.events.forEach(e => { if (e.data.chain && e.data.chain.id === c.id && e.data.chain !== c) e.data.chain = clone(c); });
-  function selectFirst() { const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
+  function selectFirst() { const f = P.events[0], x0 = Parts.list(P)[0]; sel = !f && x0 ? { view: 'part', part: x0.uid, uid: null, node: null, choice: null } : f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
   function select(uid, node, choice = null) {
     const e = P.events.find(x => x.uid === uid); if (!e) return;
     dropMany(); anchor = uid;
     if (node !== 'entry' && !has(e.data.steps, node)) node = has(e.data.steps, sel.node) ? sel.node : 'entry';
-    const switched = uid !== sel.uid || sel.view === 'mod';
+    const switched = uid !== sel.uid || offTree();
     if (uid !== sel.uid) { play = null; lit = null; }
     const from = curEv(), sameChain = from && from.data.chain && e.data.chain && from.data.chain.id === e.data.chain.id;
     sel = { view: sel.view === 'all' ? 'all' : sel.view === 'chain' && sameChain ? 'chain' : 'event', uid, node, choice };
@@ -572,10 +586,12 @@
     if (P) manyEv = new Set([...manyEv].filter(u => P.events.some(e => e.uid === u)));
     $('#find').hidden = !P;
     renderTop(); 
-    if (P && sel.uid && !curEv()) selectFirst();
+    if (P && sel.view === 'part' && !curPart()) sel = { ...sel, view: curEv() ? 'event' : 'mod' };
+    if (P && sel.uid && !curEv() && !offTree()) selectFirst();
+    if (P && offTree() && (tab === 'play' || tab === 'routes') && sel.view === 'part') tab = 'edit';
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
     renderLight(true); renderPanel(); renderTour(); reveal(); if (blink) blinkAt()?.classList.add('here');
-    pn.dataset.at = [P?.id, sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
+    pn.dataset.at = [P?.id, sel.view === 'part' ? sel.part : sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
     if (key) {
       // A new title renames its step, and the names of the fields with it.
       const at = k => document.querySelector(`[data-k="${CSS.escape(k)}"]`), e = at(key) || (/^s\./.test(key) ? at(`s.${sel.node}.${key.split('.').pop()}`) : null); if (e) { e.focus({ preventScroll: true }); try { if (pos != null) e.setSelectionRange(pos, end); } catch {} } }
@@ -584,10 +600,11 @@
   }
   function renderLight(full) {
     if (!P) { $('#tour').hidden = true; $('#events').replaceChildren(); $('#modbox').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
-    problems = C.validate(P);
+    problems = validate(P);
+    $('#crises').replaceChildren(...Parts.of(P, 'crisis').map(x => h('option', { value: x.data.Key }, x.data.Name)));
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
-    if (sel.view === 'mod') { if (full) renderMod(); } else renderTree();
+    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); } else renderTree();
     if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj button'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
@@ -606,8 +623,8 @@
   }
   function importMenu() {
     const d = dialog('Import', h('div', null,
-      h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'Event JSON files are added to this mod. A project file or a mod ZIP opens as its own mod.')),
-      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with its events.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
+      h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'JSON files of events, empires, technologies and crises are added to this mod. A project file or a mod ZIP opens as its own mod.')),
+      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
   }
   const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
@@ -616,8 +633,8 @@
   }
   function welcome() {
     $('#view').className = 'form'; $('#panel').replaceChildren();
-    $('#view').replaceChildren(h('div', null, h('h1', null, 'Event Tree Editor'), h('p', null, 'Write events as a branching tree, try them out, and export a mod that ORION can load.'),
-      h('div.row', null, h('button.primary', { onclick: newProject }, 'New event mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
+    $('#view').replaceChildren(h('div', null, h('h1', null, 'Orion\'s Community Toolbelt'), h('p', null, 'Make mods for ORION: events as a branching tree, empires, technologies, crises and the interface. Try your stories here, and export a mod for the game.'),
+      h('div.row', null, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
   }
   function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
   /* Not needed by the game, but players see them. */
@@ -627,8 +644,8 @@
   function renderSide() {
     const it = (on, fn, a, b, badge, x) => h('button.item', { class: on ? 'on' : '', 'aria-current': on ? 'true' : null, onclick: fn, ...x }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
-    const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && sel.view !== 'mod', x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
-    const loose = P.events.filter(e => !e.data.chain), isOpen = e => !manyEv.size && sel.uid === e.uid && sel.view !== 'mod';
+    const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && !offTree(), x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
+    const loose = P.events.filter(e => !e.data.chain), isOpen = e => !manyEv.size && sel.uid === e.uid && !offTree();
     const delBtn = e => h('button.x.evdel', { title: delLabel(e), 'aria-label': `${delLabel(e)}: ${C.evTitle(e.data)}`, onclick: () => removeEvents([e]) }, '✕');
     const evRow = e => isOpen(e) ? h('div.evrow', null, evItem(e), delBtn(e)) : evItem(e);
     $('#modbox').replaceChildren(
@@ -638,7 +655,8 @@
     const q = $('#find').value.trim();
     if (q) {
       const found = C.search(P.events, q), max = 60;
-      return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length ? `${found.length} found` : 'Nothing found.'), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
+      const hits = Parts.search(P, q);
+      return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length + hits.length ? `${found.length + hits.length} found` : 'Nothing found.'), ...hits.map(x => it(sel.view === 'part' && sel.part === x.uid, () => selectPart(x.uid), Parts.title(x), Parts.KINDS[x.kind].label, null, { 'data-k': 'foundpart.' + x.uid })), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
     }
     $('#events').replaceChildren(
       ...chains().map(c => {
@@ -655,18 +673,21 @@
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
           rows.sort((a, b) => a[0] - b[0]).map(([n, el, more, twin, del]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el, twin, del)));
       }),
-      ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evRow),
+      ...(loose.length && (chains().length || Parts.list(P).length) ? [h('div.grp', null, chains().length ? 'Single events' : 'Events')] : []), ...loose.map(evRow),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evRow),
-      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event')), unofficial());
+      ...partRows(it, badge),
+      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event'), h('button', { 'data-k': 'newpart', title: 'Empire, technology, crisis, interface and more', onclick: () => newPart() }, '+ Add more…')), unofficial());
     // Bring an event into view when it has just been chosen, also a new one at the end of a long list.
-    const now = sel.view === 'mod' ? 'mod' : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev]')?.scrollIntoView({ block: 'nearest' }); }
+    const now = sel.view === 'mod' ? 'mod' : sel.view === 'part' ? sel.part : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev], #events .item.on[data-part]')?.scrollIntoView({ block: 'nearest' }); }
   }
   function renderTabs() {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
     const n = problems.filter(p => p.lvl !== 'info').length;
-    $('#tabs').replaceChildren(...[['edit', 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].map(([k, l]) =>
+    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view !== 'part' || !['play', 'routes'].includes(k)).map(([k, l]) =>
       h('button', { role: 'tab', id: 'tab-' + k, 'data-k': 'tab.' + k, 'aria-selected': String(tab === k), 'aria-controls': 'panel', tabindex: tab === k ? 0 : -1, class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
+
+/*SUITE*/
 
   /* ================= drawing: tree ================= */
   // Trees grow downwards: "level" is the row, "cc" the middle of a box from left to right.
@@ -860,7 +881,7 @@
   function pickEvent(x, uid) {
     if (!(x.ctrlKey || x.metaKey || x.shiftKey)) return false;
     const l = [...document.querySelectorAll('#side [data-ev]')].map(b => b.dataset.ev), from = l.indexOf(anchor ?? sel.uid), to = l.indexOf(uid);
-    if (!manyEv.size && sel.view !== 'mod' && sel.uid) manyEv.add(sel.uid);
+    if (!manyEv.size && !offTree() && sel.uid) manyEv.add(sel.uid);
     if (x.shiftKey && from >= 0) l.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(u => manyEv.add(u));
     else { if (manyEv.has(uid)) manyEv.delete(uid); else manyEv.add(uid); anchor = uid; }
     many = new Set(); play = lit = null; tab = 'edit'; if (manyEv.size === 1) select([...manyEv][0], 'entry'); else render();
@@ -881,7 +902,7 @@
   }
   function copyMarked() {
     const evs = markedEv(), ev = curEv()?.data, m = marked();
-    if (evs.length || (!many.size && sel.node === 'entry' && ev && sel.view !== 'mod')) clip = { from: P.id, events: clone((evs.length ? evs : [curEv()]).map(e => ({ uid: e.uid, data: e.data, prefix: P.prefix }))) };
+    if (evs.length || (!many.size && sel.node === 'entry' && ev && !offTree())) clip = { from: P.id, events: clone((evs.length ? evs : [curEv()]).map(e => ({ uid: e.uid, data: e.data, prefix: P.prefix }))) };
     else if (m.steps.length) clip = { from: P.id, uid: sel.uid, steps: C.copySteps(ev, m.steps) };
     else if (m.answers.length) clip = { from: P.id, uid: sel.uid, answers: m.answers.map(b => clone(ev.steps[b.step].choices[b.i])) };
     else return false;
@@ -918,7 +939,7 @@
   }
   function duplicate() {
     const evs = markedEv(), ev = curEv()?.data, m = marked();
-    if (evs.length || (!many.size && sel.node === 'entry' && ev && sel.view !== 'mod')) { const l = evs.length ? evs : [curEv()]; putEvents(l, P.id); toast(`${count(l.length, 'event')} duplicated.`, false, true); return true; }
+    if (evs.length || (!many.size && sel.node === 'entry' && ev && !offTree())) { const l = evs.length ? evs : [curEv()]; putEvents(l, P.id); toast(`${count(l.length, 'event')} duplicated.`, false, true); return true; }
     if (m.steps.length) { putSteps(C.copySteps(ev, m.steps), true, null); toast(`${count(m.steps.length, 'step')} duplicated. Nothing leads to ${m.steps.length === 1 ? 'it' : 'them'} yet.`, false, true); return true; }
     if (!m.answers.length) return false;
     edit(() => { const by = {}, on = []; m.answers.forEach(b => (by[b.step] = by[b.step] || []).push(ev.steps[b.step].choices[b.i])); for (const n in by) addAnswers(ev.steps[n], by[n]).forEach(i => on.push([n, i])); dropMany(); if (on.length > 1) many = new Set(on.map(([n, i]) => `c:${n}:${i}`)); sel = { ...sel, node: on[0][0], choice: on[0][1] }; });
@@ -998,7 +1019,7 @@
   function param(o, p, t, k) {
     if (t === 'pct') return [h('input.num', { type: 'number', min: 0.1, max: 100, step: 'any', 'data-k': k + p, value: o[p] == null ? '' : o[p] / 10, 'aria-label': 'Percent', oninput: e => edit(() => { if (e.target.value === '') delete o[p]; else o[p] = Math.round(e.target.value * 10); }, { key: k + p, light: true }) }), h('span', null, '%'), has(C.EFFECTS, o.type) ? h('span.hint', { style: 'margin:0' }, 'Fades by a quarter every month.') : null];
     // The game's own crises have a number, those of mods a Key.
-    if (t === 'crisis') return h('input.mono', { 'data-k': k + p, value: o[p] ?? '', placeholder: 'yourname.crisis', title: 'The line "Key" in the file of the crisis', 'aria-label': WORDS[p], spellcheck: 'false', oninput: e => edit(() => { const v = e.target.value.trim(); o[p] = /^\d+$/.test(v) ? Number(v) : v; }, { key: k + p, light: true }) });
+    if (t === 'crisis') return h('input.mono', { 'data-k': k + p, value: o[p] ?? '', list: 'crises', placeholder: 'yourname.crisis', title: 'The line "Key" in the file of the crisis', 'aria-label': WORDS[p], spellcheck: 'false', oninput: e => edit(() => { const v = e.target.value.trim(); o[p] = /^\d+$/.test(v) ? Number(v) : v; }, { key: k + p, light: true }) });
     if (t === 'reply') return pick(String(o[p] ?? ''), Object.entries(C.REPLIES), v => edit(() => { o[p] = Number(v); }), k + p, WORDS[p]);
     if (t === 'num' || t === 'int') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
     if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
@@ -1047,8 +1068,8 @@
       s.replaceChildren(...problems.filter(p => p.lvl !== 'info' && p.uid === sel.uid && (w.entry ? p.entry : p.step === w.step && (p.choice ?? null) === (w.choice ?? null))).map(p => h('div.inl', { class: p.lvl }, p.msg)));
     });
   }
-  const probBtn = (p, before) => h('button.prob', { class: p.lvl, onclick: () => { before && before(); if (p.mod) { sel = { ...sel, view: 'mod' }; render(); } else { tab = 'edit'; select(p.uid, p.entry ? 'entry' : p.step, p.choice ?? null); } } }, p.msg,
-    h('small', null, p.mod ? 'Mod details' : `${C.evTitle(P.events.find(e => e.uid === p.uid).data)}, ${p.entry ? 'start rules' : 'step ' + p.step + (p.choice != null ? `, answer ${p.choice + 1}` : '')}`));
+  const probBtn = (p, before) => h('button.prob', { class: p.lvl, onclick: () => { before && before(); if (p.mod) { sel = { ...sel, view: 'mod' }; render(); } else if (p.part) { tab = 'edit'; selectPart(p.part); } else { tab = 'edit'; select(p.uid, p.entry ? 'entry' : p.step, p.choice ?? null); } } }, p.msg,
+    h('small', null, p.mod ? 'Mod details' : p.part ? Parts.title(Parts.list(P).find(x => x.uid === p.part)) : `${C.evTitle(P.events.find(e => e.uid === p.uid).data)}, ${p.entry ? 'start rules' : 'step ' + p.step + (p.choice != null ? `, answer ${p.choice + 1}` : '')}`));
 
   /* ================= drawing: right panel ================= */
   function renderPanel() {
@@ -1057,8 +1078,9 @@
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.5 and events from the game itself. The game has the last word.'));
-    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Make an event on the left when you are ready.'));
-    if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
+    if (sel.view === 'part') return pn.replaceChildren(...(tab === 'json' ? partJson() : partPanel()).flat(9).filter(Boolean));
+    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
+    if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose something on the left, or add what you want to make.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();
   }
@@ -1117,7 +1139,7 @@
     if (!id) { render(); return toast('An event needs an id. The old one is back.', true); }
     const sure = await ask(title, `${old} becomes ${id}. Are you sure? If you have published this mod, saved games that use the event lose track of it.`, [['Cancel', 0], ['Change id', 1, 1]]);
     if (sure !== 1) return render();
-    edit(() => { e.data.id = id; if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed.', false, true);
+    edit(() => { e.data.id = id; Parts.of(P, 'crisis').forEach(x => { if (x.data.Story === old) x.data.Story = id; }); if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed.', false, true);
   }
   function entryPanel(ev, e) {
     ev.entry = ev.entry || { scope: 'faction' };
@@ -1129,7 +1151,7 @@
     return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
       lab('Checked', pick(en.scope, Object.entries(C.SCOPES).filter(([v]) => v !== 'manual' || en.scope === v), v => edit(() => C.setScope(ev, v)), 'scope')),
       en.site || (en.scope === 'faction' && Object.values(ev.steps).some(s => s.kind === 'research')) ? lab('Place', pick(en.site || '', [['', 'No place'], ['galactic_core', 'The black hole at the heart of the galaxy']], v => edit(() => { if (v) en.site = v; else delete en.site; C.setScope(ev, en.scope); }), 'site')) : null,
-      en.scope === 'manual' ? null : lab('Only for one empire', h('input', { type: 'number', min: 1, step: 1, 'data-k': 'fid', placeholder: 'Every empire', value: en.faction_id ?? '', oninput: x => edit(() => { const v = Number(x.target.value); if (v) en.faction_id = v; else delete en.faction_id; }, { key: 'fid', light: true }) }), h('p.hint', null, 'Optional. The line FactionId in the file of that empire.')),
+      en.scope === 'manual' ? null : lab('Only for one empire', Parts.of(P, 'empire').length ? pick(en.faction_id == null ? '' : String(en.faction_id), [['', 'Every empire'], ...Parts.of(P, 'empire').map(x => [String(x.data.FactionId), Parts.title(x)])], v => edit(() => { if (v) en.faction_id = Number(v); else delete en.faction_id; }), 'fidp', 'Only for one empire') : null, Parts.of(P, 'empire').length ? null : h('input', { type: 'number', min: 1, step: 1, 'data-k': 'fid', placeholder: 'Every empire', value: en.faction_id ?? '', oninput: x => edit(() => { const v = Number(x.target.value); if (v) en.faction_id = v; else delete en.faction_id; }, { key: 'fid', light: true }) }), h('p.hint', null, 'Optional. The line FactionId in the file of that empire.')),
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
       lab('How often', pick(en.repeat || 'once_per_empire', Object.entries(C.REPEATS).filter(([v]) => v !== 'once_per_site' || en.scope === 'survey'), v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { if (v === 'once_per_site') en.repeat = v; else delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
       en.repeat === 'repeatable' ? [h('div.lbl', null, 'Wait between two starts'), h('div.line', null, timeIn(en, 'cooldown_ticks', 'cool'))] : null,
@@ -1345,8 +1367,8 @@
     const ends = ev => { const r = C.reachable(ev); return list(ev).filter(([n, s]) => s.kind === 'end' && r.has(n)).length; };
     const told = ev => list(ev).filter(([, s]) => s.kind === 'end' && s.title && s.text);
     const played = e => tour().played[e?.uid] || { ends: [] }, sceneOf = kind => ev => list(ev).find(([, s]) => s.kind === kind);
-    const toStep = (e, n, at) => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; tab = 'edit'; select(e.uid, n); point(at); }, toAnswer = (e, a, at) => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; tab = 'edit'; if (a) select(e.uid, a.n, a.i); else select(e.uid, asks(e.data) || e.data.start); point(a ? at : button('+ Add answer')); };
-    const toPlay = e => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; select(e.uid, 'entry'); tab = 'play'; play = null; render(); point('.game'); };
+    const toStep = (e, n, at) => { sel = { ...sel, view: offTree() ? 'event' : sel.view }; tab = 'edit'; select(e.uid, n); point(at); }, toAnswer = (e, a, at) => { sel = { ...sel, view: offTree() ? 'event' : sel.view }; tab = 'edit'; if (a) select(e.uid, a.n, a.i); else select(e.uid, asks(e.data) || e.data.start); point(a ? at : button('+ Add answer')); };
+    const toPlay = e => { sel = { ...sel, view: offTree() ? 'event' : sel.view }; select(e.uid, 'entry'); tab = 'play'; play = null; render(); point('.game'); };
     const open = ev => answers(ev).find(a => !a.c.next), made = e => !!e;
     const first = [ 'Make an event', made, () => newEvent() ];
     return [
@@ -1388,7 +1410,7 @@
     return { e, done, all: n === l.tasks.length };
   }
   function renderTour() {
-    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren();
+    const box = $('#tour'); box.hidden = !P || mode !== 'guided' || sel.view === 'part'; if (box.hidden) return box.replaceChildren();
     if (P.id.startsWith('example-')) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'This is a finished example to look around in. The guide goes on in your own mod. ', h('button.link', { onclick: projectsDialog }, 'Open my mods')));
     noteTour();
     const t = tour(), at = Math.min(t.at, LEVELS.length - 1), l = LEVELS[at], states = LEVELS.map(levelState), st = states[at], next = st.done.indexOf(false), key = document.activeElement?.dataset?.k;
@@ -1478,7 +1500,7 @@
       const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
         h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
         h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rowsOf(q).map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); Parts.of(P, 'crisis').forEach(x => { if (has(q.events, x.data.Story)) x.data.Story = q.events[x.data.Story]; }); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
@@ -1535,7 +1557,7 @@
         h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
       h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
-      uniqueBox(),
+      uniqueBox(), extraBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),
       P.preview ? h('img', { src: P.preview, alt: 'Preview', style: 'max-width:320px;display:block;margin:10px 0;border:1px solid var(--line)' }) : null,
       h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: pickImage }, P.preview ? 'Change picture' : 'Choose picture'), P.preview ? h('button.danger', { onclick: () => edit(() => { P.preview = null; }) }, 'Remove') : null)));
@@ -1593,7 +1615,7 @@
       if (act?.id === 'find') return;
       if (k === 'z' && !e.shiftKey) { done(); return travel(undo, redo); }
       if (k === 'y' || (k === 'z' && e.shiftKey)) { done(); return travel(redo, undo); }
-      if (typing || sel.view === 'mod' && !manyEv.size && k !== 'v') return;
+      if (typing || offTree() && !manyEv.size && k !== 'v') return;
       if (k === 'd') return done(duplicate());
       if (k === 'v') return done(paste());
       if ((k === 'c' || k === 'x') && !String(getSelection())) { const ok = copyMarked(); done(ok); if (ok && k === 'x') { if (clip.events && !manyEv.size) manyEv = new Set([sel.uid]); removeMany(true); } return; }
@@ -1603,7 +1625,7 @@
     if (typing || e.altKey) return;
     if (k === 'escape' && (many.size || manyEv.size || picking)) { dropMany(); picking = false; return render(); }
     if (k === '?') { done(); return keysDialog(); }
-    if (!free || sel.view === 'mod' && !manyEv.size) return;
+    if (!free || offTree() && !manyEv.size) return;
     if (k === 'delete' || (k === 'backspace' && /Mac/.test(navigator.platform))) { if (act?.closest('#side') && !manyEv.size) return; return done(removeMany()); }
     const dir = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k]; if (dir && !act?.closest('#side')) { done(); return step(dir); }
     if (k === 'enter' && act?.matches('.node.sel') && !many.size && !e.shiftKey) { done(); if (tab !== 'edit') { tab = 'edit'; play = null; render(); } $('#panel').querySelector('input:not([type=radio]):not([type=checkbox]),textarea,select')?.focus(); }

@@ -12,7 +12,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
   const answer = t => p.locator('.ga button', { hasText: t });
   await p.goto('file://' + path.join(__dirname, '..', 'index.html'));
   await ok('a first mod offers the guide', async () => {
-    await btn('New event mod').click(); assert.ok(await p.getByRole('radio', { name: /^Guided/ }).isChecked()); await shot('tour-new'); await p.getByLabel('Mod name').fill('Tour Mod'); await btn('Create mod').click(); await btn('Cancel').click(); await T.waitFor();
+    await btn('New mod').click(); assert.ok(await p.getByRole('radio', { name: /^Guided/ }).isChecked()); await shot('tour-new'); await p.getByLabel('Mod name').fill('Tour Mod'); await btn('Create mod').click(); await btn('Cancel').click(); await T.waitFor();
   });
   await ok('level 1: a decision', async () => {
     await show('Make an event'); await p.getByLabel('Event title').fill('Lost Probe'); await btn('Create event').click(); await show('Write a text'); await here('textarea'); await shot('tour-1'); await p.keyboard.type('A probe drifts by.');

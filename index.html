@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Event Tree Editor</title>
-<meta name="app-version" content="ac4e1e8ba3c8">
-<meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
+<title>Orion's Community Toolbelt</title>
+<meta name="app-version" content="064534a8a052">
+<meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
 --cyan:#4bb8d1;--orange:#e79a55;--green:#7fc796;--violet:#a9a2e0;--red:#f07c6c;--yellow:#e2c05f;color-scheme:dark}
@@ -180,17 +180,28 @@ dialog .foot{position:sticky;bottom:-20px;background:var(--panel);margin:12px -2
 #side #find{margin:10px 0}
 .card[draggable]{cursor:default}.card .grip{cursor:grab;color:var(--muted);font-size:15px;line-height:1;padding:4px 2px;user-select:none}.card.drag{opacity:.45}.card.before{box-shadow:0 -3px 0 var(--orange)}.card.after{box-shadow:0 3px 0 var(--orange)}.mv[aria-disabled=true]{opacity:.35;cursor:default}
 #side .evrow{display:flex;align-items:center;gap:2px}#side .evrow .item{flex:1;min-width:0}#side .evdel{flex:none;padding:4px 7px}#side .evdel:hover{color:var(--red);border-color:var(--red)}
+#side .addev{display:grid;grid-template-columns:1fr 1fr;gap:6px}#side .addev button{padding-left:4px;padding-right:4px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px}.three input.num:not([type=radio]),.two input.num:not([type=radio]){width:100%}
+.dot{width:20px;height:20px;border-radius:50%;border:1px solid var(--line2);flex:none}
+.partform>.sec{font-size:14px;font-weight:600;margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}.partform>.sec:first-child{margin-top:0;padding-top:0;border:0}
+details.more{margin:14px 0;border:1px solid var(--line);border-radius:7px;padding:9px 12px}details.more>summary{color:var(--text)}
+.pic{display:flex;gap:14px;margin-bottom:14px;align-items:flex-start}.pic img,.nopic{width:72px;height:90px;object-fit:contain;flex:none;border:1px solid var(--line2);border-radius:6px;background:var(--field)}.nopic{border-style:dashed}
+.tblwrap{overflow-x:auto}.lv th{font-weight:400;text-align:left;padding:4px 10px 4px 0;color:var(--muted);font-size:13px}.lv td{padding:3px 6px 3px 0}.lv input.num:not([type=radio]){width:92px}
+input.swatch:not([type=radio]):not([type=checkbox]){width:56px;height:34px;padding:3px;flex:none}
+pre.code{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;margin:0 0 14px}
+ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
+@media(max-width:820px){.three{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <header id="top"></header>
 <main>
-  <nav id="side" aria-label="Events"><div id="modbox"></div><input id="find" type="search" placeholder="Find" aria-label="Find in this mod" title="Find in this mod (Ctrl+F)" spellcheck="false" hidden><div id="events"></div></nav>
+  <nav id="side" aria-label="Parts of the mod"><div id="modbox"></div><input id="find" type="search" placeholder="Find" aria-label="Find in this mod" title="Find in this mod (Ctrl+F)" spellcheck="false" hidden><div id="events"></div></nav>
   <section id="center"><div id="bar"></div><div id="view"></div></section>
   <aside id="right"><div id="tabs" role="tablist" aria-label="Views of the event"></div><section id="tour" aria-label="Guide" hidden></section><div id="panel" role="tabpanel"></div></aside>
 </main>
 <div id="toast" role="status"></div>
-<datalist id="flags"></datalist>
+<datalist id="flags"></datalist><datalist id="crises"></datalist>
 <script type="text/plain" id="license">
 MIT License
 
@@ -334,6 +345,7 @@ const Core = (() => {
   function planPrefix(p, to) {
     const code = codedPrefix(p), froms = [...new Set([code, p.prefix].filter(Boolean))].sort((a, b) => b.length - a.length);
     const change = id => {
+      if (/^galaxy_crisis_/.test(id)) return id; // the game wants this start for the story of a crisis
       const from = froms.find(x => id.startsWith(x + '_'));
       if (id.startsWith(to + '_') && !(from && from.length > to.length)) return id;
       return (from ? to + id.slice(from.length) : prefixed(id, to)).slice(0, 96);
@@ -963,7 +975,7 @@ const Core = (() => {
     if (!/^\d+\.\d+\.\d+$/.test(m.version || '')) err('The version must look like 1.0.0.', mod);
     if (!m.contentPath || !/^[\w-]+(\/[\w-]+)*$/.test(m.contentPath)) err('The content path must be a plain folder name, such as content.', mod);
     if (!/^[\w-]+$/.test(p.folder || '')) err('The mod folder may only use letters, digits, - and _.', mod);
-    if (!p.events.length) warn('The mod has no events yet.', mod);
+    if (!p.events.length && !(p.parts || []).length) warn('The mod has no events yet.', mod);
     if (!p.percent && smallPercents(p.events)) warn('Approval and stability may be ten times too small. Open Mod details to choose.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
@@ -983,7 +995,7 @@ const Core = (() => {
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
         if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
-        if (en.scope === 'manual') warn(`Only a galactic crisis can start this event. Its scenario file must have the line "Story": "${ev.id}".${/^galaxy_crisis_/.test(ev.id) ? '' : ' The id should begin with galaxy_crisis_.'}`, at);
+        if (en.scope === 'manual' && !(p.parts || []).some(x => x.kind === 'crisis' && x.data.Story === ev.id)) warn(`Only a galactic crisis can start this event. Its scenario file must have the line "Story": "${ev.id}".${/^galaxy_crisis_/.test(ev.id) ? '' : ' The id should begin with galaxy_crisis_.'}`, at);
         if (has(en, 'faction_id') && !posInt(en.faction_id)) err('The number of the empire must be a whole number above 0.', at);
         if (en.scope === 'survey' || en.site) {
           seenUse.add(uid);
@@ -1101,6 +1113,274 @@ const Core = (() => {
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, REPLIES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
+})();
+
+/* The parts of a mod next to its events: empires, technologies, crises and the interface.
+   Every name here comes from the official modding guides for ORION 0.3.5. A part holds the file as the game reads it. */
+const Parts = (() => {
+  const C = Core, { has, isObj, clone } = C, int = Number.isInteger;
+  const words = s => s.split(',').map(x => x.trim());
+  const COLORS = words('red, purple, green, cyan, gold, orange, hot pink, deep blue, teal, lime, silver, maroon, amber, deep purple, orange-red, spring green, neon blue, brown, coral, indigo, chartreuse, dark teal, crimson, lavender, near-black, powder blue, rose, forest, sand, ice, plum, cobalt, mint, ochre, orchid, vermilion, sea blue, olive, blush, sky blue, moss, wine, turquoise, copper, periwinkle, lemon, magenta, slate, emerald, ivory');
+  const SHIPSETS = { Shipset_2: 'Aether', Shipset_3: 'Forge', Shipset_4: 'Nexus', Shipset_5: 'Crucible', Shipset_6: 'Meridian', Shipset_7: 'Vanguard', Shipset_9: 'Bulwark', Shipset_10: 'Lumen' };
+  // The file and the screen use different names. Two in a row are opposites.
+  const ETHICS = { Xenophile: 'Cosmopolitan', Xenophobe: 'Nativist', Militarist: 'Martial', Pacifist: 'Conciliatory', Spiritualist: 'Devout', Materialist: 'Empirical', Authoritarian: 'Hierarchic', Egalitarian: 'Communal', Industrialist: 'Industrialist', Ecologist: 'Ecologist', Expansionist: 'Expansionist', Isolationist: 'Isolationist' };
+  const opposite = id => { const l = Object.keys(ETHICS), i = l.indexOf(id); return i < 0 ? null : l[i ^ 1]; };
+  /* Government: needs one of these ethics, and none of those. */
+  const GOVERNMENTS = { Imperialism: [['Expansionist', 'Authoritarian', 'Militarist'], ['Egalitarian', 'Isolationist']], Corporatocracy: [['Industrialist', 'Authoritarian'], ['Egalitarian', 'Ecologist']], Democracy: [[], ['Authoritarian']], 'Military Dictatorship': [['Militarist', 'Authoritarian'], ['Pacifist', 'Egalitarian']], Technocracy: [['Materialist'], ['Spiritualist']], Theocracy: [['Spiritualist'], ['Materialist']], Capitalism: [['Industrialist', 'Xenophile', 'Expansionist'], ['Xenophobe', 'Isolationist']], Bureaucracy: [[], ['Expansionist']], Anarchy: [[], ['Authoritarian', 'Militarist']] };
+  const governmentFits = (g, ethics) => { const r = GOVERNMENTS[g], ids = (ethics || []).map(e => e.Id); return !r || ((!r[0].length || r[0].some(x => ids.includes(x))) && !r[1].some(x => ids.includes(x))); };
+  const RULERS = { Warlord: '+2% alloys, 2 more warships', Diplomat: '+15% influence', Builder: '+2% energy, +3% minerals', Scholar: '+5% science', Zealot: '+4% stability, +1% approval', Reformer: '+2% approval', Tyrant: '+6% stability, −6% approval', Beloved: '+8% approval', Frail: 'lives 15 years less', 'Long-lived': '+2% stability, lives 20 years longer', Paranoid: '−10% influence, +3% stability', Visionary: '+3% energy, +3% science' };
+  const FAITHS = words('The Parallax Choir, The Panspermia Communion, The Telemetry Priesthood, The Oracle of the Latency, The First-Draft Heresy, The First-Light Witnesses, The Null-Signal Order');
+  const ORIGINS = { Native: 'They rose on their own world', LostColony: 'Settlers whose old home is forgotten', SeededBiogenesis: 'Someone planted life there' };
+  const PLANETS = { temperate: 'Temperate', ocean: 'Ocean', desert: 'Desert', glacial: 'Glacial', toxic: 'Toxic', jungle: 'Jungle' }, HOME_PLANETS = { ...PLANETS, molten: 'Molten', gas_giant: 'Gas giant', barren: 'Barren' };
+  const STARS = { 0: 'Red', 1: 'Blue', 2: 'White', 3: 'Yellow', 4: 'Orange' };
+  const SHIPS = { science_ship: 'Science ship', constructor: 'Constructor', corvette: 'Corvette', colony_ship: 'Colony ship' };
+  /* Numbers no base empire uses, each with the picture the game looks for. */
+  const FACTION_IDS = { 32336: '38', 34146: '43', 41902: '42', 44890: '09', 47488: '04', 51711: '11', 56459: '10', 59767: '51', 61324: '69', 72091: '68', 78535: '73', 79294: '57', 79374: '05', 82359: '75', 86563: '49', 94218: '74', 96989: '16', 98045: '60' };
+  const START_TECHS = words('diplomatic_corps, laser_i, zero_g_combat_vessels, bulk_freighters, ion_drive, ftl_drive, food_processor_i, railgun, mass_driver, ceramic_armor_plating, corvette, deflector_shields, fusion_reactor');
+  const TECHS = [...START_TECHS, 'heavy_railgun'];
+  const STRENGTHS = { BuildingHealthMultiplier: 'Station health', BuildingCostMultiplier: 'Station price', BuildingOutputMultiplier: 'All income and research', UnitHealthMultiplier: 'Ship health', UnitCostMultiplier: 'Ship price', UnitStatMultiplier: 'Ship health, shields, armor and weapons' };
+  const FOCUS = { AiMilitaryFocus: 'Military', AiExpansionFocus: 'Expansion', AiTechFocus: 'Research', AiEconomyFocus: 'Economy', AiDiplomacyFocus: 'Diplomacy' };
+  const AI_MORE = { AiTreachery: ['Breaks its word', 1000], AiRiskTolerance: ['Takes risks', 1000], AiTradeAppetite: ['Likes to trade', 1000], AiPersonalityJitter: ['Differs per campaign', 300] };
+  /* Codes of a ruler trait. true: 10 is 1%. */
+  const EFFECT_CODES = { E: ['Energy', true], M: ['Minerals', true], A: ['Alloys', true], S: ['Science', true], F: ['Food', true], Stab: ['Stability', true], Appr: ['Approval', true], Hap: ['Happiness', true], InfP: ['Influence', true], Grow: ['Population growth', true], ShipS: ['Ship build speed', true], Cap: ['Warship limit, in ships', false], Adm: ['Administrative capacity, in points', false] };
+  const AI_CODES = { Mil: 'Military', Exp: 'Expansion', Tech: 'Research', Eco: 'Economy', Dip: 'Diplomacy', Trade: 'Trade', Tre: 'Treachery', Risk: 'Risk', Hos: 'Hostility', Opn: 'Openness', Ord: 'Order', Cau: 'Caution' };
+  const GOVERNOR = { EnergyMult: ['Energy in the sector', true], MineralsMult: ['Minerals in the sector', true], AlloyMult: ['Alloys in the sector', true], ScienceMult: ['Science in the sector', true], BuildSpeed: ['Ship build speed in the sector', true], CrimeFlat: ['Crime in the sector', true], StabilityFlat: ['Stability of the empire', true], ApprovalFlat: ['Approval of the empire', true], InfluencePerMonth: ['Influence each month', false], AdministrativeCapacity: ['Administrative capacity, in points', false], LifespanMonths: ['Life, in months', false] };
+  const BRANCHES = { Physics: words('Civilian Support, Defense, Doctrine, Economy, High-Energy Physics, Information Science, Materials, Population, Propulsion, Research, Shields'), Society: words('Biology, Civilian Support, Colonization, Doctrine, Ecology, Economy, Expansion, Governance, Industry, Noetics, Population, Research, Society'), Engineering: words('Civilian Support, Construction, Fleet Command, Hulls & Yards, Industry, Information Science, Materials, Propulsion, Ships, Weapons') };
+  const TIERS = { 1: [2000, 70], 2: [8000, 42], 3: [18000, 29], 4: [30000, 20], 5: [64000, 13] };
+  const BONUSES = { EnergyIncome: ['Energy income', true, 100], MineralsIncome: ['Minerals income', true, 100], AlloyIncome: ['Alloy income', true, 100], ScienceIncome: ['Science income', true, 100], FoodOutput: ['Food income', true, 100], InfluenceRate: ['Influence income', true, 150], ResearchSpeed: ['Research speed', true, 150], PopGrowth: ['Population growth', true, 100], BuildSpeed: ['Build speed', true, 60], Weapon: ['Weapons of every ship', true, 80], Shield: ['Shields of every ship', true, 80], Armor: ['Armor of every ship', true, 80], FleetCapacity: ['More warships, in points', false, 3], EmpireHappiness: ['Happiness, in points (10 is 3%)', false, 8], Crime: ['Crime, in points (below 0 is less)', false, -19] };
+  /* These are lines of their own in the file, not bonuses in the list. */
+  const TECH_MORE = { AdministrativeCapacity: ['Administrative capacity, in points', false], FleetCapacityBonus: ['Higher limit for each fleet', false], SurveySpeed: ['Faster surveys', true], OutpostDiscount: ['Cheaper outposts', true], ColonyShipDiscount: ['Cheaper colony ships', true], PlanetBuildingDiscount: ['Cheaper planet buildings', true], TerraformDiscount: ['Cheaper terraforming', true], TerraformTimeDiscount: ['Faster terraforming', true] };
+  const RARE = { DarkMatter: 'Dark matter', O1: 'O1', Xenon: 'Xenon', Plutonium239: 'Plutonium-239' }, MEGA = { DysonSwarm: 'Dyson swarm', DysonSphere: 'Dyson sphere', RingWorld: 'Ring world', ScienceNexus: 'Science nexus', MatterDecompressor: 'Matter decompressor' };
+  const WEAPONS = { Kinetic: 'Kinetic, strong against armor', Energy: 'Energy, strong against shields', Missile: 'Missile, strong against the hull' }, SIZES = { Small: 'Small, fits every warship', Medium: 'Medium, needs a Destroyer', Large: 'Large, needs a Battleship' };
+  const FREE_BUILDINGS = [7, 16, 17, 25, 26, 27], BUILDING_MAKES = { EnergyIncome: 'Energy', Food: 'Food' };
+  const TIER_LISTS = { TierJobs: 'Jobs', TierEffectValues: 'Makes each month', TierCostMinerals: 'Price in Minerals', TierCostEnergy: 'Price in Energy', TierCostAlloy: 'Price in Alloy', TierUpkeepMinerals: 'Minerals each month', TierUpkeepEnergy: 'Energy each month' };
+  /* late: comes late in the game, 60 months of warning. invader: needs an enemy empire. */
+  const BEHAVIORS = {
+    ConvertedSignal: { name: 'Converted Signal', invader: 1, borrow: 1, about: 'Invasion. Beaten by closing all sites and destroying every armed ship.' },
+    RogueFoundries: { name: 'Rogue Foundries', invader: 1, about: 'Invasion. Beaten by closing all sites and destroying every armed ship.' },
+    GlassPlague: { name: 'Glass Plague', about: 'Spreads from system to system. Colonies there lose people. Beaten by research and engineering.' },
+    HyperlaneResonance: { name: 'Hyperlane Resonance', sites: 1, about: 'Spreads. Jumps out of its systems take longer. Ends by itself after 12 years. Beaten by research and closing all sites.' },
+    DevourerMigration: { name: 'Devourer Migration', late: 1, invader: 1, borrow: 1, about: 'Invasion. Colonies it holds for two years lose people. Beaten like every invasion.' },
+    DimensionalFracture: { name: 'Dimensional Fracture', late: 1, invader: 1, about: 'Invasion through a portal. Colonies it holds for 18 months lose a quarter of their people.' },
+    Dimming: { name: 'Dimming', late: 1, sites: 1, about: 'Spreads. Empires in its reach lose energy and food income. Beaten by research and closing all sites.' },
+    CustodianUltimatum: { name: 'Custodian Ultimatum', late: 1, invader: 1, about: 'Invasion of the empires that do not give in. Beaten like an invasion, or when everyone gives in.' },
+  };
+  const INVADERS = { the_converted: 'The Converted (from the game)', the_devourers: 'The Devourers (from the game)' };
+  const LIMITS = { BaseWork: [60, 600, 'Research and engineering needed'], SiteCount: [1, 9, 'Places where it starts'], HoldMonths: [1, 24, 'Months the solution must last'], SpreadInterval: [3, 12, 'Months until it spreads further'], WaveInterval: [6, 36, 'Months between waves'], Weight: [50, 150, 'How often it is drawn (100 is normal)'] };
+  const MENU = { button_continue: 'Continue', button_new_game: 'New campaign', button_load: 'Load', button_multiplayer: 'Multiplayer', button_mods: 'Mods', button_settings: 'Settings', button_game_guide: 'Game guide', button_about: 'About', main_menu_discord: 'Discord line' };
+  const HIDEABLE = ['button_multiplayer', 'button_game_guide', 'button_about', 'main_menu_discord'];
+  const CORNERS = { 0: 'Top left', 1: 'Top', 2: 'Top right', 3: 'Left', 4: 'Middle', 5: 'Right', 6: 'Bottom left', 7: 'Bottom', 8: 'Bottom right' };
+
+  const KINDS = {
+    empire: { label: 'Empire', group: 'Empires', dir: 'Definitions/Factions', title: 'FactionName', about: 'A people to play or to meet, with a ruler, beliefs and a home world.' },
+    ruler: { label: 'Ruler trait', group: 'Empires', dir: 'Definitions/Politics/RulerTraits', title: 'Name', about: 'What a ruler is good or bad at. Works for the whole empire.' },
+    governor: { label: 'Governor trait', group: 'Empires', dir: 'Definitions/Traits', title: 'Name', about: 'Works while that person governs a sector. Every empire can get it.' },
+    building: { label: 'Planet building', group: 'Empires', dir: 'Definitions/PlanetBuildings', title: 'Name', about: 'For every empire, or only for yours.' },
+    tech: { label: 'Technology', group: 'Technologies', dir: 'Definitions/Techs', title: 'TechName', about: 'A bonus, a ship part or something new to build.' },
+    crisis: { label: 'Crisis', group: 'Crises', dir: 'Definitions/CrisisScenarios', title: 'Name', about: 'A threat for the whole galaxy, with a story of its own.' },
+    invader: { label: 'Invader', group: 'Crises', dir: 'Definitions/Crisis', title: 'FactionName', about: 'The enemy empire of a crisis. Nobody can play it.' },
+    interface: { label: 'Interface', group: 'Interface', dir: 'UI', title: 'name', single: 1, about: 'The color of the game, the main menu and a note on the map.' },
+  };
+  const list = p => p.parts || [], of = (p, kind) => list(p).filter(x => x.kind === kind);
+  const title = x => x.data[KINDS[x.kind].title] || KINDS[x.kind].label;
+  const fileName = x => C.slug(String(x.data.Key || 'part').replace(/\./g, '_'), 'part');
+  const find = (p, kind, key) => of(p, kind).find(x => x.data.Key === key);
+  const random = l => l[Math.floor(Math.random() * l.length)];
+
+  function make(p, kind, name) {
+    const base = p.prefix + '.' + C.slug(name, kind), Key = C.unique(base, list(p).map(x => x.data.Key).filter(Boolean)), used = list(p).map(x => x.data.FactionId);
+    const data = {
+      empire: () => { const ids = Object.keys(FACTION_IDS).map(Number).filter(i => !used.includes(i)); return { Key, FactionId: random(ids.length ? ids : Object.keys(FACTION_IDS).map(Number)), FactionName: name, Description: '', Color: 'teal', ShipSet: 'Shipset_6', ShipPrefix: name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'NEW', LeaderName: '',
+        Ethics: ['Xenophile', 'Pacifist', 'Egalitarian'].map(Id => ({ Id, Level: 'Held' })), Government: 'Democracy', RulerTrait: 'Diplomat', Origin: 'Native', PreferredPlanetType: 'temperate', StartingPops: 16, StartingHappiness: 800, StartingEnergy: 2500, StartingMinerals: 2500, StartingAlloys: 2500, StartingFood: 2500, StartingScience: 0,
+        StarterUnits: [['science_ship', 2], ['constructor', 1], ['corvette', 2]].map(([TypeId, Count]) => ({ TypeId, Count })), ConstructorUnitTypeId: 'constructor', ResearchUnitTypeId: 'science_ship', ColonyUnitTypeId: 'colony_ship', StartingBuildings: ['outpost'], MineBuildingTypeId: 'mine', StartingTechs: [...START_TECHS], Aggressiveness: 300, Curiosity: 300, Greed: 300 }; },
+      ruler: () => ({ Key, Name: name, Effects: 'Appr+20', Ai: 'Dip+40', Blurb: '' }),
+      governor: () => ({ Key, Name: name, Polarity: 'Positive', EnergyMult: 100 }),
+      building: () => { const taken = of(p, 'building').map(x => x.data.BuildingIndex); return { Key, BuildingIndex: FREE_BUILDINGS.slice().reverse().find(i => !taken.includes(i)) ?? 27, Name: name.toUpperCase(), Description: '', StartUnlocked: true, FactionId: -1, EffectType: 'EnergyIncome', MaxPerPlanet: 1, TierJobs: [1, 2, 3], BuildTicks: 40, TierCostMinerals: [200, 300, 400], TierCostEnergy: [100, 200, 300], TierCostAlloy: [0, 0, 0], TierEffectValues: [8, 16, 24], TierUpkeepMinerals: [4, 8, 12] }; },
+      tech: () => ({ Key, TechName: name, Description: '', Category: 'Physics', Branch: 'Economy', Tier: 1, Weight: 70, ResearchCost: 2000, ModifierTypes: ['EnergyIncome'], ModifierValues: [100] }),
+      crisis: () => ({ Key, Name: name, Behavior: 'GlassPlague', WarningMonths: 36, BaseWork: 150, SiteCount: 4, WaveInterval: 24, HoldMonths: 6, SpreadInterval: 4, Weight: 100, Variants: [''] }),
+      invader: () => { let id; do id = 9006 + Math.floor(Math.random() * 994); while (used.includes(id)); return { Key, FactionId: id, FactionName: name, Description: '', Color: 'wine', ShipSet: 'Shipset_4', Aggressiveness: 1000, Curiosity: 100, Greed: 100, PreferredPlanetType: -1, ConstructorUnitTypeId: 'constructor', ResearchUnitTypeId: 'science_ship', ColonyUnitTypeId: 'colony_ship', MineBuildingTypeId: 'mine', FortressTypeId: 'bulwark', UnitHealthMultiplier: 1000, StartingTechs: ['zero_g_combat_vessels'] }; },
+      interface: () => ({ name, accent: '#27C2E8', menuText: '', first: '', hide: [], badge: '', badgeCorner: 2, panel: '', panelCorner: 6 }),
+    }[kind]();
+    return { uid: C.uid(), kind, data };
+  }
+  /* The story window of a crisis: an ordinary event that the crisis starts. */
+  function story(p, x) {
+    const b = BEHAVIORS[x.data.Behavior] || {}, scenario = x.data.Key, title = x.data.Name;
+    const c = (response, text, preview, ai_weight) => ({ id: 'response_' + response, text, preview, ai_weight, effects: [{ type: 'crisis_response', scenario, response }], next: 'cooldown' });
+    const choices = [c(0, 'Fund shared research', '500 energy: +10 shared research.', 6),
+      ...(b.sites ? [] : [c(1, 'Deliver engineering supplies', '300 alloys: +10 shared engineering.', 6)]),
+      c(2, 'Send emergency relief', `300 food: ${b.sites ? '' : '+5 engineering, and '}your colonies are safe for twelve months.`, 6),
+      ...(x.data.Behavior === 'CustodianUltimatum' ? [c(3, 'Give in', '200 alloys: the invader leaves you alone.', 3)] : []),
+      c(4, 'Look at it up close', 'Once, before the warning: gain 500 energy, but the crisis gets worse.', 1),
+      { id: 'wait', text: 'Wait', preview: 'No cost. The crisis goes on.', ai_weight: 1, next: 'cooldown' }];
+    const id = C.unique(('galaxy_crisis_' + C.slug(String(scenario).replace(/\./g, '_'), 'crisis')).slice(0, 90), p.events.map(e => e.data.id));
+    return { schema_version: 1, id, start: 'response', entry: { scope: 'manual', repeat: 'once_per_empire' }, steps: {
+      response: { kind: 'choice', title, text: '{crisis_status}\n\n' + (b.invader ? 'Destroy the fortresses first: each one sends new ships every six months.' : b.sites ? 'Research a solution together, and close every site.' : 'Research and engineering must both be complete.'), fallback: 'wait', choices },
+      cooldown: { kind: 'wait', ticks: 60, title, text: '{crisis_status}\n\nYou can help again next month.', next: 'response' } } };
+  }
+  /* Gives a part another key, also where other parts and events use it. */
+  function rekey(p, x, key) {
+    const old = x.data.Key; if (!old || old === key) return;
+    const swap = o => { if (Array.isArray(o)) o.forEach((v, i) => { v === old ? o[i] = key : swap(v); }); else if (isObj(o)) for (const k of Object.keys(o)) o[k] === old && ['FactionId', 'ActorFaction', 'scenario', 'Key'].includes(k) ? o[k] = key : swap(o[k]); };
+    list(p).forEach(y => { if (y === x || y.data.Key !== old) swap(y.data); }); p.events.forEach(e => swap(e.data));
+  }
+
+  /* ---- pictures ---- */
+  const SLOTS = {
+    empire: { portrait: ['Portrait of the ruler', 640, 960, 'From the waist up, on a transparent background, with the head in the top third.'], standing: ['Standing picture', 400, 1000, 'The same ruler from head to foot, on a transparent background.'], emblem: ['Emblem', 256, 256, 'White on a transparent background. The game puts the color of the empire behind it.'] },
+    tech: { icon: ['Picture on the card', 256, 256, 'White lines on a transparent background. SVG or PNG.'] },
+  };
+  const picKey = (x, slot) => x.uid + ':' + slot, ext = url => /^data:image\/svg/.test(url) ? 'svg' : 'png';
+  const picPath = (x, slot, url) => ({ portrait: () => `Resources/Leader_Portraits/${fileName(x)}.png`, standing: () => `Resources/Comms/Leaders/leader_${FACTION_IDS[x.data.FactionId]}.png`, emblem: () => `Resources/Empire_Icons/${x.data.FactionName}/emblem_outline_ui.png`, icon: () => `Resources/Tech_Icons/${fileName(x)}.${ext(url)}` })[slot]();
+  const picsOf = (p, x) => Object.keys(SLOTS[x.kind] || {}).filter(s => p.pics?.[picKey(x, s)] && (s !== 'standing' || FACTION_IDS[x.data.FactionId])).map(s => [s, p.pics[picKey(x, s)]]);
+  const bytes = url => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), c => c.charCodeAt(0));
+
+  /* ---- files ---- */
+  function interfaceFiles(p, d) {
+    const pre = C.slug(p.prefix, 'mod'), camel = pre.split('_').filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join(''), out = [], q = s => JSON.stringify(s), json = o => C.pretty(o);
+    const place = (a, x, y) => ({ Floating: true, FloatAnchor: a, OffsetX: [x, 0, -x][a % 3], OffsetY: [y, 0, -y][Math.floor(a / 3)] });
+    const roles = (d.menuText ? `  MenuItem:\n    Text: ${q(d.menuText)}\n` : '') + (d.badge ? `  ${camel}Badge:\n    Font: ChakraPetch-SemiBold\n    FontSize: 18\n    Text: ${q(d.menuText || d.accent || '#FFFFFF')}\n` : '');
+    const style = (d.accent ? `Accent: ${q(d.accent)}\n` : '') + (roles ? 'Roles:\n' + roles : '');
+    if (style) out.push([`UI/Styles/${pre}_style.claystyle`, style]);
+    const menu = {}; if (d.first && !(d.hide || []).includes(d.first) && d.first !== 'button_continue') menu[d.first] = { Before: 'button_continue' };
+    (d.hide || []).forEach(n => { menu[n] = { Remove: true }; });
+    if (d.badge) menu.window_main_menu = { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] };
+    if (Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
+    if (d.panel) {
+      out.push([`UI/Prefabs/${camel}Panel.clayprefab`, json({ Name: camel + 'Panel', Root: { Name: pre + '_panel', Type: 0, StyleRole: 'Pane', ...place(d.panelCorner, 60, 60), WidthKind: 0, HeightKind: 0, PadLeft: 16, PadRight: 16, PadTop: 12, PadBottom: 12, Children: [{ Name: pre + '_panel_text', Type: 1, Text: d.panel, StyleRole: 'Heading', WidthKind: 0, HeightKind: 0, BgA: 0 }] } })]);
+      out.push([`UI/Layout/${pre}_campaign.json`, json({ Documents: { Campaign: [camel + 'Panel'] } })]);
+    }
+    return out;
+  }
+  /* What goes in the file, with the paths of its pictures. */
+  function fileData(p, x, test) {
+    const d = clone(x.data); picsOf(p, x).forEach(([s, url]) => { const path = picPath(x, s, url).replace(/^Resources\//, '').replace(/\.\w+$/, ''); if (s === 'portrait') d.LeaderPortrait = path; if (s === 'icon') d.IconPath = path; });
+    if (test && x.kind === 'tech' && d.Weight > 0) { d.Weight = 100000; d.ResearchCost = 50; }
+    return d;
+  }
+  const pathOf = (p, x) => x.kind === 'interface' ? null : `${KINDS[x.kind].dir}/${fileName(x)}.json`;
+  /* [path below content, text or bytes]. The test version makes technologies cheap and lets a crisis come as soon as it can. */
+  function files(p, test) {
+    const out = [];
+    for (const x of list(p)) {
+      if (x.kind === 'interface') { out.push(...interfaceFiles(p, x.data)); continue; }
+      out.push([pathOf(p, x), C.pretty(fileData(p, x, test))]); picsOf(p, x).forEach(([s, url]) => out.push([picPath(x, s, url), bytes(url)]));
+    }
+    if (test) of(p, 'crisis').forEach(({ data: { Key: scenario } }, i) => { const id = C.unique(`${C.slug(p.prefix, 'mod')}_crisis_test_${i + 1}`, p.events.map(e => e.data.id));
+      out.push([`Definitions/Events/${id}.json`, C.pretty({ schema_version: 1, id, start: 'go', entry: { scope: 'faction', trigger: { type: 'crisis_eligible', scenario } }, steps: { go: { kind: 'end', title: 'Crisis test', effects: [{ type: 'crisis_request', scenario }] } } })]); });
+    const mine = new Set(out.map(f => f[0])); Object.entries(p.extra || {}).forEach(([n, b]) => { if (!mine.has(n)) out.push([n, bytes(',' + b)]); });
+    return out;
+  }
+  /* Which part a file is, by its folder or by what is in it. A file of the game itself has no Key and stays as it is. */
+  function kindOf(path, o) {
+    if (!isObj(o)) return null;
+    const dir = Object.keys(KINDS).find(k => k !== 'interface' && path.includes(KINDS[k].dir + '/')); if (dir) return dir;
+    if (path.includes('Definitions/')) return null;
+    return has(o, 'TechName') ? 'tech' : has(o, 'BuildingIndex') ? 'building' : has(o, 'Behavior') ? 'crisis' : has(o, 'FortressTypeId') ? 'invader' : has(o, 'FactionName') ? 'empire' : has(o, 'Polarity') ? 'governor' : has(o, 'Effects') && has(o, 'Ai') ? 'ruler' : null;
+  }
+  /* Takes the pictures of an imported mod to the part that shows them. */
+  function adoptPictures(p) {
+    const take = (x, slot, path, field) => { const b = path && p.extra?.[path]; if (!b) return; p.pics = { ...p.pics, [picKey(x, slot)]: `data:image/${/\.svg$/.test(path) ? 'svg+xml' : 'png'};base64,${b}` }; const { [path]: _, ...rest } = p.extra; p.extra = rest; if (field) delete x.data[field]; };
+    of(p, 'empire').forEach(x => { const d = x.data; take(x, 'portrait', d.LeaderPortrait && `Resources/${d.LeaderPortrait}.png`, 'LeaderPortrait'); take(x, 'standing', FACTION_IDS[d.FactionId] && picPath(x, 'standing')); take(x, 'emblem', picPath(x, 'emblem')); });
+    of(p, 'tech').forEach(x => { const i = x.data.IconPath; if (i) { const svg = `Resources/${i}.svg`; take(x, 'icon', p.extra?.[svg] ? svg : `Resources/${i}.png`, 'IconPath'); } });
+  }
+
+  /* ---- fields the forms show ---- */
+  const KNOWN = {
+    empire: ['Key', 'FactionId', 'FactionName', 'Description', 'Color', 'ShipSet', 'ShipPrefix', 'LeaderName', 'Ethics', 'Government', 'RulerTrait', 'Origin', 'Faith', 'PreferredPlanetType', 'StartingPops', 'StartingHappiness', 'StartingEnergy', 'StartingMinerals', 'StartingAlloys', 'StartingFood', 'StartingScience', 'StarterUnits', 'StartingTechs', 'HomeSystem', 'Aggressiveness', 'Curiosity', 'Greed', 'ExclusiveTechIds', ...Object.keys(STRENGTHS), ...Object.keys(FOCUS), ...Object.keys(AI_MORE)],
+    ruler: ['Key', 'Name', 'Effects', 'Ai', 'Blurb'], governor: ['Key', 'Name', 'Polarity', ...Object.keys(GOVERNOR)],
+    building: ['Key', 'BuildingIndex', 'Name', 'Description', 'StartUnlocked', 'FactionId', 'EffectType', 'MaxPerPlanet', 'BuildTicks', ...Object.keys(TIER_LISTS)],
+    tech: ['Key', 'TechName', 'Description', 'Category', 'Branch', 'Tier', 'Weight', 'ResearchCost', 'Prerequisites', 'ModifierTypes', 'ModifierValues', 'IsShipComponent', 'WeaponCategory', 'ComponentSize', 'WeaponRange', 'EntityModifiers', 'FxLike', 'UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'GrantsTerraform', 'GrantsFederation', 'IsRepeatable', 'MaxRepeats', 'IsExclusive', ...Object.keys(TECH_MORE)],
+    crisis: ['Key', 'Name', 'Behavior', 'ActorFaction', 'Story', 'WarningMonths', 'Variants', ...Object.keys(LIMITS)],
+    invader: ['Key', 'FactionId', 'FactionName', 'Description', 'Color', 'ShipSet', 'Aggressiveness', 'Curiosity', 'Greed', 'UnitHealthMultiplier', 'StartingTechs'],
+  };
+  // Lines the game needs, that a modder should leave alone. They only show under Extra fields.
+  const FIXED = { empire: ['ConstructorUnitTypeId', 'ResearchUnitTypeId', 'ColonyUnitTypeId', 'StartingBuildings', 'MineBuildingTypeId', 'LeaderPortrait', 'EmblemFactionId'], tech: ['IconPath', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules'], invader: ['PreferredPlanetType', 'ConstructorUnitTypeId', 'ResearchUnitTypeId', 'ColonyUnitTypeId', 'MineBuildingTypeId', 'FortressTypeId'], crisis: [] };
+  const codes = s => String(s || '').trim().split(/\s+/).filter(Boolean).map(x => { const m = /^([A-Za-z]+)([+-]\d+)$/.exec(x); return m ? [m[1], Number(m[2])] : [x, null]; });
+  const codeText = l => l.map(([c, n]) => c + (n < 0 ? '' : '+') + (n || 0)).join(' ');
+
+  /* ---- checks ---- */
+  function validate(p) {
+    const out = [], keys = {}, names = {};
+    list(p).forEach(x => { if (x.data.Key) keys[x.data.Key] = (keys[x.data.Key] || 0) + 1; const f = pathOf(p, x)?.toLowerCase(); if (f) names[f] = (names[f] || 0) + 1; });
+    for (const x of list(p)) {
+      const d = x.data, err = msg => out.push({ lvl: 'error', msg, part: x.uid }), warn = msg => out.push({ lvl: 'warn', msg, part: x.uid });
+      const one = (k, l, map) => { if (!has(map, String(d[k]))) err(`${l}: choose one from the list.`); };
+      const range = (k, l, a, b) => { if (!(int(d[k]) && d[k] >= a && d[k] <= b)) err(`${l} must be a whole number from ${a} to ${b}.`); };
+      const text = (k, l) => { if (!String(d[k] ?? '').trim()) warn(`${l} is still empty.`); };
+      const own = (kind, k, l) => { if (!find(p, kind, k)) err(`${l}: "${k}" is not in this mod.`); };
+      const techs = (k, l) => (d[k] || []).forEach(t => { if (!t) err(`${l}: an empty line. Choose a technology or remove it.`); else if (t === d.Key) err(`${l}: a technology cannot need itself.`); else if (String(t).includes('.') ? !find(p, 'tech', t) : false) err(`${l}: "${t}" is not in this mod.`); else if (!String(t).includes('.') && !TECHS.includes(C.slug(t, ''))) warn(`${l}: this tool cannot check "${t}". Look for the name in the ALL tab of the Research window, because a wrong one stops the mod.`); });
+      if (x.kind === 'interface') {
+        for (const [k, l] of [['accent', 'Color of the game'], ['menuText', 'Color of the menu text']]) if (d[k] && !/^#[0-9a-f]{6}$/i.test(d[k])) err(`${l} must look like #27C2E8.`);
+        if (!interfaceFiles(p, d).length) warn('This changes nothing yet.'); continue;
+      }
+      if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(d.Key || '')) err('The key must look like yourname.part, with small letters, digits and _.');
+      else if (keys[d.Key] > 1) err(`Two parts have the key ${d.Key}.`); else if (names[pathOf(p, x).toLowerCase()] > 1) err('Two parts would get the same file. Change one of the keys.');
+      if (!String(d[KINDS[x.kind].title] || '').trim()) err('It needs a name.');
+      Object.keys(d).filter(k => !KNOWN[x.kind].includes(k) && !(FIXED[x.kind] || []).includes(k)).forEach(k => x.kind === 'crisis' ? err(`The game refuses the unknown line "${k}" in a crisis.`) : warn(`This tool does not know the line "${k}". Check its spelling.`));
+      if (x.kind === 'empire') {
+        if (!int(d.FactionId) || d.FactionId < 50 || (d.FactionId >= 7000 && d.FactionId <= 16999) || d.FactionId >= 100000) err('The number of the empire belongs to the game. Choose one from the list.');
+        if (list(p).some(y => y !== x && y.data.FactionId === d.FactionId)) err('Two empires have the same number.');
+        if (!COLORS.includes(d.Color)) err('Color: choose one from the list.'); one('PreferredPlanetType', 'Home world', { ...PLANETS, '-1': 1 }); text('Description', 'The description'); text('LeaderName', 'The name of the ruler');
+        if (!has(SHIPSETS, d.ShipSet)) warn('The game does not know these ship models unless a mod adds them. It then shows the default ships.');
+        if (!/^\S{1,5}$/.test(d.ShipPrefix || '')) err('The letters in front of ship names: 1 to 5, without spaces.');
+        const e = d.Ethics || [], pts = e.reduce((n, a) => n + (a.Level === 'Extreme' ? 2 : 1), 0); e.forEach(a => { if (!has(ETHICS, a.Id) || !['Held', 'Extreme'].includes(a.Level)) err('Ethics: choose one from the list.'); });
+        if (pts !== 3) warn(`Ethics add up to ${pts} points. Every empire in the game has three: Held is one point, Extreme is two.`);
+        if (new Set(e.map(a => a.Id)).size < e.length) err('The same ethic is listed twice.'); if (e.some(a => e.some(b => b.Id === opposite(a.Id)))) err('Two ethics are opposites. Only the later one would count.');
+        one('Government', 'Government', GOVERNMENTS); if (has(GOVERNMENTS, d.Government) && !governmentFits(d.Government, e)) err(`These ethics do not allow ${d.Government}. The game would pick another government without telling you.`);
+        if (!has(RULERS, d.RulerTrait) && !of(p, 'ruler').some(r => r.data.Name === d.RulerTrait)) err(`Trait of the ruler: "${d.RulerTrait || ''}" does not exist. The game would replace it without telling you.`); one('Origin', 'Origin', ORIGINS);
+        range('StartingPops', 'People', 1, 1000); range('StartingHappiness', 'Happiness', 0, 1000); for (const k of ['Aggressiveness', 'Curiosity', 'Greed']) range(k, k, 0, 1000);
+        for (const k of ['Energy', 'Minerals', 'Alloys', 'Food', 'Science']) range('Starting' + k, k + ' at the start', 0, 1e6);
+        const ships = (d.StarterUnits || []).reduce((n, u) => n + (Number(u.Count) || 0), 0); (d.StarterUnits || []).forEach(u => { if (!u.TypeId || !int(u.Count) || u.Count < 1) err('First ships: choose a ship and how many.'); else if (!has(SHIPS, u.TypeId)) warn(`First ships: this tool cannot check "${u.TypeId}". A wrong name stops the mod.`); }); if (ships < 3 || ships > 7) warn('Give the empire three to seven ships at the start.');
+        Object.keys(STRENGTHS).filter(k => has(d, k)).forEach(k => range(k, STRENGTHS[k] + ' (in the file)', 1, 5000));
+        const f = Object.keys(FOCUS).filter(k => has(d, k)); if (f.length && f.length < 5) err('How the computer plays: fill in all five, or none. The game sets missing ones to 0.'); f.forEach(k => range(k, FOCUS[k], 0, 1000)); Object.keys(AI_MORE).filter(k => has(d, k)).forEach(k => range(k, AI_MORE[k][0], 0, AI_MORE[k][1]));
+        techs('StartingTechs', 'First technologies'); (d.ExclusiveTechIds || []).forEach(k => own('tech', k, 'Technologies only for this empire'));
+        if (d.HomeSystem) { const pl = d.HomeSystem.Planets || []; if (!d.HomeSystem.Name) err('The home system needs a name.'); if (!has(STARS, String(d.HomeSystem.StarType))) err('Choose the star of the home system.');
+          if (pl.some((a, i) => !int(a.Orbit) || a.Orbit < 0 || a.Orbit > 8 || (i && a.Orbit <= pl[i - 1].Orbit))) err('Home system: orbits go from 0 to 8, and each planet needs a higher one than the planet before it.');
+          if (pl.some(a => !a.Name || !has(HOME_PLANETS, a.Type))) err('Home system: every planet needs a name and a type.'); if (d.PreferredPlanetType !== -1 && !pl.some(a => a.Type === d.PreferredPlanetType)) err(`Home system: one planet must be of the type of the home world, ${PLANETS[d.PreferredPlanetType] || '?'}.`); }
+        if (p.pics?.[picKey(x, 'emblem')] && /[\\/:*?"<>|]|^\.|[. ]$/.test(d.FactionName || '')) err('The emblem goes in a folder with the name of the empire, so the name cannot have signs such as / : ? or end with a dot.');
+        if (p.pics?.[picKey(x, 'standing')] && !FACTION_IDS[d.FactionId]) warn('The standing picture is left out: it only works with a number from the list.');
+      }
+      if (x.kind === 'ruler') {
+        const E = codes(d.Effects), A = codes(d.Ai); if (!E.length) err('Give the trait at least one effect.'); E.forEach(([c, n]) => { if (!has(EFFECT_CODES, c)) err(`Effects: "${c}" does not exist.`); else if (!n) err(`Effects: ${EFFECT_CODES[c][0]} needs a number.`); });
+        if (!A.length) err('Say how it changes the computer’s mind. Without that, the trait does not load.'); A.forEach(([c, n]) => { if (!has(AI_CODES, c)) err(`Computer’s mind: "${c}" does not exist.`); else if (!n) err(`Computer’s mind: ${AI_CODES[c]} needs a number.`); else if (Math.abs(n) > 120) warn(`Computer’s mind: ${AI_CODES[c]} usually stays below 120.`); }); text('Blurb', 'The short text');
+        if (has(RULERS, d.Name) || of(p, 'ruler').some(y => y !== x && y.data.Name === d.Name)) err(`There is already a ruler trait called ${d.Name}.`);
+      }
+      if (x.kind === 'governor') { one('Polarity', 'Good or bad', { Positive: 1, Negative: 1 }); const g = Object.keys(GOVERNOR).filter(k => has(d, k)); if (!g.length) warn('This trait does nothing yet.'); g.forEach(k => { if (!int(d[k]) || !d[k]) err(`${GOVERNOR[k][0]} needs a number.`); }); }
+      if (x.kind === 'building') {
+        if (!FREE_BUILDINGS.includes(d.BuildingIndex)) err(`The number of the building must be one of ${FREE_BUILDINGS.join(', ')}.`); if (of(p, 'building').some(y => y !== x && y.data.BuildingIndex === d.BuildingIndex)) err('Two buildings have the same number.');
+        text('Description', 'The description'); if (d.FactionId !== -1) own('empire', d.FactionId, 'Who can build it'); if (!d.EffectType) err('Choose what it makes.'); else if (!has(BUILDING_MAKES, d.EffectType)) warn(`This tool cannot check "${d.EffectType}". The guide only shows EnergyIncome and Food.`);
+        range('MaxPerPlanet', 'How many on one planet', 1, 100); range('BuildTicks', 'Build time', 1, 1e5); Object.keys(TIER_LISTS).filter(k => has(d, k)).forEach(k => { if (!Array.isArray(d[k]) || d[k].length !== (d.TierJobs || []).length || d[k].some(n => !int(n) || n < 0)) err(`${TIER_LISTS[k]}: write a whole number, 0 or more, for every level.`); });
+        if (!d.StartUnlocked && !of(p, 'tech').some(t => (t.data.UnlocksPlanetBuildings || []).includes(d.Key))) warn('Nobody can build this yet. Allow it from the first day, or let a technology open it.');
+      }
+      if (x.kind === 'tech') {
+        one('Category', 'Field', BRANCHES); text('Description', 'The description'); if (!d.Branch) err('Choose a branch.'); range('Tier', 'Tier', 1, 5); range('Weight', 'How often the card comes', 0, 1e6); range('ResearchCost', 'Price', 1, 1e8); if (d.Weight === 0) warn('The card is never dealt. Only an event could give it.'); if (d.Weight === 100000) warn('These are test numbers. Put the real ones back.');
+        const t = d.ModifierTypes || [], v = d.ModifierValues || []; if (t.length !== v.length) err('Every bonus needs a number.'); t.forEach((m, i) => { if (!has(BONUSES, m)) err(`"${m}" is not a bonus in the guide.`); else if (!int(v[i]) || !v[i]) err(`${BONUSES[m][0]} needs a number.`); }); Object.keys(TECH_MORE).filter(k => has(d, k)).forEach(k => { if (!int(d[k]) || d[k] <= 0) err(`${TECH_MORE[k][0]} needs a number above 0.`); });
+        techs('Prerequisites', 'What must come first'); (d.UnlocksPlanetBuildings || []).forEach(k => own('building', k, 'Opens a building')); (d.UnlocksRareResources || []).forEach(k => { if (!has(RARE, k)) err(`"${k}" is not a rare resource.`); }); (d.UnlocksMegastructureTypes || []).forEach(k => { if (!has(MEGA, k)) err(`"${k}" is not a megastructure.`); });
+        const m = {}; (d.EntityModifiers || []).forEach(e => { m[e.ModType] = e.ModValue; });
+        if (d.IsShipComponent) { one('ComponentSize', 'Size', SIZES); if (!(m.Weapon > 0 || m.Shield > 0 || m.Armor > 0)) err('The ship part needs a strength.'); if (has(m, 'Weapon')) { one('WeaponCategory', 'Kind of weapon', WEAPONS); range('WeaponRange', 'Range', 1, 1000); if (!(m.FireRate > 0)) err('Time between shots must be above 0.'); if (!d.FxLike) warn('Without the look of another weapon, yours gets a plain look.'); else if (!TECHS.includes(C.slug(d.FxLike, ''))) warn(`This tool cannot check the weapon "${d.FxLike}". A wrong name stops the mod.`); } }
+        if (d.IsRepeatable) range('MaxRepeats', 'How many times', 1, 1000);
+        const mine = of(p, 'empire').some(e => (e.data.ExclusiveTechIds || []).includes(d.Key)); if (d.IsExclusive && !mine) err('Only for one empire: choose which one. Now nobody can research it.'); if (!d.IsExclusive && mine) err('An empire lists this technology as its own, but the technology is open to all.');
+        if (!t.length && !d.IsShipComponent && !Object.keys(TECH_MORE).some(k => has(d, k)) && !['UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules'].some(k => d[k]?.length) && !d.GrantsTerraform && !d.GrantsFederation) warn('This technology gives nothing yet.');
+      }
+      if (x.kind === 'crisis') {
+        const b = BEHAVIORS[d.Behavior]; if (!b) err('Choose what it does.'); else {
+          if (d.WarningMonths !== (b.late ? 60 : 36)) err(`The warning must be ${b.late ? 60 : 36} months for this kind of crisis.`);
+          if (b.invader && !d.ActorFaction) err('An invasion needs an invader.'); if (!b.invader && d.ActorFaction) warn('This kind of crisis has no invader.');
+          if (!d.Story && !b.borrow) err('This crisis needs a story of its own. Use the button “Write its story”.'); if (!d.Story && b.borrow) warn('The story window still shows the crisis of the game. Write its own story to change that.'); }
+        if (d.ActorFaction && !has(INVADERS, d.ActorFaction)) own('invader', d.ActorFaction, 'Invader');
+        if (d.Story) { const e = p.events.find(e => e.data.id === d.Story); if (!e) err(`Its story ${d.Story} is not in this mod.`); else { if (e.data.entry?.scope !== 'manual') err('Its story must be an event that a galactic crisis starts. Change that in the start rules of the event.'); if (!JSON.stringify(e.data).includes(`"scenario":${JSON.stringify(d.Key)}`)) warn('No answer in its story helps against this crisis.'); } }
+        for (const [k, [a, z, l]] of Object.entries(LIMITS)) range(k, l, a, z); const v = d.Variants || []; if (!v.length || v.length > 32 || v.some(s => !String(s).trim())) err('Write 1 to 32 first sentences, without empty lines.');
+      }
+      if (x.kind === 'invader') { if (!int(d.FactionId) || d.FactionId < 9006 || d.FactionId > 9999) err('The number of an invader goes from 9006 to 9999.'); if (list(p).some(y => y !== x && y.data.FactionId === d.FactionId)) err('Two empires have the same number.'); if (!COLORS.includes(d.Color)) err('Color: choose one from the list.'); one('ShipSet', 'Ship models', SHIPSETS); for (const k of ['Aggressiveness', 'Curiosity', 'Greed']) range(k, k, 0, 1000); range('UnitHealthMultiplier', 'Ship health (in the file)', 1, 10000); techs('StartingTechs', 'First technologies'); }
+    }
+    // The crises that events name.
+    p.events.forEach(e => { const seen = new Set(); JSON.stringify(e.data, (k, v) => { if (k === 'scenario' && typeof v === 'string' && v && !seen.has(v) && !find(p, 'crisis', v)) { seen.add(v); out.push({ lvl: 'warn', msg: `The crisis "${v}" is not in this mod.`, uid: e.uid, entry: true }); } return v; }); });
+    return out;
+  }
+  const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
+  return { KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search };
 })();
 </script>
 <script>
@@ -1345,6 +1625,30 @@ const Examples = (() => {
         },
       }],
     },
+    {
+      key: 'empire', group: 'Whole mods', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
+      shows: 'How the parts of a mod point to each other. Every part is optional: a mod can be only an empire.', events: [],
+      build(p) {
+        const add = (kind, name, data) => { const x = Parts.make(p, kind, name); Object.assign(x.data, data); p.parts = [...Parts.list(p), x]; return x.data; };
+        const e = add('empire', 'Moss Assembly', { Description: 'They never learned to throw anything away. Their first ship grew from the roots of their oldest tree, and it still needs watering.', Color: 'moss', ShipPrefix: 'MAS', LeaderName: 'Head Gardener Ilo Fern', RulerTrait: 'Patient Gardener', PreferredPlanetType: 'jungle',
+          Ethics: [{ Id: 'Ecologist', Level: 'Extreme' }, { Id: 'Pacifist', Level: 'Held' }], Aggressiveness: 50, Curiosity: 500, Greed: 200 });
+        add('ruler', 'Patient Gardener', { Effects: 'F+80 Stab+20', Ai: 'Eco+50 Hos-40', Blurb: 'Waits a century for a good harvest.' });
+        const b = add('building', 'Root Cellar', { Description: 'Keeps the harvest fresh. Makes 8 / 16 / 24 food a month when fully staffed.', EffectType: 'Food', FactionId: e.Key }); delete b.StartUnlocked;
+        add('tech', 'Living Cellars', { Description: 'Walls that grow back. Opens the Root Cellar.', Category: 'Society', Branch: 'Ecology', ModifierTypes: ['FoodOutput'], ModifierValues: [50], UnlocksPlanetBuildings: [b.Key] });
+        p.events.push({ uid: Core.uid(), data: { schema_version: 1, id: p.prefix + '_first_bloom', start: 'bloom', entry: { scope: 'faction', faction_id: e.FactionId, trigger: { type: 'tick_at_least', tick: 720 } }, steps: {
+          bloom: { kind: 'choice', title: 'The Ship Is in Bloom', text: 'Your first ship has flowers for the first time in forty years. The crew asks if they may stay in port until the petals fall.', fallback: 'fly', choices: [
+            { id: 'stay', text: 'Let them stay', preview: 'Costs 50 Energy. Approval rises by 10%.', costs: cost('Energy', 50), effects: [{ type: 'increase_approval', amount: 100 }] },
+            { id: 'fly', text: 'Flowers can fly too', preview: 'Gain 50 Food.', effects: [gain('Food', 50)] }] } } } });
+      },
+    },
+    {
+      key: 'crisis', group: 'Whole mods', name: 'A crisis for the galaxy', about: 'A silence spreads from star to star. Every empire has to help to end it.',
+      shows: 'A crisis without an enemy, and the story window where players help. The test version starts it early.', events: [],
+      build(p) {
+        const x = Parts.make(p, 'crisis', 'The Long Quiet'); Object.assign(x.data, { Variants: ['One by one, the radio stations on the rim stop answering.', 'A whole system has gone silent, and nobody there seems to mind.'], SiteCount: 3, HoldMonths: 9 }); p.parts = [x];
+        const data = Parts.story(p, x); data.steps.response.text = '{crisis_status}\n\nPeople in the quiet systems stop talking, then stop working, then forget to eat. Research and engineering must both be complete to wake them.'; x.data.Story = data.id; p.events.push({ uid: Core.uid(), data });
+      },
+    },
   ];
 })();
 
@@ -1432,8 +1736,9 @@ const Templates = (() => {
   /* Several boxes of the event sel.uid, by their data-node, or several events. Empty when only one thing is selected. */
   let many = new Set(), manyEv = new Set(), picking = false, clip = null, anchor = null;
   const dropMany = () => { many = new Set(); manyEv = new Set(); };
+  const validate = p => [...C.validate(p), ...Parts.validate(p)];
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
-  const freeze = () => { const { preview, ...rest } = P; return { json: JSON.stringify(rest), preview, sel: { ...sel } }; };
+  const freeze = () => { const { preview, pics, extra, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, sel: { ...sel } }; };
 
   /* Every change goes through here. key groups typing into one undo step. */
   function edit(fn, { key = null, light = false } = {}) {
@@ -1452,7 +1757,7 @@ const Templates = (() => {
   function travel(from, to) {
     if (!from.length) return;
     to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
+    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
@@ -1576,19 +1881,20 @@ const Templates = (() => {
     const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
     const radio = v => h('input', { type: 'radio', name: 'mode', value: v, checked: v === (firstTime() ? 'guided' : mode) }), gu = radio('guided'), sa = radio('sandbox');
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
+    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'The interface'], ['', 'Nothing yet']].map(([v, l]) => h('option', { value: v }, l)));
     const go = () => {
-      setMode(gu.checked ? 'guided' : 'sandbox');
+      const start = first.value; setMode(gu.checked && start === 'event' ? 'guided' : 'sandbox');
       const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
       ids.remember();
       const pre = ids.make(), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
-      d.close(); openProject(p, false).then(() => newEvent());
+      d.close(); openProject(p, false).then(() => start === 'event' ? newEvent() : start && newPart(start));
     };
-    const d = dialog('New event mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
+    const d = dialog('New mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
       h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Learn by making your first event, in six short levels.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
-      ids.el),
+      lab('Start with', first, h('p.hint', null, 'You can add the others later.')), ids.el),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     name.oninput = author.oninput = ids.draw;
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
@@ -1616,9 +1922,10 @@ const Templates = (() => {
   async function openProject(p, stored) {
     if (saveT) await autosave();
     if (stored) await adoptNewEvents(p).catch(() => {});
+    if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([k]) => Parts.list(p).some(x => k.startsWith(x.uid + ':')))); // pictures of deleted parts
     P = p; if (!stored) P.rev = 0;
     undo = []; redo = []; lastKey = null; play = lit = null; dropMany(); picking = false; $('#find').value = ''; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
-    const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
+    const f = P.events[0], x0 = Parts.list(P)[0]; sel = !f && x0 ? { view: 'part', part: x0.uid, uid: null, node: null, choice: null } : f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
     try { localStorage.setItem('orion-last', P.id); } catch {}
     status(stored ? 'Autosave on' : 'Saving…');
     render(); fit();
@@ -1626,7 +1933,7 @@ const Templates = (() => {
   }
   let exTab = 'Basics'; // stays while the page is open
   function examplesDialog() {
-    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
+    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships', 'Whole mods'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
     const show = (g, focus) => {
       exTab = g; list.setAttribute('aria-label', g);
       bar.replaceChildren(...groups.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === g), 'aria-controls': 'exlist', tabindex: x === g ? 0 : -1, class: x === g ? 'on' : '', onclick: () => show(x, true),
@@ -1639,9 +1946,10 @@ const Templates = (() => {
     show(exTab);
   }
   async function openExample(x) {
-    const p = blankProject('Example: ' + x.name, 'Event Tree Editor', 'example', 'example-' + x.key);
+    const p = blankProject('Example: ' + x.name, 'Orion\'s Community Toolbelt', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
     const own = idName('mod', '', p.manifest.name); C.applyUniqueIds(p, C.planPrefix(p, wantsCode() ? C.withCode(own) : own)); // the same rule as for a new mod
+    x.build?.(p);
     if (saveT) await autosave(); await saving;
     const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
     if (old) {
@@ -1668,7 +1976,7 @@ const Templates = (() => {
             d.close(); render(); projectsDialog();
           } }, 'Delete')))))
         : h('p', null, 'No mods in this browser yet.')),
-    [h('button', { onclick: () => d.close() }, 'Close'), h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New event mod')]);
+    [h('button', { onclick: () => d.close() }, 'Close'), h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New mod')]);
   }
   async function backupsDialog() {
     if (!db) return toast('This browser gives no storage, so there are no backups. Use Save file.', true);
@@ -1678,7 +1986,7 @@ const Templates = (() => {
       h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
       h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
       h('table.tbl', null, list.map(s => h('tr', null,
-        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}`)),
+        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}${s.data.parts?.length ? `, ${s.data.parts.length} other part${s.data.parts.length === 1 ? '' : 's'}` : ''}`)),
         h('td', { style: 'text-align:right' },
           h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
@@ -1686,14 +1994,16 @@ const Templates = (() => {
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   function exportDialog() {
-    problems = C.validate(P);
+    problems = validate(P);
     const errs = problems.filter(p => p.lvl === 'error'), warns = problems.filter(p => p.lvl === 'warn');
     const mk = async test => {
       // Broken or equal names would make files that overwrite each other or land elsewhere.
       const ids = P.events.map(e => e.data.id);
       if (!/^[\w-]+$/.test(P.folder) || !/^[\w-]+(\/[\w-]+)*$/.test(P.manifest.contentPath || '') || ids.some(i => !/^[\w-]+$/.test(i || '')) || new Set(ids).size < ids.length)
         return toast('Fix the event ids and the mod folder first: each event becomes a file with that name.', true);
-      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip(C.modFiles(P, test)));
+      const root = `${P.folder}/${P.manifest.contentPath}/`, partFiles = Parts.files(P, test).map(([n, d]) => ({ name: root + n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d }));
+      if (new Set(partFiles.map(f => f.name.toLowerCase())).size < partFiles.length || partFiles.some(f => /(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(f.name) || /\/\//.test(f.name))) return toast('Fix the problems first: two parts would get the same file, or a name cannot be a file name.', true);
+      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles]));
       tour().exported = 1; keepTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
@@ -1702,13 +2012,13 @@ const Templates = (() => {
     const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
     const d = dialog('Export to ORION', h('div', null,
       h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'} by ${P.manifest.author || 'nobody yet'}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
-      errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake in any event stops all enabled mods from loading.`)
+      errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake can stop all enabled mods from loading.`)
         : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
       problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
       h('div.row', { style: 'margin:16px 0' },
         h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
         h('button', { onclick: () => mk(true) }, 'Export test version')),
-      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay. Do not publish it.'),
+      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay.' + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
       h('h3', null, 'Put it in the game'),
       h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
@@ -1723,7 +2033,7 @@ const Templates = (() => {
     i.click();
   }
   async function importFiles(files) {
-    const bad = [], evs = []; let manifest = null, root = '', png = null, proj = null, other = 0;
+    const bad = [], evs = [], parts = [], extra = {}; let manifest = null, root = '', png = null, proj = null, other = 0, kept = 0; const manifest0 = f => { try { return f && C.parseLoose(new TextDecoder().decode(f.data)); } catch { return null; } };
     try {
       let all = [];
       for (const f of files) all.push(...(/\.zip$/i.test(f.name) ? await C.unzip(f.data.buffer) : [f]));
@@ -1733,13 +2043,15 @@ const Templates = (() => {
       if (mans[0]) { root = mans[0].name.replace(/[^/]*$/, ''); all = all.filter(f => f.name.startsWith(root)); }
       for (const f of all) {
         if (/(^|\/)preview\.png$/i.test(f.name)) { png = f.data; continue; }
-        if (!/\.json$/i.test(f.name)) { other++; continue; }
+        const inside = mans[0] ? f.name.slice(root.length) : f.name, base = (manifest0(mans[0])?.contentPath || 'content') + '/', keep = () => { if (mans[0] && inside.startsWith(base) && f.data.length < 8.4e6 && (kept += f.data.length) < 24e6) extra[inside.slice(base.length)] = b64(f.data); else other++; };
+        if (!/\.json$/i.test(f.name)) { keep(); continue; }
         try {
           const o = C.parseLoose(new TextDecoder().decode(f.data));
           if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
-          else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) other++;
-          else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire' : 'a ship'}, not an event. This tool only edits events.`);
+          else if (Parts.kindOf(f.name, o) && !o.steps && o.Key) parts.push({ uid: C.uid(), kind: Parts.kindOf(f.name, o), data: o });
+          else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) keep();
+          else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire of the game itself' : 'a ship'}, not an event. Only empires with a line "Key" can be opened here.`);
           else evs.push({ uid: C.uid(), data: C.checkShape(o), auto: false });
         } catch (e) { bad.push(`${f.name}: ${e.message}`); }
       }
@@ -1765,19 +2077,25 @@ const Templates = (() => {
       const p = blankProject(manifest.name || folder, manifest.author || '', pre, folder); delete p.percent; // may come from an early version of this tool
       p.manifest = { ...manifest, contentPath: manifest.contentPath || 'content' }; p.events = evs; p.sent = Object.fromEntries(evs.map(e => [e.uid, e.data.id]));
       if (png) p.preview = 'data:image/png;base64,' + b64(png);
+      if (parts.length) p.parts = parts; if (Object.keys(extra).length) p.extra = extra; Parts.adoptPictures(p);
       await openProject(p, false);
-      return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}.` + (other ? ` ${other} other file${other > 1 ? 's are' : ' is'} not kept: this tool only handles events.` : ''), other > 0);
+      const ex = Object.keys(p.extra || {}).length;
+      return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}${parts.length ? ` and ${parts.length} other part${parts.length === 1 ? '' : 's'}` : ''}.` + (ex ? ` ${ex} more file${ex > 1 ? 's stay' : ' stays'} in the mod, see Mod details.` : '') + (other ? ` ${other} file${other > 1 ? 's are' : ' is'} not kept.` : ''), other > 0);
     }
-    if (evs.length) {
+    if (evs.length || parts.length) {
+      const fresh = parts.filter(x => !(P && Parts.list(P).some(y => y.data.Key === x.data.Key))), twice = parts.length - fresh.length; if (!evs.length && !fresh.length) return toast('Those parts are already in this mod.', true);
       if (!P) await openProject({ ...blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), percent: false }, false);
-      edit(() => { P.events.push(...evs); sel = { view: 'event', uid: evs[0].uid, node: 'entry', choice: null }; }); fit();
-      return toast(`Added ${evs.length} event${evs.length === 1 ? '' : 's'}.`);
+      edit(() => { P.events.push(...evs); if (fresh.length) P.parts = [...Parts.list(P), ...fresh]; sel = evs.length ? { view: 'event', uid: evs[0].uid, node: 'entry', choice: null } : { ...sel, view: 'part', part: fresh[0].uid }; }); if (evs.length) fit();
+      return toast(`Added ${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : ''}${evs.length && fresh.length ? ' and ' : ''}${fresh.length ? `${fresh.length} part${fresh.length === 1 ? '' : 's'}` : ''}.` + (twice ? ` ${twice} already here.` : ''));
     }
-    if (!bad.length) toast('No ORION events found there.', true);
+    if (!bad.length) toast('Nothing for ORION found there.', true);
   }
   function checkProject(p) {
     if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id) throw new Error('the project file is damaged');
     p.events.forEach(e => { if (!isObj(e) || !e.uid) throw new Error('the project file is damaged'); C.checkShape(e.data); });
+    if (p.parts !== undefined && (!Array.isArray(p.parts) || p.parts.some(x => !isObj(x) || !x.uid || !has(Parts.KINDS, x.kind) || !isObj(x.data)))) throw new Error('the project file is damaged');
+    for (const k of ['pics', 'extra']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
+    if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([, v]) => /^data:image\/(png|svg\+xml);base64,/.test(v)));
     if (p.preview && !/^data:image\/png;base64,/.test(p.preview)) p.preview = null;
   }
   const dialogClose = (t, lines) => { const d = dialog(t, h('div', null, lines.map(l => h('div.inl', null, l))), [h('button', { onclick: () => d.close() }, 'Close')]); };
@@ -1919,12 +2237,12 @@ const Templates = (() => {
   const chapterText = ev => { const c = C.chaptersOf(ev); return (c.length > 1 ? 'Chapters ' : 'Chapter ') + c.join(', '); };
   const chains = () => { const m = new Map(); P.events.forEach(e => { const c = e.data.chain; if (c && c.id && !m.has(c.id)) m.set(c.id, c); }); return [...m.values()]; };
   const syncChain = c => P.events.forEach(e => { if (e.data.chain && e.data.chain.id === c.id && e.data.chain !== c) e.data.chain = clone(c); });
-  function selectFirst() { const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
+  function selectFirst() { const f = P.events[0], x0 = Parts.list(P)[0]; sel = !f && x0 ? { view: 'part', part: x0.uid, uid: null, node: null, choice: null } : f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
   function select(uid, node, choice = null) {
     const e = P.events.find(x => x.uid === uid); if (!e) return;
     dropMany(); anchor = uid;
     if (node !== 'entry' && !has(e.data.steps, node)) node = has(e.data.steps, sel.node) ? sel.node : 'entry';
-    const switched = uid !== sel.uid || sel.view === 'mod';
+    const switched = uid !== sel.uid || offTree();
     if (uid !== sel.uid) { play = null; lit = null; }
     const from = curEv(), sameChain = from && from.data.chain && e.data.chain && from.data.chain.id === e.data.chain.id;
     sel = { view: sel.view === 'all' ? 'all' : sel.view === 'chain' && sameChain ? 'chain' : 'event', uid, node, choice };
@@ -1950,10 +2268,12 @@ const Templates = (() => {
     if (P) manyEv = new Set([...manyEv].filter(u => P.events.some(e => e.uid === u)));
     $('#find').hidden = !P;
     renderTop(); 
-    if (P && sel.uid && !curEv()) selectFirst();
+    if (P && sel.view === 'part' && !curPart()) sel = { ...sel, view: curEv() ? 'event' : 'mod' };
+    if (P && sel.uid && !curEv() && !offTree()) selectFirst();
+    if (P && offTree() && (tab === 'play' || tab === 'routes') && sel.view === 'part') tab = 'edit';
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
     renderLight(true); renderPanel(); renderTour(); reveal(); if (blink) blinkAt()?.classList.add('here');
-    pn.dataset.at = [P?.id, sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
+    pn.dataset.at = [P?.id, sel.view === 'part' ? sel.part : sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
     if (key) {
       // A new title renames its step, and the names of the fields with it.
       const at = k => document.querySelector(`[data-k="${CSS.escape(k)}"]`), e = at(key) || (/^s\./.test(key) ? at(`s.${sel.node}.${key.split('.').pop()}`) : null); if (e) { e.focus({ preventScroll: true }); try { if (pos != null) e.setSelectionRange(pos, end); } catch {} } }
@@ -1962,10 +2282,11 @@ const Templates = (() => {
   }
   function renderLight(full) {
     if (!P) { $('#tour').hidden = true; $('#events').replaceChildren(); $('#modbox').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
-    problems = C.validate(P);
+    problems = validate(P);
+    $('#crises').replaceChildren(...Parts.of(P, 'crisis').map(x => h('option', { value: x.data.Key }, x.data.Name)));
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
-    if (sel.view === 'mod') { if (full) renderMod(); } else renderTree();
+    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); } else renderTree();
     if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj button'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
@@ -1984,8 +2305,8 @@ const Templates = (() => {
   }
   function importMenu() {
     const d = dialog('Import', h('div', null,
-      h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'Event JSON files are added to this mod. A project file or a mod ZIP opens as its own mod.')),
-      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with its events.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
+      h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'JSON files of events, empires, technologies and crises are added to this mod. A project file or a mod ZIP opens as its own mod.')),
+      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
   }
   const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
@@ -1994,8 +2315,8 @@ const Templates = (() => {
   }
   function welcome() {
     $('#view').className = 'form'; $('#panel').replaceChildren();
-    $('#view').replaceChildren(h('div', null, h('h1', null, 'Event Tree Editor'), h('p', null, 'Write events as a branching tree, try them out, and export a mod that ORION can load.'),
-      h('div.row', null, h('button.primary', { onclick: newProject }, 'New event mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
+    $('#view').replaceChildren(h('div', null, h('h1', null, 'Orion\'s Community Toolbelt'), h('p', null, 'Make mods for ORION: events as a branching tree, empires, technologies, crises and the interface. Try your stories here, and export a mod for the game.'),
+      h('div.row', null, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
   }
   function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
   /* Not needed by the game, but players see them. */
@@ -2005,8 +2326,8 @@ const Templates = (() => {
   function renderSide() {
     const it = (on, fn, a, b, badge, x) => h('button.item', { class: on ? 'on' : '', 'aria-current': on ? 'true' : null, onclick: fn, ...x }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
-    const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && sel.view !== 'mod', x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
-    const loose = P.events.filter(e => !e.data.chain), isOpen = e => !manyEv.size && sel.uid === e.uid && sel.view !== 'mod';
+    const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && !offTree(), x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
+    const loose = P.events.filter(e => !e.data.chain), isOpen = e => !manyEv.size && sel.uid === e.uid && !offTree();
     const delBtn = e => h('button.x.evdel', { title: delLabel(e), 'aria-label': `${delLabel(e)}: ${C.evTitle(e.data)}`, onclick: () => removeEvents([e]) }, '✕');
     const evRow = e => isOpen(e) ? h('div.evrow', null, evItem(e), delBtn(e)) : evItem(e);
     $('#modbox').replaceChildren(
@@ -2016,7 +2337,8 @@ const Templates = (() => {
     const q = $('#find').value.trim();
     if (q) {
       const found = C.search(P.events, q), max = 60;
-      return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length ? `${found.length} found` : 'Nothing found.'), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
+      const hits = Parts.search(P, q);
+      return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length + hits.length ? `${found.length + hits.length} found` : 'Nothing found.'), ...hits.map(x => it(sel.view === 'part' && sel.part === x.uid, () => selectPart(x.uid), Parts.title(x), Parts.KINDS[x.kind].label, null, { 'data-k': 'foundpart.' + x.uid })), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
     }
     $('#events').replaceChildren(
       ...chains().map(c => {
@@ -2033,18 +2355,209 @@ const Templates = (() => {
           h('button.chead', { title: 'Show the whole chain', onclick: () => { sel = { ...sel, view: 'chain', uid: curEv()?.data.chain?.id === c.id ? sel.uid : evs[0].uid, node: curEv()?.data.chain?.id === c.id ? sel.node : 'entry' }; play = lit = null; render(); fit(); } }, h('b', null, c.title || c.id), h('small', null, `Chain, ${c.chapters || '?'} chapter${c.chapters === 1 ? '' : 's'}`)),
           rows.sort((a, b) => a[0] - b[0]).map(([n, el, more, twin, del]) => h('div.chrow', null, h('span.chno', { 'aria-hidden': 'true', class: more ? 'more' : '' }, String(n)), el, twin, del)));
       }),
-      ...(loose.length && chains().length ? [h('div.grp', null, 'Single events')] : []), ...loose.map(evRow),
+      ...(loose.length && (chains().length || Parts.list(P).length) ? [h('div.grp', null, chains().length ? 'Single events' : 'Events')] : []), ...loose.map(evRow),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evRow),
-      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event')), unofficial());
+      ...partRows(it, badge),
+      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event'), h('button', { 'data-k': 'newpart', title: 'Empire, technology, crisis, interface and more', onclick: () => newPart() }, '+ Add more…')), unofficial());
     // Bring an event into view when it has just been chosen, also a new one at the end of a long list.
-    const now = sel.view === 'mod' ? 'mod' : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev]')?.scrollIntoView({ block: 'nearest' }); }
+    const now = sel.view === 'mod' ? 'mod' : sel.view === 'part' ? sel.part : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev], #events .item.on[data-part]')?.scrollIntoView({ block: 'nearest' }); }
   }
   function renderTabs() {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
     const n = problems.filter(p => p.lvl !== 'info').length;
-    $('#tabs').replaceChildren(...[['edit', 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].map(([k, l]) =>
+    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view !== 'part' || !['play', 'routes'].includes(k)).map(([k, l]) =>
       h('button', { role: 'tab', id: 'tab-' + k, 'data-k': 'tab.' + k, 'aria-selected': String(tab === k), 'aria-controls': 'panel', tabindex: tab === k ? 0 : -1, class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
+
+  /* ================= the other parts of a mod: empires, technologies, crises, interface ================= */
+  // This file is placed inside app.js by build.js, so it uses the same helpers.
+  const curPart = () => P && sel.view === 'part' ? Parts.list(P).find(x => x.uid === sel.part) : null;
+  const offTree = () => sel.view === 'mod' || sel.view === 'part'; // no event is open in the middle
+  const opts = o => Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : isObj(v) ? v.name : v]);
+  const dropParts = l => { P.parts = Parts.list(P).filter(x => !l.includes(x)); };
+  function selectPart(uid) {
+    dropMany(); play = lit = null; tab = tab === 'json' || tab === 'problems' ? tab : 'edit'; sel = { ...sel, view: 'part', part: uid }; render(); $('#view').scrollTop = 0;
+  }
+  function newPart(kind) {
+    const all = Object.entries(Parts.KINDS).filter(([k, v]) => !v.single || !Parts.of(P, k).length), name = h('input', { placeholder: 'Lantern Tide' }), box = h('div.tpl', { role: 'radiogroup', 'aria-label': 'What to add' }), nameBox = lab('Name', name);
+    const now = () => box.querySelector(':checked').value, show = () => { nameBox.hidden = now() === 'interface'; };
+    box.append(...all.map(([k, v], i) => h('label.opt', null, h('input', { type: 'radio', name: 'partkind', value: k, checked: kind ? k === kind : !i, onchange: show }), h('span', null, v.label, h('small', null, v.about)))));
+    const go = () => {
+      const k = now(), x = Parts.make(P, k, k === 'interface' ? 'Interface' : name.value.trim() || 'New ' + Parts.KINDS[k].label.toLowerCase()); d.close();
+      edit(() => { P.parts = [...Parts.list(P), x]; }); selectPart(x.uid);
+    };
+    const d = dialog('Add to your mod', h('div', null, box, nameBox, h('p.hint', null, 'Events have their own button in the list. Everything you add goes into the same mod.')), [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Add')]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } }; show(); if (kind && kind !== 'interface') name.focus();
+  }
+  function removePart(x) {
+    const title = Parts.title(x); edit(() => {
+      dropParts([x]); const key = x.data.Key;
+      // Lists that name it lose the line. A choice that needs something else shows up under Problems.
+      Parts.list(P).forEach(({ data: d }) => { for (const k of ['Prerequisites', 'StartingTechs', 'ExclusiveTechIds', 'UnlocksPlanetBuildings']) if (d[k]?.includes(key)) { d[k] = d[k].filter(v => v !== key); if (!d[k].length) delete d[k]; } });
+      if (sel.view === 'part' && sel.part === x.uid) { const next = Parts.list(P)[0]; if (P.events.length) selectFirst(); else if (next) sel = { ...sel, part: next.uid }; else sel = { ...sel, view: 'mod' }; }
+    }); toast(`“${title}” deleted.`, false, true);
+  }
+  function partRows(item, badge) {
+    const groups = [...new Set(Object.values(Parts.KINDS).map(k => k.group))], l = Parts.list(P);
+    const row = x => { const on = sel.view === 'part' && sel.part === x.uid, el = item(on, () => selectPart(x.uid), Parts.title(x), Parts.KINDS[x.kind].label, badge(p => p.part === x.uid), { 'data-part': x.uid, 'data-k': 'part.' + x.uid });
+      return on ? h('div.evrow', null, el, h('button.x.evdel', { title: 'Delete', 'aria-label': 'Delete ' + Parts.title(x), onclick: () => removePart(x) }, '✕')) : el; };
+    return groups.flatMap(g => { const in_ = l.filter(x => Parts.KINDS[x.kind].group === g); return in_.length ? [h('div.grp', null, g), ...in_.map(row)] : []; });
+  }
+
+  /* ---- fields ---- */
+  const setOr = (o, k, v) => { if (v === '' || v == null || v === false) delete o[k]; else o[k] = v; };
+  /* A number. With ten the file has ten times the number, such as 100 for 10%. */
+  function numIn(o, k, id, al, { ten, ph, min } = {}) {
+    return h('input.num', { type: 'number', step: ten ? 'any' : 1, min, 'data-k': id, 'aria-label': al, placeholder: ph, value: o[k] == null ? '' : ten ? o[k] / 10 : o[k],
+      oninput: e => edit(() => { const v = e.target.value; if (v === '') { if (Array.isArray(o)) o[k] = 0; else delete o[k]; } else o[k] = Math.round(Number(v) * (ten ? 10 : 1)); }, { key: id, light: true }) });
+  }
+  const unit = u => h('span', null, u), check = (label, on, fn, k) => h('label.row.nw', { style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: !!on, 'data-k': k, onchange: e => edit(() => fn(e.target.checked)) }), h('span', null, label));
+  const more = (title, open, ...x) => h('details.more', { open: open ? '' : null }, h('summary', null, title), x);
+  const colorDot = c => h('span.dot', { style: `background:${({ 'hot pink': 'hotpink', 'deep blue': '#1a3fb0', 'deep purple': '#4b1a86', 'neon blue': '#2f6bff', 'near-black': '#1b1b1f', rose: '#e0607e', forest: '#1f6b35', sand: '#d6be8a', ice: '#bfe9f5', cobalt: '#0047ab', mint: '#98e6c0', ochre: '#cc7722', vermilion: '#e34234', 'sea blue': '#1f7a9c', blush: '#e8a0a8', moss: '#6b7f3a', wine: '#722f37', copper: '#b87333', periwinkle: '#a3a8f0', lemon: '#f5e94a', slate: '#64748b', emerald: '#2fae6e', amber: '#ffbf00' })[c] || String(c).replace(/ /g, '')}` });
+  /* Lines with a choice and a number, such as bonuses. rows: [name, number]; put saves them. */
+  function pairs(rows, table, put, k, what, { start = 100, sign } = {}) {
+    const save = () => put(rows), left = Object.keys(table).filter(x => !rows.some(r => r[0] === x));
+    return h('div', null, rows.map((r, i) => { const t = table[r[0]], ten = Array.isArray(t) && t[1] === true; return h('div.line', null, pick(r[0], opts(table).filter(([x]) => x === r[0] || left.includes(x)), v => edit(() => { r[0] = v; if (Array.isArray(table[v]) && table[v][2]) r[1] = table[v][2]; save(); }), k + i, what),
+      h('input.num', { type: 'number', step: 'any', 'data-k': k + i + 'n', 'aria-label': 'Amount', value: r[1] == null ? '' : ten ? r[1] / 10 : r[1], oninput: e => edit(() => { r[1] = Math.round(Number(e.target.value) * (ten ? 10 : 1)); save(); }, { key: k + i + 'n', light: true }) }), ten ? unit('%') : null, del('Remove', () => { rows.splice(i, 1); save(); })); }),
+      left.length ? h('button.link', { 'data-k': k + 'add', onclick: () => edit(() => { const n = left[0]; rows.push([n, Array.isArray(table[n]) && table[n][2] || (Array.isArray(table[n]) && !table[n][1] ? 1 : start)]); save(); }) }, '+ ' + what) : null);
+  }
+  /* Optional number lines of the file itself. */
+  const fieldPairs = (d, table, k, what) => { const rows = Object.keys(table).filter(x => has(d, x)).map(x => [x, d[x]]); return pairs(rows, table, l => { Object.keys(table).forEach(x => delete d[x]); l.forEach(([x, n]) => { d[x] = n; }); }, k, what); };
+  /* Technologies: those of this mod by key, those of the game by name. */
+  function techList(d, field, k, me) {
+    const l = d[field] || [], own = Parts.of(P, 'tech').filter(x => x.data !== me), id = 'techs-' + k.replace(/\W/g, '');
+    return h('div', null, h('datalist', { id }, own.map(x => h('option', { value: x.data.Key }, Parts.title(x))), Parts.TECHS.map(t => h('option', { value: t }))),
+      l.map((t, i) => h('div.line', null, h('input.mono', { list: id, value: t, 'data-k': k + i, 'aria-label': 'Technology', spellcheck: 'false', placeholder: 'heavy_railgun', oninput: e => edit(() => { const v = e.target.value.trim(); l[i] = v.includes('.') ? v : v.toLowerCase().replace(/[ -]+/g, '_'); }, { key: k + i, light: true }) }), del('Remove', () => { l.splice(i, 1); if (!l.length) delete d[field]; }))),
+      h('button.link', { 'data-k': k + 'add', onclick: () => edit(() => { d[field] = [...l, '']; }) }, '+ Technology'));
+  }
+  const ticks = (d, field, map, label) => Object.keys(map).length ? h('div', null, h('div.lbl', null, label), Object.entries(map).map(([v, l]) => h('label.row.nw', { style: 'margin:0 0 6px' }, h('input', { type: 'checkbox', 'data-k': `p.${field}.${v}`, checked: (d[field] || []).includes(v), onchange: e => edit(() => { const n = (d[field] || []).filter(x => x !== v); if (e.target.checked) n.push(v); if (n.length) d[field] = n; else delete d[field]; }) }), h('span', null, l)))) : null;
+  function pictureBox(x, slot) {
+    const [label, w, hh, hint] = Parts.SLOTS[x.kind][slot], key = Parts.picKey(x, slot), now = P.pics?.[key];
+    const set = url => edit(() => { const { [key]: _, ...rest } = P.pics || {}; P.pics = url ? { ...rest, [key]: url } : rest; });
+    const choose = () => { const i = h('input', { type: 'file', accept: slot === 'icon' ? 'image/svg+xml,image/png,image/*' : 'image/*' }); i.onchange = async () => {
+      const f = i.files[0]; if (!f) return; try {
+        if (slot === 'icon' && /svg/.test(f.type)) { if (f.size > 1e6) return toast('That picture is too large. Use one below 1 MB.', true); return set('data:image/svg+xml;base64,' + b64(new Uint8Array(await f.arrayBuffer()))); }
+        // Fits the whole picture in the size the game expects, without stretching it.
+        const img = await createImageBitmap(f), c = h('canvas'), z = Math.min(w / img.width, hh / img.height), iw = img.width * z, ih = img.height * z; c.width = w; c.height = hh; c.getContext('2d').drawImage(img, (w - iw) / 2, slot === 'emblem' || slot === 'icon' ? (hh - ih) / 2 : hh - ih, iw, ih); set(c.toDataURL('image/png'));
+      } catch { toast('That picture could not be read.', true); } }; i.click(); };
+    return h('div.pic', null, now ? h('img', { src: now, alt: label }) : h('div.nopic', { 'aria-hidden': 'true' }), h('div', null, h('b', null, label), h('p.hint', null, `${hint} ${w} by ${hh}.`), h('div.row', { style: 'margin-top:6px' }, h('button', { 'data-k': 'pic.' + slot, onclick: choose }, now ? 'Change picture' : 'Choose picture'), now ? h('button.danger', { onclick: () => set(null) }, 'Remove') : null)));
+  }
+  const goPart = (x, l) => h('button.link', { onclick: () => selectPart(x.uid) }, l || `Open ${Parts.title(x)}`);
+
+  /* ---- forms ---- */
+  const FORMS = {
+    empire(d, x) {
+      const own = Parts.of(P, 'ruler').map(r => [r.data.Name, `${r.data.Name} (yours)`]), tr = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', null, numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of 1000')), h('p.hint', { style: 'margin:0 0 10px' }, hint));
+      const ids = Object.keys(Parts.FACTION_IDS), home = d.HomeSystem, focus = has(d, 'AiMilitaryFocus');
+      return [h('h2.sec', null, 'Who they are'), lab('Name', txt(d, 'FactionName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })), h('div.two', null, lab('First ruler', txt(d, 'LeaderName', 'p.leader', { ph: 'Tidekeeper Sahl Oren' })), lab('Letters in front of ship names', txt(d, 'ShipPrefix', 'p.pre')),
+        lab('Color', h('div.line', { style: 'margin:0' }, colorDot(d.Color), pick(d.Color, Parts.COLORS.map(c => [c, c]), v => edit(() => { d.Color = v; }), 'p.color', 'Color'))), lab('Ship models', pick(d.ShipSet, opts(Parts.SHIPSETS), v => edit(() => { d.ShipSet = v; }), 'p.ships', 'Ship models'))),
+      h('h2.sec', null, 'What they believe'), h('p.hint', { style: 'margin:0 0 8px' }, 'Three points: Held counts one, Extreme counts two. The name on screen comes first, the name in the file behind it.'),
+      (d.Ethics = d.Ethics || []).map((e, i) => h('div.line', null, pick(e.Id, Object.entries(Parts.ETHICS).map(([k, v]) => [k, v === k ? v : `${v} (${k})`]), v => edit(() => { e.Id = v; }), 'p.eth' + i, 'Ethic'), pick(e.Level, [['Held', 'Held'], ['Extreme', 'Extreme']], v => edit(() => { e.Level = v; }), 'p.ethl' + i, 'How strong'), del('Remove', () => d.Ethics.splice(i, 1)))),
+      d.Ethics.length < 3 ? h('button.link', { onclick: () => edit(() => { d.Ethics.push({ Id: Object.keys(Parts.ETHICS).find(k => !d.Ethics.some(e => e.Id === k)), Level: 'Held' }); }) }, '+ Ethic') : null,
+      h('div.two', { style: 'margin-top:10px' }, lab('Government', pick(d.Government, Object.keys(Parts.GOVERNMENTS).map(g => [g, g + (Parts.governmentFits(g, d.Ethics) ? '' : ' (not with these ethics)')]), v => edit(() => { d.Government = v; }), 'p.gov', 'Government')),
+        lab('Trait of the ruler', pick(d.RulerTrait, [...own, ...Object.entries(Parts.RULERS).map(([k, v]) => [k, `${k}: ${v}`])], v => edit(() => { d.RulerTrait = v; }), 'p.trait', 'Trait of the ruler')),
+        lab('Origin', pick(d.Origin, opts(Parts.ORIGINS), v => edit(() => { d.Origin = v; }), 'p.origin', 'Origin')),
+        d.Ethics.some(e => e.Id === 'Spiritualist') || d.Faith ? lab('State religion', pick(d.Faith || '', [['', 'The game picks one'], ...Parts.FAITHS.map(f => [f, f])], v => edit(() => setOr(d, 'Faith', v)), 'p.faith', 'State religion')) : null),
+      h('h2.sec', null, 'Pictures'), pictureBox(x, 'portrait'), pictureBox(x, 'emblem'), has(Parts.FACTION_IDS, d.FactionId) ? pictureBox(x, 'standing') : null, h('p.hint', null, 'Without pictures the game shows a silhouette and no emblem.'),
+      h('h2.sec', null, 'Home'), h('div.two', null, lab('Home world', pick(String(d.PreferredPlanetType), [...opts(Parts.PLANETS), ['-1', 'They like every world equally']], v => edit(() => { d.PreferredPlanetType = v === '-1' ? -1 : v; }), 'p.home', 'Home world'))),
+      check('Write my own home system', home, on => { if (on) { const t = has(Parts.PLANETS, d.PreferredPlanetType) ? d.PreferredPlanetType : 'temperate'; d.HomeSystem = { Name: 'New system', StarType: 3, Planets: [{ Name: 'First', Type: 'molten', Orbit: 0 }, { Name: 'Home', Type: t, Orbit: 2 }, { Name: 'Giant', Type: 'gas_giant', Orbit: 4 }] }; } else delete d.HomeSystem; }, 'p.sys'),
+      home ? h('div.group', null, h('div.two', null, lab('Name of the system', txt(home, 'Name', 'p.sysname')), lab('Star', pick(String(home.StarType), opts(Parts.STARS), v => edit(() => { home.StarType = Number(v); }), 'p.star', 'Star'))),
+        h('p.hint', { style: 'margin:0 0 8px' }, 'Orbit 0 is next to the star, 8 is the furthest. A skipped orbit becomes an asteroid belt. The first planet of the home type is the capital.'),
+        (home.Planets = home.Planets || []).map((pl, i) => h('div.line', null, txt(pl, 'Name', 'p.pn' + i, { al: 'Name of the planet' }), pick(pl.Type, opts(Parts.HOME_PLANETS), v => edit(() => { pl.Type = v; }), 'p.pt' + i, 'Type of the planet'), numIn(pl, 'Orbit', 'p.po' + i, 'Orbit', { min: 0 }), del('Remove planet', () => home.Planets.splice(i, 1)))),
+        home.Planets.length < 9 ? h('button.link', { onclick: () => edit(() => home.Planets.push({ Name: 'New planet', Type: 'barren', Orbit: Math.min(8, Math.max(-1, ...home.Planets.map(q => q.Orbit)) + 1) })) }, '+ Planet') : null) : null,
+      h('h2.sec', null, 'Character'), h('p.hint', { style: 'margin:0 0 8px' }, 'Works for the whole campaign, also when a person plays. Half the number gives half the effect.'),
+      tr('Aggressiveness', 'Aggressiveness', 'At 1000: builds 40% faster and ships are 30% cheaper, but 30% less income and research. Above 500, new fleets attack on sight.'), tr('Curiosity', 'Curiosity', 'At 1000: 60% more research, but 25% longer build times and ships are 30% more expensive.'), tr('Greed', 'Greed', 'At 1000: 50% more income, but 10% less research.'),
+      h('h2.sec', null, 'The first day'), h('div.lbl', null, 'Ships'), (d.StarterUnits = d.StarterUnits || []).map((u, i) => h('div.line', null, pick(u.TypeId, opts(Parts.SHIPS), v => edit(() => { u.TypeId = v; }), 'p.u' + i, 'Ship'), numIn(u, 'Count', 'p.uc' + i, 'How many', { min: 1 }), del('Remove', () => d.StarterUnits.splice(i, 1)))), h('button.link', { onclick: () => edit(() => d.StarterUnits.push({ TypeId: Object.keys(Parts.SHIPS).find(s => !d.StarterUnits.some(u => u.TypeId === s)) || 'corvette', Count: 1 })) }, '+ Ship'),
+      more('Stocks, people and technologies', false, h('div.three', null, [['StartingPops', 'People'], ['StartingHappiness', 'Happiness (%)', 1], ['StartingEnergy', 'Energy'], ['StartingMinerals', 'Minerals'], ['StartingAlloys', 'Alloys'], ['StartingFood', 'Food'], ['StartingScience', 'Science']].map(([k, l, ten]) => lab(l, numIn(d, k, 'p.' + k, l, { ten, min: 0 })))), h('div.lbl', null, 'Technologies they start with'), techList(d, 'StartingTechs', 'p.st')),
+      more('Strengths', false, h('p.hint', null, '100% is normal. Most empires in the game stay between 90% and 110%. Leave a field empty for normal.'), Object.entries(Parts.STRENGTHS).map(([k, l]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { ten: 1, ph: '100' }), unit('%')))),
+      more('How the computer plays it', focus, h('p.hint', null, 'Only counts when the computer runs the empire.'), check('Say what it cares about', focus, on => Object.keys(Parts.FOCUS).forEach(k => { if (on) d[k] = 500; else delete d[k]; }), 'p.focus'),
+        focus ? Object.entries(Parts.FOCUS).map(([k, l]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of 1000'))) : null, Object.entries(Parts.AI_MORE).map(([k, [l, max]]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of ' + max)))),
+      more('Number of the empire', false, h('p.hint', null, 'Decides which standing picture the game uses. Do not change it after you publish.'), pick(String(d.FactionId), ids.map(i => [i, i]), v => edit(() => { d.FactionId = Number(v); }), 'p.fid', 'Number of the empire'))];
+    },
+    ruler: d => [lab('Name', h('input', { 'data-k': 'p.name', value: d.Name || '', oninput: e => edit(() => { const v = e.target.value; Parts.of(P, 'empire').forEach(m => { if (m.data.RulerTrait === d.Name) m.data.RulerTrait = v; }); d.Name = v; }, { key: 'p.name', light: true }) })), lab('Short text', txt(d, 'Blurb', 'p.blurb', { ph: 'Keeps a light on for strangers.' })),
+      h('h2.sec', null, 'Effects'), h('p.hint', { style: 'margin:0 0 8px' }, 'For the whole empire, while this person rules. Below 0 makes it worse.'), pairs(Parts.codes(d.Effects), Parts.EFFECT_CODES, l => { d.Effects = Parts.codeText(l); }, 'p.ef', 'Effect', { start: 50 }),
+      h('h2.sec', null, 'How it changes the computer’s mind'), h('p.hint', { style: 'margin:0 0 8px' }, 'Needs at least one line, or the trait does not load. Use numbers up to about 120.'), pairs(Parts.codes(d.Ai), Parts.AI_CODES, l => { d.Ai = Parts.codeText(l); }, 'p.ai', 'Line', { start: 40 }),
+      h('p.hint', { style: 'margin-top:14px' }, 'Choose this trait in an empire under Trait of the ruler. Later rulers of other empires can get it too.')],
+    governor: d => [lab('Name', txt(d, 'Name', 'p.name')), lab('Good or bad', pick(d.Polarity, [['Positive', 'Good'], ['Negative', 'Bad']], v => edit(() => { d.Polarity = v; }), 'p.pol', 'Good or bad'), h('p.hint', null, 'Only changes the color of the text.')), h('h2.sec', null, 'Effects'), fieldPairs(d, Parts.GOVERNOR, 'p.gv', 'Effect'), h('p.hint', { style: 'margin-top:14px' }, 'Every empire can get this trait. It cannot be kept for one empire.')],
+    building(d) {
+      const lists = ['TierJobs', 'TierEffectValues', 'TierCostMinerals', 'TierCostEnergy', 'TierCostAlloy', 'TierUpkeepMinerals', 'TierUpkeepEnergy'], n = (d.TierJobs = d.TierJobs || [1]).length, tech = Parts.of(P, 'tech').filter(t => (t.data.UnlocksPlanetBuildings || []).includes(d.Key));
+      return [lab('Name', txt(d, 'Name', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3, ph: 'Say what it makes at each level.' })),
+        h('div.two', null, lab('Makes', pick(d.EffectType, opts(Parts.BUILDING_MAKES), v => edit(() => { d.EffectType = v; }), 'p.makes', 'Makes'), h('p.hint', null, 'The guide only names these two.')), lab('Who can build it', pick(String(d.FactionId), [['-1', 'Every empire'], ...Parts.of(P, 'empire').map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { d.FactionId = v === '-1' ? -1 : v; }), 'p.who', 'Who can build it')), lab('How many on one planet', numIn(d, 'MaxPerPlanet', 'p.max', 'How many on one planet', { min: 1 })), lab('Build time, in ticks', numIn(d, 'BuildTicks', 'p.ticks', 'Build time', { min: 1 }), h('p.hint', null, '60 ticks are a month.'))),
+        check('Can be built from the first day', d.StartUnlocked, on => { if (on) d.StartUnlocked = true; else delete d.StartUnlocked; }, 'p.start'), tech.length ? h('p.hint', null, 'Opened by ', tech.map(t => goPart(t, Parts.title(t)))) : d.StartUnlocked ? null : h('p.hint', { style: 'margin-top:0' }, 'Choose this building in a technology, under What it opens.'),
+        h('h2.sec', null, 'Levels'), h('div.tblwrap', null, h('table.tbl.lv', null, h('thead', null, h('tr', null, h('td'), Array.from({ length: n }, (_, i) => h('th', { scope: 'col' }, 'Level ' + (i + 1))))), h('tbody', null, lists.map(k => h('tr', null, h('th', { scope: 'row' }, Parts.TIER_LISTS[k]), Array.from({ length: n }, (_, i) => h('td', null, h('input.num', { type: 'number', min: 0, 'data-k': `p.${k}${i}`, 'aria-label': `${Parts.TIER_LISTS[k]}, level ${i + 1}`, value: d[k]?.[i] ?? 0, oninput: e => edit(() => { d[k] = Array.from({ length: n }, (_, j) => j === i ? Math.round(Number(e.target.value)) || 0 : d[k]?.[j] ?? 0); }, { key: `p.${k}${i}`, light: true }) })))))))),
+        more('Number of the building', false, h('p.hint', null, 'The game has six free numbers. If two mods use the same one, the mod that loads later wins.'), pick(String(d.BuildingIndex), Parts.FREE_BUILDINGS.map(i => [String(i), String(i)]), v => edit(() => { d.BuildingIndex = Number(v); }), 'p.idx', 'Number of the building'))];
+    },
+    tech(d, x) {
+      const m = k => (d.EntityModifiers || []).find(e => e.ModType === k), part = !d.IsShipComponent ? '' : ['Weapon', 'Shield', 'Armor'].find(m) || 'Weapon', usual = Parts.TIERS[d.Tier] || Parts.TIERS[1], mine = Parts.of(P, 'empire').filter(e => (e.data.ExclusiveTechIds || []).includes(d.Key)), emp = Parts.of(P, 'empire');
+      const rows = (d.ModifierTypes || []).map((t, i) => [t, (d.ModifierValues || [])[i]]);
+      const setPart = v => { delete d.IsShipComponent; delete d.EntityModifiers; for (const k of ['WeaponCategory', 'ComponentSize', 'WeaponRange', 'FxLike']) delete d[k]; if (!v) return; d.IsShipComponent = true; d.ComponentSize = 'Small'; d.EntityModifiers = [{ ModType: v, ModValue: 1500 }]; if (v === 'Weapon') { d.WeaponCategory = 'Kinetic'; d.WeaponRange = 46; d.EntityModifiers.push({ ModType: 'FireRate', ModValue: 10 }); d.FxLike = 'railgun'; d.Category = 'Engineering'; d.Branch = 'Weapons'; } };
+      return [lab('Name', txt(d, 'TechName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })),
+        h('div.two', null, lab('Field', pick(d.Category, Object.keys(Parts.BRANCHES).map(k => [k, k]), v => edit(() => { d.Category = v; if (!Parts.BRANCHES[v].includes(d.Branch)) d.Branch = Parts.BRANCHES[v][0]; }), 'p.cat', 'Field')), lab('Branch', pick(d.Branch, (Parts.BRANCHES[d.Category] || []).map(k => [k, k]), v => edit(() => { d.Branch = v; }), 'p.branch', 'Branch'))),
+        h('h2.sec', null, 'When and for how much'), h('div.three', null, lab('Tier', pick(String(d.Tier), Object.keys(Parts.TIERS).map(k => [k, k === '1' ? '1, open from the start' : k]), v => edit(() => { const was = Parts.TIERS[d.Tier]; d.Tier = Number(v); if (was && d.ResearchCost === was[0]) d.ResearchCost = Parts.TIERS[v][0]; if (was && d.Weight === was[1]) d.Weight = Parts.TIERS[v][1]; }), 'p.tier', 'Tier')), lab('Price', numIn(d, 'ResearchCost', 'p.cost', 'Price', { min: 1 })), lab('How often it comes', numIn(d, 'Weight', 'p.weight', 'How often it comes', { min: 0 }))),
+        h('p.hint', { style: 'margin-top:-6px' }, `The player pays three times the price in science. In tier ${d.Tier || 1} the game usually has a price of ${usual[0].toLocaleString('en')} and comes ${usual[1]} often.`),
+        h('div.lbl', { style: 'margin-top:12px' }, 'What must come first'), techList(d, 'Prerequisites', 'p.pr', d), h('p.hint', { style: 'margin-top:0' }, 'All of them are needed. For a technology of the game, write its name in small letters, such as heavy_railgun.'),
+        h('h2.sec', null, 'Bonuses for the whole empire'), pairs(rows, Parts.BONUSES, l => { if (l.length) { d.ModifierTypes = l.map(r => r[0]); d.ModifierValues = l.map(r => r[1]); } else { delete d.ModifierTypes; delete d.ModifierValues; } }, 'p.bo', 'Bonus'), more('More bonuses', Object.keys(Parts.TECH_MORE).some(k => has(d, k)), fieldPairs(d, Parts.TECH_MORE, 'p.mb', 'More')),
+        h('h2.sec', null, 'Ship part'), lab('Gives the ship designer', pick(part, [['', 'Nothing'], ['Weapon', 'A weapon'], ['Shield', 'A shield'], ['Armor', 'Armor']], v => edit(() => setPart(v)), 'p.part', 'Gives the ship designer')),
+        part ? h('div.group', null, h('div.two', null, lab('Strength', m(part) ? numIn(m(part), 'ModValue', 'p.str', 'Strength', { min: 1 }) : null, part === 'Weapon' ? h('p.hint', null, 'In the game: about 1,500 in tier 1, 2,000 in tier 2, 2,600 in tier 3, 3,000 in tier 4, 4,000 in tier 5.') : null), lab('Size', pick(d.ComponentSize, opts(Parts.SIZES), v => edit(() => { d.ComponentSize = v; }), 'p.size', 'Size')),
+          part === 'Weapon' ? [lab('Kind of weapon', pick(d.WeaponCategory, opts(Parts.WEAPONS), v => edit(() => { d.WeaponCategory = v; }), 'p.wcat', 'Kind of weapon')), lab('Range', numIn(d, 'WeaponRange', 'p.range', 'Range', { min: 1 })), m('FireRate') ? lab('Time between shots', numIn(m('FireRate'), 'ModValue', 'p.rate', 'Time between shots', { min: 1 }), h('p.hint', null, '10 is normal, lower is faster.')) : null, lab('Looks like', h('input.mono', { value: d.FxLike || '', 'data-k': 'p.fx', placeholder: 'heavy_railgun', oninput: e => edit(() => setOr(d, 'FxLike', e.target.value.trim()), { key: 'p.fx', light: true }) }), h('p.hint', null, 'The weapon whose shots it borrows.'))] : null)) : null,
+        h('h2.sec', null, 'What it opens'), Parts.of(P, 'building').length ? ticks(d, 'UnlocksPlanetBuildings', Object.fromEntries(Parts.of(P, 'building').map(b => [b.data.Key, Parts.title(b)])), 'Buildings of this mod') : h('p.hint', { style: 'margin:0 0 8px' }, 'Add a planet building to your mod to open it here.'),
+        more('Rare resources, megastructures and more', !!(d.UnlocksRareResources || d.UnlocksMegastructureTypes || d.GrantsTerraform || d.GrantsFederation), h('div.two', null, ticks(d, 'UnlocksRareResources', Parts.RARE, 'Rare resources'), ticks(d, 'UnlocksMegastructureTypes', Parts.MEGA, 'Megastructures')), check('Allows terraforming', d.GrantsTerraform, on => setOr(d, 'GrantsTerraform', on), 'p.terra'), check('Allows founding a federation', d.GrantsFederation, on => setOr(d, 'GrantsFederation', on), 'p.fed')),
+        h('h2.sec', null, 'Who, and how often'), lab('Who can research it', pick(d.IsExclusive ? mine[0]?.data.Key || '' : 'all', [['all', 'Every empire'], ...emp.map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { emp.forEach(e => { const l = (e.data.ExclusiveTechIds || []).filter(k => k !== d.Key); if (e.data.Key === v) l.push(d.Key); if (l.length) e.data.ExclusiveTechIds = l; else delete e.data.ExclusiveTechIds; }); setOr(d, 'IsExclusive', v !== 'all'); }), 'p.who', 'Who can research it'), emp.length ? null : h('p.hint', null, 'Add an empire to your mod to keep it for that empire.')),
+        check('Can be researched again', d.IsRepeatable, on => { if (on) { d.IsRepeatable = true; d.MaxRepeats = d.MaxRepeats || 10; } else { delete d.IsRepeatable; delete d.MaxRepeats; } }, 'p.rep'), d.IsRepeatable ? h('div.line', null, unit('At most'), numIn(d, 'MaxRepeats', 'p.reps', 'How many times', { min: 1 }), unit('times. Each time costs more.')) : null,
+        h('h2.sec', null, 'Picture'), pictureBox(x, 'icon')];
+    },
+    crisis(d) {
+      const b = Parts.BEHAVIORS[d.Behavior] || {}, st = P.events.find(e => e.data.id === d.Story), stories = P.events.filter(e => e.data.entry?.scope === 'manual');
+      const write = () => { const data = Parts.story(P, { data: d }), uid = C.uid(); edit(() => { P.events.push({ uid, data, auto: false }); d.Story = data.id; }); toast('The story is in the list, as an event. Open it to write your texts.', false, true); };
+      return [lab('Name', txt(d, 'Name', 'p.name')), lab('What it does', pick(d.Behavior, Object.entries(Parts.BEHAVIORS).map(([k, v]) => [k, `${v.name} (${v.late ? 'late' : 'middle'} of the game${v.invader ? ', invasion' : ''})`]), v => edit(() => { d.Behavior = v; const n = Parts.BEHAVIORS[v]; d.WarningMonths = n.late ? 60 : 36; if (!n.invader) delete d.ActorFaction; else if (!d.ActorFaction) d.ActorFaction = Parts.of(P, 'invader')[0]?.data.Key || (n.late ? 'the_devourers' : 'the_converted'); }), 'p.beh', 'What it does'), h('p.hint', null, b.about)),
+        b.invader || d.ActorFaction ? lab('Invader', pick(d.ActorFaction || '', [...Parts.of(P, 'invader').map(i => [i.data.Key, Parts.title(i) + ' (yours)']), ...opts(Parts.INVADERS)], v => edit(() => { d.ActorFaction = v; }), 'p.inv', 'Invader'), h('p.hint', null, 'Add an Invader to your mod to use your own.')) : null,
+        h('h2.sec', null, 'Story'), st ? h('div.linkrow', null, h('button.t', { 'data-k': 'p.openstory', onclick: () => { sel = { ...sel, view: 'event' }; select(st.uid, st.data.start); } }, 'Open the story: ' + C.evTitle(st.data))) : h('div', null, h('p.hint', { style: 'margin:0 0 8px' }, `The window where players read about the crisis and help against it.${b.borrow ? ' Without it, the game shows the story of its own crisis.' : ' This kind of crisis needs one.'}`), h('button.primary', { 'data-k': 'p.write', onclick: write }, 'Write its story')),
+        stories.length > (st ? 1 : 0) || (st && b.borrow) ? lab('Use', pick(d.Story || '', [['', b.borrow ? 'The story of the game' : 'None'], ...stories.map(e => [e.data.id, C.evTitle(e.data)])], v => edit(() => setOr(d, 'Story', v)), 'p.story', 'Story')) : null,
+        h('h2.sec', null, 'First sentence of the report'), h('p.hint', { style: 'margin:0 0 8px' }, 'The game picks one. Later lines make a harder start, so put the mildest first.'), (d.Variants = d.Variants || []).map((v, i) => h('div.line', null, h('input', { value: v, 'data-k': 'p.v' + i, 'aria-label': 'First sentence ' + (i + 1), placeholder: 'A red algae spreads through the water supplies.', oninput: e => edit(() => { d.Variants[i] = e.target.value; }, { key: 'p.v' + i, light: true }) }), d.Variants.length > 1 ? del('Remove', () => d.Variants.splice(i, 1)) : null)), d.Variants.length < 32 ? h('button.link', { onclick: () => edit(() => d.Variants.push('')) }, '+ Sentence') : null,
+        h('h2.sec', null, 'Numbers'), Object.entries(Parts.LIMITS).filter(([k]) => k !== 'WaveInterval' || !b.invader).map(([k, [a, z, l]]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { min: a }), h('span.hint', { style: 'width:80px;margin:0' }, `${a} to ${z}`))),
+        h('p.hint', null, `Players get ${b.late ? 'five' : 'three'} years of warning. The game sets that for this kind of crisis.`)];
+    },
+    invader: d => [lab('Name', txt(d, 'FactionName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })), h('div.two', null, lab('Color', h('div.line', { style: 'margin:0' }, colorDot(d.Color), pick(d.Color, Parts.COLORS.map(c => [c, c]), v => edit(() => { d.Color = v; }), 'p.color', 'Color'))), lab('Ship models', pick(d.ShipSet, opts(Parts.SHIPSETS), v => edit(() => { d.ShipSet = v; }), 'p.ships', 'Ship models')), lab('Ship health (%)', numIn(d, 'UnitHealthMultiplier', 'p.hp', 'Ship health', { ten: 1, min: 1 }), h('p.hint', null, '100 is normal, 120 lasts 20% longer.')), lab('Number', numIn(d, 'FactionId', 'p.fid', 'Number', { min: 9006 }), h('p.hint', null, '9006 to 9999.'))),
+      h('div.lbl', null, 'Technologies its ships are built with'), techList(d, 'StartingTechs', 'p.st'), h('p.hint', null, 'Choose this invader in a crisis. The game decides how large its fleets are.')],
+    interface(d) {
+      const color = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', { style: 'margin-bottom:4px' }, h('input.swatch', { type: 'color', 'aria-label': l, 'data-k': 'p.' + k, value: /^#[0-9a-f]{6}$/i.test(d[k]) ? d[k] : '#e79a55', oninput: e => edit(() => { d[k] = e.target.value.toUpperCase(); }, { key: 'p.' + k, light: true }), onchange: () => render() }), h('span.mono', null, d[k] || 'As in the game'), d[k] ? del('Back to the color of the game', () => { d[k] = ''; }) : null), h('p.hint', { style: 'margin:0 0 12px' }, hint));
+      const note = (k, l, ph) => h('div.two', null, lab(l, txt(d, k, 'p.' + k, { ph })), lab('Where', pick(String(d[k + 'Corner']), opts(Parts.CORNERS), v => edit(() => { d[k + 'Corner'] = Number(v); }), 'p.' + k + 'c', 'Where')));
+      return [h('p.hint', { style: 'margin:0 0 14px' }, 'Only changes what you see. A mod with nothing but this also works in multiplayer when others do not have it.'), color('accent', 'Color of the game', 'Turns the amber of the game into your color, in every shade.'), color('menuText', 'Color of the menu text', 'The buttons in the main menu.'),
+        h('h2.sec', null, 'Main menu'), lab('First button', pick(d.first || '', [['', 'As in the game'], ...['button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_game_guide'].map(k => [k, Parts.MENU[k]])], v => edit(() => { d.first = v; }), 'p.first', 'First button')), h('div.lbl', null, 'Hide'), Parts.HIDEABLE.map(k => h('label.row.nw', { style: 'margin:0 0 6px' }, h('input', { type: 'checkbox', 'data-k': 'p.hide.' + k, checked: (d.hide || []).includes(k), onchange: e => edit(() => { d.hide = (d.hide || []).filter(v => v !== k); if (e.target.checked) d.hide.push(k); }) }), h('span', null, Parts.MENU[k]))),
+        h('h2.sec', null, 'Texts of your own'), note('badge', 'In the main menu', 'MY INTERFACE'), note('panel', 'On the map', 'REMEMBER TO SURVEY')];
+    },
+  };
+  function partForm() {
+    const x = curPart(), v = $('#view'), k = Parts.KINDS[x.kind], known = [...(Parts.KNOWN[x.kind] || [])]; v.className = 'form';
+    $('#bar').replaceChildren(h('b', null, k.label), h('span.hint', { style: 'margin:0' }, k.about));
+    v.replaceChildren(h('div.partform', null, FORMS[x.kind](x.data, x).flat(9).filter(Boolean),
+      x.kind === 'interface' ? null : more('Key and extra fields', false, lab('Key', h('input.mono', { 'data-k': 'p.key', 'aria-label': 'Key', value: x.data.Key || '', spellcheck: 'false', onchange: e => { const v = e.target.value.trim().toLowerCase(); if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(v) || Parts.list(P).some(y => y !== x && y.data.Key === v)) { e.target.value = x.data.Key; return toast('A key looks like yourname.part, and no two parts can have the same one.', true); } edit(() => { Parts.rekey(P, x, v); x.data.Key = v; }); } }), h('p.hint', null, 'Other files use it to point here. Never change it after you publish.')), extras(x.data, known, 'p.', k.label.toLowerCase()))));
+    // Open sections stay open when the form is drawn again.
+    v.querySelectorAll('details.more').forEach(el => { const id = x.uid + el.firstChild.textContent; if (openMore.has(id)) el.open = true; el.ontoggle = () => el.open ? openMore.add(id) : openMore.delete(id); });
+  }
+  const openMore = new Set();
+  const TESTS = {
+    empire: ['Press NEW CAMPAIGN and open the EMPIRES tab.', 'Press MODS above the list. Your empire is marked MOD. Click it to play it, or press ADD IT AS AI to meet it.'], ruler: ['Give the trait to an empire of your mod.', 'In the EMPIRES tab, the panel on the right shows it.'], governor: ['Governors get traits at random, so it can take a while to see it.'],
+    building: ['Start a campaign with an empire that can build it.', 'Open a planet and look in the list of buildings.'], tech: ['Export the test version. It makes your technologies cheap, and they come first.', 'Start a small galaxy, open Research and look in the field of your technology.', 'The ALL tab lists every technology. If yours is there, the mod works.'],
+    crisis: ['Export the test version. It has an extra event that starts your crisis as soon as the game allows it.', 'In the RULES tab, set FIRST ONE FROM YEAR to 2225 and CHANCE OF AN EARLY CRISIS to Off.', 'Early in 2225 the report comes.'], invader: ['Choose it in a crisis, and test the crisis.'], interface: ['Enable the mod and close the MODS page. The main menu opens again with your changes.', 'The text on the map shows when you start a campaign.'],
+  };
+  function partPanel() {
+    const x = curPart(), l = problems.filter(p => p.part === x.uid && p.lvl !== 'info'), path = Parts.pathOf(P, x);
+    return [h('h2', null, Parts.title(x)), l.length ? l.map(p => h('div.inl', { class: p.lvl }, p.msg)) : h('p', null, 'No problems found.'),
+      h('h3', null, 'Try it in the game'), h('ol.steps', null, TESTS[x.kind].map(t => h('li', null, t))), ['interface'].includes(x.kind) ? null : h('p.hint', null, 'In multiplayer, everyone needs the same mod. Start a new campaign after each change.'),
+      h('h3', null, path ? 'File' : 'Files'), (path ? [path] : Parts.interfaceFiles(P, x.data).map(f => f[0])).map(f => h('div', null, h('code', { style: 'overflow-wrap:anywhere' }, 'content/' + f)))];
+  }
+  function partJson() {
+    const x = curPart(); if (x.kind === 'interface') return [h('p.hint', { style: 'margin-bottom:8px' }, 'These files are made from the form.'), Parts.interfaceFiles(P, x.data).map(([n, t]) => [h('div.lbl', null, n), h('pre.code', { tabindex: 0 }, t)])];
+    const text = C.pretty(x.data), a = h('textarea', { id: 'json', spellcheck: 'false', value: text, 'aria-label': 'JSON of this part' });
+    const apply = () => { try { const v = C.parseLoose(a.value); if (!isObj(v)) throw new Error('Write one { … } object'); edit(() => { if (v.Key && v.Key !== x.data.Key) Parts.rekey(P, x, v.Key); x.data = v; }); toast('Applied'); } catch (e) { toast('Not applied. ' + e.message, true); } };
+    return [h('p.hint', { style: 'margin-bottom:8px' }, `This is what goes in ${Parts.pathOf(P, x).split('/').pop()}. You can edit it here too.`), a, h('div.row', { style: 'margin-top:8px' }, h('button.primary', { onclick: apply }, 'Apply changes'), h('button', { onclick: () => copy(a.value) }, 'Copy'))];
+  }
+  /* Files of an imported mod that have no form here. They go into the export as they are. */
+  function extraBox() {
+    const l = Object.keys(P.extra || {}); return l.length ? [h('h3', null, 'Other files'), h('p.hint', null, 'This tool has no form for them. They go into your mod as they are.'), l.slice(0, 40).map(n => h('div.linkrow', null, h('code.grow', { style: 'overflow-wrap:anywhere' }, n), h('button.x', { title: 'Remove file', 'aria-label': 'Remove ' + n, onclick: () => { edit(() => { const { [n]: _, ...rest } = P.extra; P.extra = rest; }); toast('File removed.', false, true); } }, '✕'))), l.length > 40 ? h('p.hint', null, `and ${l.length - 40} more`) : null] : null;
+  }
+
 
   /* ================= drawing: tree ================= */
   // Trees grow downwards: "level" is the row, "cc" the middle of a box from left to right.
@@ -2238,7 +2751,7 @@ const Templates = (() => {
   function pickEvent(x, uid) {
     if (!(x.ctrlKey || x.metaKey || x.shiftKey)) return false;
     const l = [...document.querySelectorAll('#side [data-ev]')].map(b => b.dataset.ev), from = l.indexOf(anchor ?? sel.uid), to = l.indexOf(uid);
-    if (!manyEv.size && sel.view !== 'mod' && sel.uid) manyEv.add(sel.uid);
+    if (!manyEv.size && !offTree() && sel.uid) manyEv.add(sel.uid);
     if (x.shiftKey && from >= 0) l.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(u => manyEv.add(u));
     else { if (manyEv.has(uid)) manyEv.delete(uid); else manyEv.add(uid); anchor = uid; }
     many = new Set(); play = lit = null; tab = 'edit'; if (manyEv.size === 1) select([...manyEv][0], 'entry'); else render();
@@ -2259,7 +2772,7 @@ const Templates = (() => {
   }
   function copyMarked() {
     const evs = markedEv(), ev = curEv()?.data, m = marked();
-    if (evs.length || (!many.size && sel.node === 'entry' && ev && sel.view !== 'mod')) clip = { from: P.id, events: clone((evs.length ? evs : [curEv()]).map(e => ({ uid: e.uid, data: e.data, prefix: P.prefix }))) };
+    if (evs.length || (!many.size && sel.node === 'entry' && ev && !offTree())) clip = { from: P.id, events: clone((evs.length ? evs : [curEv()]).map(e => ({ uid: e.uid, data: e.data, prefix: P.prefix }))) };
     else if (m.steps.length) clip = { from: P.id, uid: sel.uid, steps: C.copySteps(ev, m.steps) };
     else if (m.answers.length) clip = { from: P.id, uid: sel.uid, answers: m.answers.map(b => clone(ev.steps[b.step].choices[b.i])) };
     else return false;
@@ -2296,7 +2809,7 @@ const Templates = (() => {
   }
   function duplicate() {
     const evs = markedEv(), ev = curEv()?.data, m = marked();
-    if (evs.length || (!many.size && sel.node === 'entry' && ev && sel.view !== 'mod')) { const l = evs.length ? evs : [curEv()]; putEvents(l, P.id); toast(`${count(l.length, 'event')} duplicated.`, false, true); return true; }
+    if (evs.length || (!many.size && sel.node === 'entry' && ev && !offTree())) { const l = evs.length ? evs : [curEv()]; putEvents(l, P.id); toast(`${count(l.length, 'event')} duplicated.`, false, true); return true; }
     if (m.steps.length) { putSteps(C.copySteps(ev, m.steps), true, null); toast(`${count(m.steps.length, 'step')} duplicated. Nothing leads to ${m.steps.length === 1 ? 'it' : 'them'} yet.`, false, true); return true; }
     if (!m.answers.length) return false;
     edit(() => { const by = {}, on = []; m.answers.forEach(b => (by[b.step] = by[b.step] || []).push(ev.steps[b.step].choices[b.i])); for (const n in by) addAnswers(ev.steps[n], by[n]).forEach(i => on.push([n, i])); dropMany(); if (on.length > 1) many = new Set(on.map(([n, i]) => `c:${n}:${i}`)); sel = { ...sel, node: on[0][0], choice: on[0][1] }; });
@@ -2376,7 +2889,7 @@ const Templates = (() => {
   function param(o, p, t, k) {
     if (t === 'pct') return [h('input.num', { type: 'number', min: 0.1, max: 100, step: 'any', 'data-k': k + p, value: o[p] == null ? '' : o[p] / 10, 'aria-label': 'Percent', oninput: e => edit(() => { if (e.target.value === '') delete o[p]; else o[p] = Math.round(e.target.value * 10); }, { key: k + p, light: true }) }), h('span', null, '%'), has(C.EFFECTS, o.type) ? h('span.hint', { style: 'margin:0' }, 'Fades by a quarter every month.') : null];
     // The game's own crises have a number, those of mods a Key.
-    if (t === 'crisis') return h('input.mono', { 'data-k': k + p, value: o[p] ?? '', placeholder: 'yourname.crisis', title: 'The line "Key" in the file of the crisis', 'aria-label': WORDS[p], spellcheck: 'false', oninput: e => edit(() => { const v = e.target.value.trim(); o[p] = /^\d+$/.test(v) ? Number(v) : v; }, { key: k + p, light: true }) });
+    if (t === 'crisis') return h('input.mono', { 'data-k': k + p, value: o[p] ?? '', list: 'crises', placeholder: 'yourname.crisis', title: 'The line "Key" in the file of the crisis', 'aria-label': WORDS[p], spellcheck: 'false', oninput: e => edit(() => { const v = e.target.value.trim(); o[p] = /^\d+$/.test(v) ? Number(v) : v; }, { key: k + p, light: true }) });
     if (t === 'reply') return pick(String(o[p] ?? ''), Object.entries(C.REPLIES), v => edit(() => { o[p] = Number(v); }), k + p, WORDS[p]);
     if (t === 'num' || t === 'int') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
     if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
@@ -2425,8 +2938,8 @@ const Templates = (() => {
       s.replaceChildren(...problems.filter(p => p.lvl !== 'info' && p.uid === sel.uid && (w.entry ? p.entry : p.step === w.step && (p.choice ?? null) === (w.choice ?? null))).map(p => h('div.inl', { class: p.lvl }, p.msg)));
     });
   }
-  const probBtn = (p, before) => h('button.prob', { class: p.lvl, onclick: () => { before && before(); if (p.mod) { sel = { ...sel, view: 'mod' }; render(); } else { tab = 'edit'; select(p.uid, p.entry ? 'entry' : p.step, p.choice ?? null); } } }, p.msg,
-    h('small', null, p.mod ? 'Mod details' : `${C.evTitle(P.events.find(e => e.uid === p.uid).data)}, ${p.entry ? 'start rules' : 'step ' + p.step + (p.choice != null ? `, answer ${p.choice + 1}` : '')}`));
+  const probBtn = (p, before) => h('button.prob', { class: p.lvl, onclick: () => { before && before(); if (p.mod) { sel = { ...sel, view: 'mod' }; render(); } else if (p.part) { tab = 'edit'; selectPart(p.part); } else { tab = 'edit'; select(p.uid, p.entry ? 'entry' : p.step, p.choice ?? null); } } }, p.msg,
+    h('small', null, p.mod ? 'Mod details' : p.part ? Parts.title(Parts.list(P).find(x => x.uid === p.part)) : `${C.evTitle(P.events.find(e => e.uid === p.uid).data)}, ${p.entry ? 'start rules' : 'step ' + p.step + (p.choice != null ? `, answer ${p.choice + 1}` : '')}`));
 
   /* ================= drawing: right panel ================= */
   function renderPanel() {
@@ -2435,8 +2948,9 @@ const Templates = (() => {
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.5 and events from the game itself. The game has the last word.'));
-    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Make an event on the left when you are ready.'));
-    if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
+    if (sel.view === 'part') return pn.replaceChildren(...(tab === 'json' ? partJson() : partPanel()).flat(9).filter(Boolean));
+    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
+    if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose something on the left, or add what you want to make.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();
   }
@@ -2495,7 +3009,7 @@ const Templates = (() => {
     if (!id) { render(); return toast('An event needs an id. The old one is back.', true); }
     const sure = await ask(title, `${old} becomes ${id}. Are you sure? If you have published this mod, saved games that use the event lose track of it.`, [['Cancel', 0], ['Change id', 1, 1]]);
     if (sure !== 1) return render();
-    edit(() => { e.data.id = id; if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed.', false, true);
+    edit(() => { e.data.id = id; Parts.of(P, 'crisis').forEach(x => { if (x.data.Story === old) x.data.Story = id; }); if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed.', false, true);
   }
   function entryPanel(ev, e) {
     ev.entry = ev.entry || { scope: 'faction' };
@@ -2507,7 +3021,7 @@ const Templates = (() => {
     return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
       lab('Checked', pick(en.scope, Object.entries(C.SCOPES).filter(([v]) => v !== 'manual' || en.scope === v), v => edit(() => C.setScope(ev, v)), 'scope')),
       en.site || (en.scope === 'faction' && Object.values(ev.steps).some(s => s.kind === 'research')) ? lab('Place', pick(en.site || '', [['', 'No place'], ['galactic_core', 'The black hole at the heart of the galaxy']], v => edit(() => { if (v) en.site = v; else delete en.site; C.setScope(ev, en.scope); }), 'site')) : null,
-      en.scope === 'manual' ? null : lab('Only for one empire', h('input', { type: 'number', min: 1, step: 1, 'data-k': 'fid', placeholder: 'Every empire', value: en.faction_id ?? '', oninput: x => edit(() => { const v = Number(x.target.value); if (v) en.faction_id = v; else delete en.faction_id; }, { key: 'fid', light: true }) }), h('p.hint', null, 'Optional. The line FactionId in the file of that empire.')),
+      en.scope === 'manual' ? null : lab('Only for one empire', Parts.of(P, 'empire').length ? pick(en.faction_id == null ? '' : String(en.faction_id), [['', 'Every empire'], ...Parts.of(P, 'empire').map(x => [String(x.data.FactionId), Parts.title(x)])], v => edit(() => { if (v) en.faction_id = Number(v); else delete en.faction_id; }), 'fidp', 'Only for one empire') : null, Parts.of(P, 'empire').length ? null : h('input', { type: 'number', min: 1, step: 1, 'data-k': 'fid', placeholder: 'Every empire', value: en.faction_id ?? '', oninput: x => edit(() => { const v = Number(x.target.value); if (v) en.faction_id = v; else delete en.faction_id; }, { key: 'fid', light: true }) }), h('p.hint', null, 'Optional. The line FactionId in the file of that empire.')),
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
       lab('How often', pick(en.repeat || 'once_per_empire', Object.entries(C.REPEATS).filter(([v]) => v !== 'once_per_site' || en.scope === 'survey'), v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { if (v === 'once_per_site') en.repeat = v; else delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
       en.repeat === 'repeatable' ? [h('div.lbl', null, 'Wait between two starts'), h('div.line', null, timeIn(en, 'cooldown_ticks', 'cool'))] : null,
@@ -2723,8 +3237,8 @@ const Templates = (() => {
     const ends = ev => { const r = C.reachable(ev); return list(ev).filter(([n, s]) => s.kind === 'end' && r.has(n)).length; };
     const told = ev => list(ev).filter(([, s]) => s.kind === 'end' && s.title && s.text);
     const played = e => tour().played[e?.uid] || { ends: [] }, sceneOf = kind => ev => list(ev).find(([, s]) => s.kind === kind);
-    const toStep = (e, n, at) => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; tab = 'edit'; select(e.uid, n); point(at); }, toAnswer = (e, a, at) => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; tab = 'edit'; if (a) select(e.uid, a.n, a.i); else select(e.uid, asks(e.data) || e.data.start); point(a ? at : button('+ Add answer')); };
-    const toPlay = e => { sel = { ...sel, view: sel.view === 'mod' ? 'event' : sel.view }; select(e.uid, 'entry'); tab = 'play'; play = null; render(); point('.game'); };
+    const toStep = (e, n, at) => { sel = { ...sel, view: offTree() ? 'event' : sel.view }; tab = 'edit'; select(e.uid, n); point(at); }, toAnswer = (e, a, at) => { sel = { ...sel, view: offTree() ? 'event' : sel.view }; tab = 'edit'; if (a) select(e.uid, a.n, a.i); else select(e.uid, asks(e.data) || e.data.start); point(a ? at : button('+ Add answer')); };
+    const toPlay = e => { sel = { ...sel, view: offTree() ? 'event' : sel.view }; select(e.uid, 'entry'); tab = 'play'; play = null; render(); point('.game'); };
     const open = ev => answers(ev).find(a => !a.c.next), made = e => !!e;
     const first = [ 'Make an event', made, () => newEvent() ];
     return [
@@ -2766,7 +3280,7 @@ const Templates = (() => {
     return { e, done, all: n === l.tasks.length };
   }
   function renderTour() {
-    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren();
+    const box = $('#tour'); box.hidden = !P || mode !== 'guided' || sel.view === 'part'; if (box.hidden) return box.replaceChildren();
     if (P.id.startsWith('example-')) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'This is a finished example to look around in. The guide goes on in your own mod. ', h('button.link', { onclick: projectsDialog }, 'Open my mods')));
     noteTour();
     const t = tour(), at = Math.min(t.at, LEVELS.length - 1), l = LEVELS[at], states = LEVELS.map(levelState), st = states[at], next = st.done.indexOf(false), key = document.activeElement?.dataset?.k;
@@ -2856,7 +3370,7 @@ const Templates = (() => {
       const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
         h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
         h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rowsOf(q).map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); Parts.of(P, 'crisis').forEach(x => { if (has(q.events, x.data.Story)) x.data.Story = q.events[x.data.Story]; }); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
@@ -2913,7 +3427,7 @@ const Templates = (() => {
         h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
       h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
-      uniqueBox(),
+      uniqueBox(), extraBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),
       P.preview ? h('img', { src: P.preview, alt: 'Preview', style: 'max-width:320px;display:block;margin:10px 0;border:1px solid var(--line)' }) : null,
       h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: pickImage }, P.preview ? 'Change picture' : 'Choose picture'), P.preview ? h('button.danger', { onclick: () => edit(() => { P.preview = null; }) }, 'Remove') : null)));
@@ -2971,7 +3485,7 @@ const Templates = (() => {
       if (act?.id === 'find') return;
       if (k === 'z' && !e.shiftKey) { done(); return travel(undo, redo); }
       if (k === 'y' || (k === 'z' && e.shiftKey)) { done(); return travel(redo, undo); }
-      if (typing || sel.view === 'mod' && !manyEv.size && k !== 'v') return;
+      if (typing || offTree() && !manyEv.size && k !== 'v') return;
       if (k === 'd') return done(duplicate());
       if (k === 'v') return done(paste());
       if ((k === 'c' || k === 'x') && !String(getSelection())) { const ok = copyMarked(); done(ok); if (ok && k === 'x') { if (clip.events && !manyEv.size) manyEv = new Set([sel.uid]); removeMany(true); } return; }
@@ -2981,7 +3495,7 @@ const Templates = (() => {
     if (typing || e.altKey) return;
     if (k === 'escape' && (many.size || manyEv.size || picking)) { dropMany(); picking = false; return render(); }
     if (k === '?') { done(); return keysDialog(); }
-    if (!free || sel.view === 'mod' && !manyEv.size) return;
+    if (!free || offTree() && !manyEv.size) return;
     if (k === 'delete' || (k === 'backspace' && /Mac/.test(navigator.platform))) { if (act?.closest('#side') && !manyEv.size) return; return done(removeMany()); }
     const dir = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k]; if (dir && !act?.closest('#side')) { done(); return step(dir); }
     if (k === 'enter' && act?.matches('.node.sel') && !many.size && !e.shiftKey) { done(); if (tab !== 'edit') { tab = 'edit'; play = null; render(); } $('#panel').querySelector('input:not([type=radio]):not([type=checkbox]),textarea,select')?.focus(); }

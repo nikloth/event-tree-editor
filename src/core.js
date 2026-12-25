@@ -117,6 +117,7 @@ const Core = (() => {
   function planPrefix(p, to) {
     const code = codedPrefix(p), froms = [...new Set([code, p.prefix].filter(Boolean))].sort((a, b) => b.length - a.length);
     const change = id => {
+      if (/^galaxy_crisis_/.test(id)) return id; // the game wants this start for the story of a crisis
       const from = froms.find(x => id.startsWith(x + '_'));
       if (id.startsWith(to + '_') && !(from && from.length > to.length)) return id;
       return (from ? to + id.slice(from.length) : prefixed(id, to)).slice(0, 96);
@@ -746,7 +747,7 @@ const Core = (() => {
     if (!/^\d+\.\d+\.\d+$/.test(m.version || '')) err('The version must look like 1.0.0.', mod);
     if (!m.contentPath || !/^[\w-]+(\/[\w-]+)*$/.test(m.contentPath)) err('The content path must be a plain folder name, such as content.', mod);
     if (!/^[\w-]+$/.test(p.folder || '')) err('The mod folder may only use letters, digits, - and _.', mod);
-    if (!p.events.length) warn('The mod has no events yet.', mod);
+    if (!p.events.length && !(p.parts || []).length) warn('The mod has no events yet.', mod);
     if (!p.percent && smallPercents(p.events)) warn('Approval and stability may be ten times too small. Open Mod details to choose.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
@@ -766,7 +767,7 @@ const Core = (() => {
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
         if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
-        if (en.scope === 'manual') warn(`Only a galactic crisis can start this event. Its scenario file must have the line "Story": "${ev.id}".${/^galaxy_crisis_/.test(ev.id) ? '' : ' The id should begin with galaxy_crisis_.'}`, at);
+        if (en.scope === 'manual' && !(p.parts || []).some(x => x.kind === 'crisis' && x.data.Story === ev.id)) warn(`Only a galactic crisis can start this event. Its scenario file must have the line "Story": "${ev.id}".${/^galaxy_crisis_/.test(ev.id) ? '' : ' The id should begin with galaxy_crisis_.'}`, at);
         if (has(en, 'faction_id') && !posInt(en.faction_id)) err('The number of the empire must be a whole number above 0.', at);
         if (en.scope === 'survey' || en.site) {
           seenUse.add(uid);

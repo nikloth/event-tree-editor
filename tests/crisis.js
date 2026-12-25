@@ -8,11 +8,11 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
   const ok = async (n, f) => { try { await f(); passed++; } catch (e) { console.log('FAIL', n, '\n    ', e.message); process.exitCode = 1; } };
   await ok('answers for computer empires, no time limit and events the game starts', async () => {
     const q = p; const b2 = n => q.getByRole('button', { name: n, exact: true });
-    await q.goto(page0); await b2('New event mod').click(); await q.getByLabel('Mod name').fill('Crisis'); await b2('Create mod').click(); await b2('Cancel').click();
+    await q.goto(page0); await b2('New mod').click(); await q.getByLabel('Mod name').fill('Crisis'); await b2('Create mod').click(); await b2('Cancel').click();
     const ev = { schema_version: 1, id: 'my_crisis', start: 'ask', entry: { scope: 'manual', repeat: 'once_per_empire' }, steps: { ask: { kind: 'choice', title: 'A crisis', text: '{crisis_status}', timeout_ticks: -1, fallback: 'wait', choices: [
       { id: 'help', text: 'Help', preview: 'Helps.', ai_weight: 6, effects: [{ type: 'crisis_response', scenario: 5, response: 0 }], next: 'rest' }, { id: 'wait', text: 'Wait', preview: 'Nothing.', ai_weight: 2, next: 'rest' }] }, rest: { kind: 'wait', ticks: 60, next: 'ask' } } };
     const load = async list => { await b2('Import').click(); const [fc] = await Promise.all([q.waitForEvent('filechooser'), q.getByRole('button', { name: /^Files/ }).click()]); await fc.setFiles(list.map(([name, o]) => ({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o)) }))); };
-    await load([['ship.json', { TypeId: 99, TypeName: 'Test ship' }], ['empire.json', { FactionId: 99, FactionName: 'Test empire' }]]); await q.getByText('this describes a ship, not an event').waitFor(); await q.getByText('this describes an empire, not an event').waitFor(); await b2('Close').click();
+    await load([['ship.json', { TypeId: 99, TypeName: 'Test ship' }], ['empire.json', { FactionId: 99, FactionName: 'Test empire' }]]); await q.getByText('this describes a ship, not an event').waitFor(); await q.getByText('this describes an empire of the game itself').waitFor(); await b2('Close').click();
     await load([['my_crisis.json', ev]]);
     await q.locator('#side [data-ev]').click(); const json = async () => { await q.locator('#tab-json').click(); return JSON.parse(await q.evaluate(() => { const e = document.querySelector('#panel textarea, #panel pre'); return e.value || e.innerText; })); };
     assert.deepEqual(await json(), ev);
