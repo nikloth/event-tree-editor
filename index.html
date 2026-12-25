@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="c8a956fb7c16">
+<meta name="app-version" content="4169ca5a41ed">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -232,6 +232,8 @@ const Core = (() => {
     add_rare_resource: { label: 'Give rare resource', f: { resource: 'str', amount: 'num' }, def: { resource: 'DarkMatter', amount: 50 }, seen: 1 },
     gain_standing: { label: 'Other empires like you more', f: { opinion: 'str', value: 'num', duration_ticks: 'time' }, def: { opinion: 'GiftReceived', value: 20, duration_ticks: 7200 }, seen: 1 },
     add_site_marker: { label: 'Leave a marker at the place', f: { marker: 'flag', text: 'text' }, fixed: { on: 'site' }, def: { on: 'site', marker: '', text: '' }, seen: 1 },
+    // Part of the game's own crises. Shown when an event has it, but not offered for new ones.
+    crisis_response: { label: 'Answer to a galactic crisis', f: { scenario: 'int', response: 'int' }, seen: 1, own: 1 },
   };
   /* Values the game's own events use. Others may exist, so a new one is a warning, not an error. */
   const VALUES = {
@@ -258,6 +260,7 @@ const Core = (() => {
     colony_founded: 'When an empire founds a colony',
     first_contact: 'When an empire meets another',
     survey: 'When a science ship surveys a planet',
+    manual: 'Only when the game itself starts it',
   };
   const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending', research: 'Science ship', branch: 'Chance' };
   const REPEATS = { once_per_empire: 'Once per empire', repeatable: 'Can happen again', once_per_site: 'Once per planet' };
@@ -265,12 +268,12 @@ const Core = (() => {
     event: ['schema_version', 'id', 'start', 'entry', 'chain', 'variables', 'targets', 'steps'],
     entry: ['scope', 'site', 'unmarked', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
     chain: ['id', 'title', 'chapters', 'labels', 'hints'],
-    choice: ['id', 'text', 'preview', 'costs', 'effects', 'next'],
-    step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
+    choice: ['id', 'text', 'preview', 'ai_weight', 'costs', 'effects', 'next'],
+    step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'timeout_ticks', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
     branch: ['id', 'weight', 'condition', 'next'],
   };
   const STEP_BY_KIND = {
-    choice: ['kind', 'chapter', 'title', 'text', 'fallback', 'choices', 'effects'],
+    choice: ['kind', 'chapter', 'title', 'text', 'timeout_ticks', 'fallback', 'choices', 'effects'],
     action: ['kind', 'chapter', 'tone', 'title', 'text', 'effects', 'next'],
     wait: ['kind', 'chapter', 'title', 'text', 'ticks', 'next'],
     end: ['kind', 'chapter', 'tone', 'title', 'text', 'effects'],
@@ -588,6 +591,7 @@ const Core = (() => {
       case 'add_rare_resource': return `+${a} ${VALUES.resource[e.resource] || e.resource}`;
       case 'gain_standing': return `Standing +${e.value ?? '?'}`;
       case 'add_site_marker': return 'Map marker';
+      case 'crisis_response': return 'Crisis answer';
       default: return e.type || '?';
     }
   }
@@ -874,9 +878,11 @@ const Core = (() => {
       const d = has(defs, o.type) ? defs[o.type] : null;
       if (!d) return o.type ? warn(`${what}: this tool does not know "${o.type}". Test it in the game.`, at) : err(`${what} has no type.`, at);
       fields(o, ['type', ...Object.keys(d.f), ...Object.keys(d.fixed || {})], what, at); if (d.seen) seenUse.add(at.uid);
+      if (d.own) warn(`${what}: "${d.label}" belongs to the game's own crisis events. It may do nothing in an event of your own.`, at);
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
+        if (t === 'int' && !(Number.isInteger(o[k]) && o[k] >= 0)) err(`${what}: ${k} must be a whole number, 0 or more.`, at);
         if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
         if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
         if (t === 'str') { if (!o[k]) err(`${what}: ${k.replace('_', ' ')} is missing.`, at); else if (!has(VALUES[k], o[k])) warn(`${what}: "${o[k]}" is not a ${k.replace('_', ' ')} this tool has seen in the game. Check the spelling, capital letters too.`, at); }
@@ -911,6 +917,7 @@ const Core = (() => {
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
         if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
+        if (en.scope === 'manual') { seenUse.add(uid); warn('Only the game itself can start this event. For an event of your own, choose something else under Checked.', at); }
         if (en.scope === 'survey' || en.site) {
           seenUse.add(uid);
           if (!ev.targets?.site) err('The event needs its place under "targets". Choose Checked again to add it.', at);
@@ -998,12 +1005,16 @@ const Core = (() => {
           if (cs.length && !s.fallback) err('Mark one answer as the default (fallback).', sa);
           else if (cs.length && !fb) err(`The default answer "${s.fallback}" does not exist.`, sa);
           else if (fb && (fb.costs || []).length) err('The default answer must be free. Remove its cost or choose another.', sa);
+          if (has(s, 'timeout_ticks')) { seenUse.add(uid); if (!Number.isInteger(s.timeout_ticks)) err('timeout_ticks must be a whole number.', sa); else if (s.timeout_ticks !== -1) warn('timeout_ticks: this tool has only seen -1 in the game, which means no time limit. Test it in the game.', sa); }
+          const some = cs.filter(c => has(c, 'ai_weight')).length;
+          if (some) { seenUse.add(uid); if (some < cs.length) warn('Only some answers have a number for computer empires. Give every answer one, or none.', sa); }
           cs.forEach((c, i) => {
             const ca = { ...sa, choice: i };
             idOk(c.id, 'The answer id', ca); if (cids[c.id]) err(`Two answers use the id "${c.id}".`, ca); cids[c.id] = 1;
             if (!c.text) err('The answer has no text.', ca);
             if (!c.preview) warn('No preview: the player will not know what this does.', ca);
             fields(c, KNOWN.choice, 'Answer', ca);
+            if (has(c, 'ai_weight') && !posInt(c.ai_weight)) err('The number for computer empires must be a whole number above 0.', ca);
             (c.costs || []).forEach(x => {
               fields(x, ['resource', 'amount'], 'Cost', ca);
               if (x.resource === 'Science') err('Science cannot be a cost.', ca);
@@ -1565,6 +1576,7 @@ const Examples = (() => {
           if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
           else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) other++;
+          else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire' : 'a ship'}, not an event. This tool only edits events.`);
           else evs.push({ uid: C.uid(), data: C.checkShape(o), auto: false });
         } catch (e) { bad.push(`${f.name}: ${e.message}`); }
       }
@@ -1687,7 +1699,7 @@ const Examples = (() => {
   function setKind(s, k, fresh) {
     const next = s.next || [...(s.choices || []), ...(s.branches || [])].map(c => c.next).find(Boolean), rolls = (s.effects || []).filter(e => e.type === 'roll_variable');
     s.kind = k;
-    for (const f of ['fallback', 'choices', 'ticks', 'next', 'months_from', 'abandon', 'weighted', 'branches', 'effects', 'tone']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
+    for (const f of ['fallback', 'choices', 'timeout_ticks', 'ticks', 'next', 'months_from', 'abandon', 'weighted', 'branches', 'effects', 'tone']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
     if (!Array.isArray(s.choices)) delete s.fallback;
     if (rolls.length && !s.effects) s.effects = rolls; // the months of science ships are rolled in the first step
     if (k === 'choice' && !s.choices) { s.choices = [answer('choice_1', 'First answer', next ? { next } : {}), answer('choice_2', 'Second answer', { preview: 'Nothing happens.' })]; s.fallback = 'choice_2'; }
@@ -1955,8 +1967,8 @@ const Examples = (() => {
     if (n.entry) {
       const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, 'data-k': `n.${uid}.entry`, class: (mine && !many.size && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
-        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].i == null ? from[0].c.title || from[0].step : from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope === 'survey' ? 'Science ship survey' : en.scope || '?'),
-        h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
+        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].i == null ? from[0].c.title || from[0].step : from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'manual' ? 'Started by the game' : en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope === 'survey' ? 'Science ship survey' : en.scope || '?'),
+        h('span.txt', null, `${en.scope === 'manual' ? 'Not in your control' : en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step], isOn = mine && (many.size ? many.has(n.key) : sel.node === n.step && sel.choice === (n.choice ?? null));
     const fxOf = c => { const starts = C.linksFrom(P.events, uid, c); return [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => e.type !== 'roll_variable' && ( c.next || e.type !== 'set_flag' || !starts.some(x => C.wants(x.data).includes(e.flag)))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add_r|add_m|gain|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.wants(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.wants(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]); };
@@ -2172,7 +2184,7 @@ const Examples = (() => {
   const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
   const WORDS = { modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
   function param(o, p, t, k) {
-    if (t === 'num') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
+    if (t === 'num' || t === 'int') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
     if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
     if (t === 'flags') return h('input.mono', { 'data-k': k + p, value: (o[p] || []).join(', '), 'aria-label': 'Flags', spellcheck: 'false', onchange: e => edit(() => { o[p] = [...new Set(e.target.value.split(/[\s,]+/).map(x => C.slug(x, '')).filter(Boolean))]; }) });
     // Names from the game. Another one can be typed, for what this tool has not seen yet.
@@ -2189,11 +2201,11 @@ const Examples = (() => {
     return h('textarea.mono', { 'data-k': k, rows: 3, spellcheck: 'false', 'aria-label': 'JSON', value: JSON.stringify(value, null, 2),
       onchange: e => { try { const v = C.parseLoose(e.target.value); if (!isObj(v)) throw new Error('Write one { … } object'); edit(() => apply(v)); } catch (x) { toast('Not applied. ' + x.message, true); } } });
   }
-  const typeOpts = defs => [...Object.entries(defs).map(([k, d]) => [k, d.label]), ['__raw', 'Other (write JSON)']];
+  const typeOpts = (defs, now) => [...Object.entries(defs).filter(([k, d]) => !d.own || k === now).map(([k, d]) => [k, d.label]), ['__raw', 'Other (write JSON)']];
   function typed(list, i, defs, k, what) {
     const o = list[i], d = has(defs, o.type) ? defs[o.type] : null;
     const type = v => edit(() => { list[i] = v === '__raw' ? { type: 'type_name' } : { type: v, ...clone(defs[v].def) }; });
-    return h('div', null, h('div.line', null, pick(d ? o.type : '__raw', typeOpts(defs), type, k + 't', what), del('Remove', () => list.splice(i, 1))),
+    return h('div', null, h('div.line', null, pick(d ? o.type : '__raw', typeOpts(defs, o.type), type, k + 't', what), del('Remove', () => list.splice(i, 1))),
       d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:14px' }, params(o, d, k)) : null) : rawBox(o, k + 'raw', v => { list[i] = v; }));
   }
   /* Fields this tool does not know stay editable here. */
@@ -2299,7 +2311,7 @@ const Examples = (() => {
     const chanceHint = () => !en.chance ? 'Always starts when it can.' : en.scope === 'survey' ? 'For each survey that fits the conditions.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
     const hint = h('span.hint', null, chanceHint());
     return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
-      lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => C.setScope(ev, v)), 'scope')),
+      lab('Checked', pick(en.scope, Object.entries(C.SCOPES).filter(([v]) => v !== 'manual' || en.scope === v), v => edit(() => C.setScope(ev, v)), 'scope')),
       en.site || (en.scope === 'faction' && Object.values(ev.steps).some(s => s.kind === 'research')) ? lab('Place', pick(en.site || '', [['', 'No place'], ['galactic_core', 'The black hole at the heart of the galaxy']], v => edit(() => { if (v) en.site = v; else delete en.site; C.setScope(ev, en.scope); }), 'site')) : null,
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
       lab('How often', pick(en.repeat || 'once_per_empire', Object.entries(C.REPEATS).filter(([v]) => v !== 'once_per_site' || en.scope === 'survey'), v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { if (v === 'once_per_site') en.repeat = v; else delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
@@ -2377,7 +2389,8 @@ const Examples = (() => {
       s.kind === 'research' ? lab('If the ship leaves early', nextPick(ev, s, n, k + 'abandon', 'Choose…', 'abandon', 'If the ship leaves early')) : null,
       s.kind === 'action' || s.kind === 'end' ? effectsBox(ev, s, k) : null,
       s.kind === 'end' ? startsBox(ev, n, s, null, k) : null,
-      s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')] : null,
+      s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer'),
+        h('label.row.nw', { style: 'margin-top:14px' }, h('input', { type: 'checkbox', checked: s.timeout_ticks === -1, 'data-k': k + 'timeout', onchange: x => edit(() => { if (x.target.checked) s.timeout_ticks = -1; else delete s.timeout_ticks; }) }), h('span', null, 'No time limit for the player to answer'))] : null,
       advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
@@ -2437,6 +2450,15 @@ const Examples = (() => {
     return h('div.card', null, h('div.head', null, h('button.t', { onclick: () => select(sel.uid, n, i) }, c.text || '(no text)'), wrong ? h('span.badge', null, 'to fix') : null, s.fallback === c.id ? h('span.hint', { style: 'margin:0' }, 'default') : null,
       i ? h('button.x', { title: 'Move up', 'aria-label': 'Move up', onclick: () => moveUp(s, i) }, '↑') : null, del('Delete answer', () => dropAnswer(s, c, i))));
   }
+  /* How often a computer empire picks this answer, compared to the others. */
+  function aiBox(s, c, k) {
+    const w = x => x.ai_weight > 0 ? x.ai_weight : 0, hint = h('span.hint'), say = () => {
+      const all = s.choices.reduce((n, x) => n + w(x), 0);
+      hint.textContent = !all ? 'Optional. A higher number is picked more often.' : s.choices.some(x => !has(x, 'ai_weight')) ? 'Give every answer a number.' : `About ${Math.round(w(c) / all * 100)}% pick this one.`;
+    };
+    const box = num(c, 'ai_weight', k + 'ai', 'How often computer empires pick this'); box.addEventListener('input', say); say();
+    return [h('div.lbl', { style: 'margin-top:12px' }, 'How often computer empires pick this'), h('div.line', null, box, hint)];
+  }
   function answerPanel(ev, n, s, c, i) {
     const k = `c.${n}.${i}.`, setId = v => { if (!v) return render(); const u = C.unique(v, s.choices.filter(x => x !== c).map(x => x.id)); edit(() => { if (s.fallback === c.id) s.fallback = u; c.id = u; }); };
     const list = (p, make) => edit(() => { (c[p] = c[p] || []).push(make); });
@@ -2454,7 +2476,8 @@ const Examples = (() => {
       h('div', { style: 'height:10px' }),
       lab('Preview, shown before the player confirms', txt(c, 'preview', k + 'preview')),
       h('div', { style: 'margin:-8px 0 10px' }, h('button.link', { onclick: () => edit(() => { c.preview = C.describeChoice(c); }) }, 'Write it from costs and effects')),
-      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, 'Default answer, used by computer empires. Must be free.')),
+      h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, s.choices.some(x => has(x, 'ai_weight')) ? 'Default answer. Must be free.' : 'Default answer, used by computer empires. Must be free.')),
+      aiBox(s, c, k),
       h('div.row', { style: 'margin-top:14px' }, h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')),
       advanced(extraKeys(c, C.KNOWN.choice).length, lab('Answer id', name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k, 'this answer')),
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { onclick: removeMany }, 'Delete answer'), h('button', { title: 'Ctrl+D', onclick: duplicate }, 'Duplicate answer'), h('button', { title: 'Ctrl+C', onclick: copyMarked }, 'Copy answer'),

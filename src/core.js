@@ -23,6 +23,8 @@ const Core = (() => {
     add_rare_resource: { label: 'Give rare resource', f: { resource: 'str', amount: 'num' }, def: { resource: 'DarkMatter', amount: 50 }, seen: 1 },
     gain_standing: { label: 'Other empires like you more', f: { opinion: 'str', value: 'num', duration_ticks: 'time' }, def: { opinion: 'GiftReceived', value: 20, duration_ticks: 7200 }, seen: 1 },
     add_site_marker: { label: 'Leave a marker at the place', f: { marker: 'flag', text: 'text' }, fixed: { on: 'site' }, def: { on: 'site', marker: '', text: '' }, seen: 1 },
+    // Part of the game's own crises. Shown when an event has it, but not offered for new ones.
+    crisis_response: { label: 'Answer to a galactic crisis', f: { scenario: 'int', response: 'int' }, seen: 1, own: 1 },
   };
   /* Values the game's own events use. Others may exist, so a new one is a warning, not an error. */
   const VALUES = {
@@ -49,6 +51,7 @@ const Core = (() => {
     colony_founded: 'When an empire founds a colony',
     first_contact: 'When an empire meets another',
     survey: 'When a science ship surveys a planet',
+    manual: 'Only when the game itself starts it',
   };
   const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending', research: 'Science ship', branch: 'Chance' };
   const REPEATS = { once_per_empire: 'Once per empire', repeatable: 'Can happen again', once_per_site: 'Once per planet' };
@@ -56,12 +59,12 @@ const Core = (() => {
     event: ['schema_version', 'id', 'start', 'entry', 'chain', 'variables', 'targets', 'steps'],
     entry: ['scope', 'site', 'unmarked', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
     chain: ['id', 'title', 'chapters', 'labels', 'hints'],
-    choice: ['id', 'text', 'preview', 'costs', 'effects', 'next'],
-    step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
+    choice: ['id', 'text', 'preview', 'ai_weight', 'costs', 'effects', 'next'],
+    step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'timeout_ticks', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
     branch: ['id', 'weight', 'condition', 'next'],
   };
   const STEP_BY_KIND = {
-    choice: ['kind', 'chapter', 'title', 'text', 'fallback', 'choices', 'effects'],
+    choice: ['kind', 'chapter', 'title', 'text', 'timeout_ticks', 'fallback', 'choices', 'effects'],
     action: ['kind', 'chapter', 'tone', 'title', 'text', 'effects', 'next'],
     wait: ['kind', 'chapter', 'title', 'text', 'ticks', 'next'],
     end: ['kind', 'chapter', 'tone', 'title', 'text', 'effects'],
@@ -379,6 +382,7 @@ const Core = (() => {
       case 'add_rare_resource': return `+${a} ${VALUES.resource[e.resource] || e.resource}`;
       case 'gain_standing': return `Standing +${e.value ?? '?'}`;
       case 'add_site_marker': return 'Map marker';
+      case 'crisis_response': return 'Crisis answer';
       default: return e.type || '?';
     }
   }
@@ -665,9 +669,11 @@ const Core = (() => {
       const d = has(defs, o.type) ? defs[o.type] : null;
       if (!d) return o.type ? warn(`${what}: this tool does not know "${o.type}". Test it in the game.`, at) : err(`${what} has no type.`, at);
       fields(o, ['type', ...Object.keys(d.f), ...Object.keys(d.fixed || {})], what, at); if (d.seen) seenUse.add(at.uid);
+      if (d.own) warn(`${what}: "${d.label}" belongs to the game's own crisis events. It may do nothing in an event of your own.`, at);
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
+        if (t === 'int' && !(Number.isInteger(o[k]) && o[k] >= 0)) err(`${what}: ${k} must be a whole number, 0 or more.`, at);
         if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
         if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
         if (t === 'str') { if (!o[k]) err(`${what}: ${k.replace('_', ' ')} is missing.`, at); else if (!has(VALUES[k], o[k])) warn(`${what}: "${o[k]}" is not a ${k.replace('_', ' ')} this tool has seen in the game. Check the spelling, capital letters too.`, at); }
@@ -702,6 +708,7 @@ const Core = (() => {
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
         if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
+        if (en.scope === 'manual') { seenUse.add(uid); warn('Only the game itself can start this event. For an event of your own, choose something else under Checked.', at); }
         if (en.scope === 'survey' || en.site) {
           seenUse.add(uid);
           if (!ev.targets?.site) err('The event needs its place under "targets". Choose Checked again to add it.', at);
@@ -789,12 +796,16 @@ const Core = (() => {
           if (cs.length && !s.fallback) err('Mark one answer as the default (fallback).', sa);
           else if (cs.length && !fb) err(`The default answer "${s.fallback}" does not exist.`, sa);
           else if (fb && (fb.costs || []).length) err('The default answer must be free. Remove its cost or choose another.', sa);
+          if (has(s, 'timeout_ticks')) { seenUse.add(uid); if (!Number.isInteger(s.timeout_ticks)) err('timeout_ticks must be a whole number.', sa); else if (s.timeout_ticks !== -1) warn('timeout_ticks: this tool has only seen -1 in the game, which means no time limit. Test it in the game.', sa); }
+          const some = cs.filter(c => has(c, 'ai_weight')).length;
+          if (some) { seenUse.add(uid); if (some < cs.length) warn('Only some answers have a number for computer empires. Give every answer one, or none.', sa); }
           cs.forEach((c, i) => {
             const ca = { ...sa, choice: i };
             idOk(c.id, 'The answer id', ca); if (cids[c.id]) err(`Two answers use the id "${c.id}".`, ca); cids[c.id] = 1;
             if (!c.text) err('The answer has no text.', ca);
             if (!c.preview) warn('No preview: the player will not know what this does.', ca);
             fields(c, KNOWN.choice, 'Answer', ca);
+            if (has(c, 'ai_weight') && !posInt(c.ai_weight)) err('The number for computer empires must be a whole number above 0.', ca);
             (c.costs || []).forEach(x => {
               fields(x, ['resource', 'amount'], 'Cost', ca);
               if (x.resource === 'Science') err('Science cannot be a cost.', ca);

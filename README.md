@@ -74,4 +74,5 @@ The tests need Playwright:
 node tests/run.js
 node tests/select.js
 node tests/tour.js
+node tests/crisis.js
 ```
