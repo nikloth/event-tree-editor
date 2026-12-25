@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="f8e2e60f2e86">
+<meta name="app-version" content="c8a956fb7c16">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -168,6 +168,10 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-
 .here{outline:3px solid var(--orange)!important;outline-offset:2px;animation:here .65s 4 alternate}
 @keyframes here{from{outline-color:var(--orange)}to{outline-color:transparent}}
 @media(prefers-reduced-motion:reduce){.here{animation:none}}
+#side .modcard{border-color:var(--line2);background:var(--raise);padding:8px 10px}#side .modcard:hover{border-color:var(--cyan)}#side .modcard.on{border-color:var(--cyan);background:#17343d}
+.modcard b{font-weight:600;overflow-wrap:anywhere}.modcard .edit{color:var(--cyan);font-size:12.5px;align-self:flex-start;white-space:nowrap}
+header .proj button{font:inherit;background:none;border-color:transparent;padding:4px 7px;margin:0 -4px;max-width:300px;overflow:hidden;text-overflow:ellipsis;display:block}header .proj{flex:none;max-width:none;overflow:visible}
+.modline{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:6px;margin-bottom:14px}.modline small{display:block;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -1523,6 +1527,7 @@ const Examples = (() => {
     };
     const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
     const d = dialog('Export to ORION', h('div', null,
+      h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'} by ${P.manifest.author || 'nobody yet'}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
       errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake in any event stops all enabled mods from loading.`)
         : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
       problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
@@ -1772,14 +1777,14 @@ const Examples = (() => {
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
     if (sel.view === 'mod') { if (full) renderMod(); } else renderTree();
-    if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
+    if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj button'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
     const upd = newer ? [h('button.update', { title: 'Saves your work and loads the new version', onclick: applyUpdate }, 'Update available')] : [];
     $('#top').replaceChildren(
       h('button', { onclick: projectsDialog }, 'Mods'), h('button', { onclick: examplesDialog }, 'Examples'),
       ...(P ? [
-        h('h1.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()), ...upd,
+        h('h1.proj', null, h('button', { 'data-k': 'projname', title: 'Mod details', onclick: openMod }, P.manifest.name || P.folder)), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()), ...upd,
         h('div.seg', { role: 'group', 'aria-label': 'Mode' }, [['guided', 'Guided', 'Learn step by step. Everything stays open.'], ['sandbox', 'Sandbox', 'The whole tool without the guide']].map(([m, l, t]) => h('button', { 'data-k': 'mode.' + m, title: t, 'aria-pressed': String(mode === m), class: mode === m ? 'on' : '', onclick: () => { setMode(m); render(); } }, l))),
         h('button', { 'data-u': 'u', 'data-k': 'undo', title: 'Undo (Ctrl+Z)', disabled: !undo.length, onclick: () => travel(undo, redo) }, 'Undo'),
         h('button', { 'data-u': 'r', 'data-k': 'redo', title: 'Redo (Ctrl+Y)', disabled: !redo.length, onclick: () => travel(redo, undo) }, 'Redo'),
@@ -1803,6 +1808,9 @@ const Examples = (() => {
     $('#view').replaceChildren(h('div', null, h('h1', null, 'Event Tree Editor'), h('p', null, 'Write events as a branching tree, try them out, and export a mod that ORION can load.'),
       h('div.row', null, h('button.primary', { onclick: newProject }, 'New event mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
   }
+  function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
+  /* Not needed by the game, but players see them. */
+  const modGaps = () => [['author', !P.manifest.author || P.manifest.author === 'Your name'], ['description', !P.manifest.description]].filter(x => x[1]).map(x => x[0]);
   function renderSide() {
     const it = (on, fn, a, b, badge, x) => h('button.item', { class: on ? 'on' : '', 'aria-current': on ? 'true' : null, onclick: fn, ...x }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
@@ -1814,7 +1822,9 @@ const Examples = (() => {
       return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length ? `${found.length} found` : 'Nothing found.'), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
     }
     $('#events').replaceChildren(
-      it(sel.view === 'mod', () => { sel = { ...sel, view: 'mod' }; render(); }, 'Mod details', `Version ${P.manifest.version || '?'}`, badge(p => p.mod)),
+      h('button.item.modcard', { 'data-k': 'moddetails', class: sel.view === 'mod' ? 'on' : '', 'aria-current': sel.view === 'mod' ? 'true' : null, title: 'Name, author, description, version and ids', onclick: openMod },
+        h('span.row.nw', null, h('b.grow', null, P.manifest.name || P.folder), h('span.edit', null, 'Mod details')),
+        h('small', null, h('span', null, `Version ${P.manifest.version || '?'}${modGaps().length ? `, no ${modGaps().join(' or ')} yet` : ''}`), badge(p => p.mod))),
       h('div', { style: 'margin:10px 0' }, h('button.primary', { style: 'width:100%', onclick: newEvent }, '+ New event')),
       ...chains().map(c => {
         const evs = chainEvents(c.id), told = new Set(evs.flatMap(e => C.chaptersOf(e.data))), rows = evs.map(e => [C.chapterOf(e.data), evItem(e)]);
@@ -2219,6 +2229,7 @@ const Examples = (() => {
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15 and events from the game itself. The game has the last word.'));
+    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Make an event on the left when you are ready.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();

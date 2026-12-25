@@ -159,3 +159,7 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-
 .here{outline:3px solid var(--orange)!important;outline-offset:2px;animation:here .65s 4 alternate}
 @keyframes here{from{outline-color:var(--orange)}to{outline-color:transparent}}
 @media(prefers-reduced-motion:reduce){.here{animation:none}}
+#side .modcard{border-color:var(--line2);background:var(--raise);padding:8px 10px}#side .modcard:hover{border-color:var(--cyan)}#side .modcard.on{border-color:var(--cyan);background:#17343d}
+.modcard b{font-weight:600;overflow-wrap:anywhere}.modcard .edit{color:var(--cyan);font-size:12.5px;align-self:flex-start;white-space:nowrap}
+header .proj button{font:inherit;background:none;border-color:transparent;padding:4px 7px;margin:0 -4px;max-width:300px;overflow:hidden;text-overflow:ellipsis;display:block}header .proj{flex:none;max-width:none;overflow:visible}
+.modline{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:6px;margin-bottom:14px}.modline small{display:block;color:var(--muted)}
