@@ -240,6 +240,28 @@ const Examples = (() => {
       }],
     },
     {
+      key: 'weapon', group: 'Whole mods', name: 'A weapon of your own', about: 'One technology that puts a new gun in the ship designer.',
+      shows: 'A ship part, a technology that must come first, and the usual price for its tier. The whole mod is one technology.', events: [],
+      build(p) {
+        const x = Parts.make(p, 'tech', 'Politely Worded Cannon'); Object.assign(x.data, { Description: 'Every shell carries a short letter of apology. The apology arrives slightly after the shell.', Category: 'Engineering', Branch: 'Weapons', Tier: 3, ResearchCost: Parts.TIERS[3][0], Weight: Parts.TIERS[3][1], Prerequisites: ['heavy_railgun'],
+          IsShipComponent: true, WeaponCategory: 'Kinetic', ComponentSize: 'Medium', WeaponRange: 50, EntityModifiers: [{ ModType: 'Weapon', ModValue: 2800 }, { ModType: 'FireRate', ModValue: 11 }], FxLike: 'railgun' });
+        delete x.data.ModifierTypes; delete x.data.ModifierValues; p.parts = [x];
+      },
+    },
+    {
+      key: 'traits', group: 'Whole mods', name: 'Two odd personalities', about: 'A ruler who naps through crises, and a governor who counts everything twice.',
+      shows: 'A trait with a good and a bad side, for rulers and for governors.', events: [],
+      build(p) {
+        const a = Parts.make(p, 'ruler', 'Champion Napper'); Object.assign(a.data, { Effects: 'Appr+60 InfP-40', Ai: 'Hos-60 Dip+30', Blurb: 'Nothing is urgent after lunch.' });
+        const b = Parts.make(p, 'governor', 'Counts Twice'); Object.assign(b.data, { EnergyMult: 150, BuildSpeed: -100 }); p.parts = [a, b];
+      },
+    },
+    {
+      key: 'look', group: 'Whole mods', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
+      shows: 'Color, menu and texts. It never changes how the game plays.', events: [],
+      build(p) { const x = Parts.make(p, 'interface', 'Interface'); Object.assign(x.data, { accent: '#5FD38A', first: 'button_new_game', badge: 'WELCOME BACK, COMMANDER', panel: 'DID YOU FEED THE CREW?' }); p.parts = [x]; },
+    },
+    {
       key: 'empire', group: 'Whole mods', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
       shows: 'How the parts of a mod point to each other. Every part is optional: a mod can be only an empire.', events: [],
       build(p) {

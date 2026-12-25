@@ -20,19 +20,19 @@ To work offline, download `index.html` and open it with a double-click. There is
 | Planet buildings | What they make, prices and levels, for everyone or only your empire |
 | Technologies | Price, bonuses, weapons, shields and armor, what they open, a picture |
 | Crises | One of the eight kinds in the game, an invader of your own, and a story window |
-| Interface | The color of the game, the main menu, a text in the menu or on the map |
+| Interface | The color of the game, the main menu, a text in the menu or on the map, in a live preview you can edit directly |
 
 ## What it does
 
 - **Skeletons:** start a new event empty, or with the steps in place, such as two paths, a risk or a science ship, and write the texts yourself.
 - **New game versions:** when ORION is updated, one button in **Mod details** marks your mod as working with the new version, checks your events and makes a backup first.
-- **Examples:** twelve finished mini-mods to open, play and take apart, sorted into basics, ways to start, chains, science ships and whole mods.
+- **Examples:** fifteen finished mini-mods to open, play and take apart, sorted into basics, ways to start, chains, science ships and whole mods.
 - **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
 - **Play event:** click through the event as a player would, without start rules and waiting times. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
 - **Science ships and chance:** start an event when a science ship surveys a planet, let the ship work there for some months, and let chance or a condition decide what happens. Messages and endings can give rewards too.
-- **Guided or Sandbox:** learn by making your first event in six short levels, or start right away. Both use the whole tool, and you can switch at the top at any time.
+- **Guided or Sandbox:** the guide shows what to do next, with six short levels for events and a short list for every other part. Any of it can be skipped. Or start right away. Both use the whole tool, and you can switch at the top at any time.
 - **Select, copy and paste:** mark several steps, answers or events and copy, move or delete them together, also into another mod. Search the whole mod, and use the keyboard for most things: press `?` for the list.
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
@@ -58,7 +58,7 @@ The website shows an **Update available** button when there is a new version. It
 
 - It follows the public guide for ORION 0.3.5 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
 - Ships, stations and changes to the game's own empires, technologies and crises have no form. Fields the tool does not know can be added under **Advanced**, **Key and extra fields** or in the **JSON** tab.
-- Only a few names of technologies and ships in the game are in the guides. For others, the tool warns that it cannot check the spelling.
+- The tool knows 419 technologies of the game by name. A newer one, or one from another mod, can still be written, with a warning that it cannot be checked. The same goes for ships.
 - Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
 
 ## How it was made

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="064534a8a052">
+<meta name="app-version" content="60e42088f24c">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -191,6 +191,27 @@ input.swatch:not([type=radio]):not([type=checkbox]){width:56px;height:34px;paddi
 pre.code{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;margin:0 0 14px}
 ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 @media(max-width:820px){.three{grid-template-columns:1fr 1fr}}
+/* the interface part: controls next to a drawing of the game */
+#view.form{container:form/inline-size}#view .partform.look{max-width:760px}.lookbox{margin-bottom:22px}.lookbox .hint{max-width:none}
+@container form (min-width:1020px){#view .partform.look{max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}#view .partform.look:has(.lookbox.off){grid-template-columns:minmax(0,720px)}.lookbox:not(.off){position:sticky;top:0}.lookform .two{grid-template-columns:1fr}}
+.lookform>.sec{font-size:14px;font-weight:600;margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}.lookform>.sec:first-child{margin-top:0;padding-top:0;border:0}
+#lookscreen{container-type:inline-size;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#07090c;user-select:none}
+.scr{--u:calc(100cqw / 1920);position:relative;width:100%;height:100%;font-family:"Chakra Petch",Bahnschrift,"Segoe UI",system-ui,sans-serif;color:#d6e0e8;background:radial-gradient(ellipse at 70% 40%,#1b2733 0,#0b1016 45%,#06080b 100%)}
+.mh{position:absolute;inset:0 0 auto;height:calc(37*var(--u));border-bottom:1px solid #26313a;text-align:right;padding:0 calc(24*var(--u));font-size:calc(15*var(--u));line-height:calc(37*var(--u));color:#93a5b1}
+.rail{position:absolute;left:0;top:calc(37*var(--u));bottom:0;width:calc(368*var(--u));padding-top:calc(10*var(--u));display:flex;flex-direction:column;align-items:center;gap:calc(6*var(--u));background:#07080ad9;border-right:1px solid #26313a}
+.mi{width:95%;height:calc(60*var(--u));flex:none;display:flex;align-items:center;gap:2px;padding:0 calc(10*var(--u)) 0 calc(18*var(--u));font-size:calc(23*var(--u));font-weight:600;letter-spacing:.02em;color:var(--mt);border:1px solid #26313a;white-space:nowrap}
+.mi.sel{color:#fff;border-color:var(--ac);background:color-mix(in srgb,var(--ac) 22%,#07080a)}.mi.quit{color:#e6473f}
+.disc{margin-top:auto;margin-bottom:calc(12*var(--u));width:95%;display:flex;align-items:center;height:calc(44*var(--u));min-height:22px;font-size:calc(17*var(--u));padding:0 calc(10*var(--u)) 0 calc(18*var(--u));color:#b9c6cf}
+.act{padding:0;width:22px;height:min(22px,calc(56*var(--u)));line-height:1;font:12px system-ui;border-radius:4px;opacity:0;flex:none}.mi:hover .act,.disc:hover .act,.act:focus-visible{opacity:1}@media(hover:none){.act{opacity:1}}
+.brand{position:absolute;left:calc(440*var(--u));top:calc(203*var(--u))}.brand b{display:block;font-size:calc(172*var(--u));line-height:1;letter-spacing:.04em;color:#eef4f8}.brand i{display:block;width:calc(518*var(--u));height:max(2px,calc(10*var(--u)));margin-top:calc(8*var(--u));background:repeating-linear-gradient(90deg,var(--ac) 0 calc(16*var(--u)),transparent 0 calc(20*var(--u)))}
+.lt{position:absolute;display:flex;align-items:center;gap:4px;max-width:90%}.lt input{font-weight:600;font-size:max(10px,calc(20*var(--u)));line-height:1.3;font-family:inherit;width:auto;min-width:0;padding:2px 4px;border:1px dashed transparent;background:none;color:inherit;border-radius:3px;field-sizing:content}.lt:hover input,.lt input:focus{border-color:#93a5b1}
+.lt.badge{color:var(--bt)}.lt.panel{background:#0b1014ee;border:1px solid var(--ac);padding:calc(12*var(--u)) calc(16*var(--u));color:#eef4f8}.grip{padding:0;width:24px;height:24px;line-height:1;cursor:grab;touch-action:none;flex:none;color:#dbe4ea}.grip:active{cursor:grabbing}
+#lookscreen.drag .scr::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 33.2%,#ffffff40 0 33.4%,transparent 0 66.6%,#ffffff40 0 66.8%,transparent 0),linear-gradient(transparent 33.1%,#ffffff40 0 33.5%,transparent 0 66.5%,#ffffff40 0 66.9%,transparent 0)}
+.mapart{position:absolute;inset:0}.realm{position:absolute;aspect-ratio:1.5;border-radius:46% 54% 60% 40%;transform:translate(-50%,-50%);border:1px solid #5f86a0;background:#5f86a022}.realm:nth-child(2){border-color:#8d6fae;background:#8d6fae22}.realm:nth-child(3){border-color:#5f9f7a;background:#5f9f7a22}.star{position:absolute;width:max(4px,calc(12*var(--u)));aspect-ratio:1;border-radius:50%;background:#fff3d6;box-shadow:0 0 6px #fff3d6aa}.star.on{outline:2px solid var(--ac);outline-offset:4px}
+.hud{position:absolute;inset:0 0 auto;height:calc(48*var(--u));display:flex;align-items:center;gap:calc(40*var(--u));padding:0 calc(24*var(--u));background:#07080ae6;border-bottom:1px solid var(--ac);font-size:calc(16*var(--u))}.hud span{display:flex;align-items:center;gap:calc(8*var(--u))}.hud i{width:calc(14*var(--u));aspect-ratio:1;background:var(--ac)}
+#side .addev.one{grid-template-columns:1fr}#side .grp:empty{padding:0;margin:8px 0 0}
+.line.top{align-items:flex-start}.found{font-size:12px;color:var(--muted);margin:3px 0 4px}.found.own,.found.game,.found.other{color:var(--green)}.found.unknown,.found.gone,.found.elsewhere{color:var(--amber,#e9b44c)}
+#lookfoot>.row:not(:empty){margin-top:8px}
 </style>
 </head>
 <body>
@@ -356,8 +377,11 @@ const Core = (() => {
       return map;
     };
     const flags = []; p.events.forEach(e => flagUses(e.data, x => (x.type === 'set_flag' || (code && x.flag.startsWith(code + '_'))) && flags.push(x.flag)));
+    // Keys of empires, technologies and so on look like prefix.name. Keys from elsewhere stay.
+    const parts = {}, held = (p.parts || []).map(x => x.data.Key).filter(Boolean);
+    for (const k of [...held]) { const from = froms.find(x => k.startsWith(x + '.')); if (from && from !== to && !(k.startsWith(to + '.') && from.length <= to.length)) held.push(parts[k] = unique(to + k.slice(from.length), held)); }
     const mid = p.manifest.id || '', part = x => `com.${x.replace(/_/g, '-')}.`, old = froms.map(part).find(x => mid.startsWith(x));
-    return { prefix: to, modId: old ? part(to) + mid.slice(old.length) : mid,
+    return { prefix: to, modId: old ? part(to) + mid.slice(old.length) : mid, parts,
       events: rename(p.events.map(e => e.data.id)), flags: rename(flags), chains: rename(p.events.map(e => e.data.chain?.id)) };
   }
   const planUniqueIds = p => planPrefix(p, codedPrefix(p) || withCode(p.prefix));
@@ -975,7 +999,7 @@ const Core = (() => {
     if (!/^\d+\.\d+\.\d+$/.test(m.version || '')) err('The version must look like 1.0.0.', mod);
     if (!m.contentPath || !/^[\w-]+(\/[\w-]+)*$/.test(m.contentPath)) err('The content path must be a plain folder name, such as content.', mod);
     if (!/^[\w-]+$/.test(p.folder || '')) err('The mod folder may only use letters, digits, - and _.', mod);
-    if (!p.events.length && !(p.parts || []).length) warn('The mod has no events yet.', mod);
+    if (!p.events.length && !(p.parts || []).length) warn('The mod is empty. Add what you want to make.', mod);
     if (!p.percent && smallPercents(p.events)) warn('Approval and stability may be ten times too small. Open Mod details to choose.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
@@ -1115,6 +1139,34 @@ const Core = (() => {
     ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
 })();
 
+/* The technologies of the game by tier, with the names it shows. A * marks a weapon for the ship designer.
+   A mod writes such a name as shown, or in small letters with _ for each space. */
+const Techs = (() => {
+  const TIERS = {
+    1: 'Alloy Casting, Battleship, Beam Cannon*, Bulk Freighters, Carrier, Ceramic armor plating, Colonial Charter, Colony Administration 1, Corvette, Deep Core Mining, Defensive Mine Deployment, Deflector Shields, Destroyer, Diplomatic Corps, Energy Grid, FTL Drive, Fleet Command Capacity 1, Fleet Command Capacity 2, Fleet Mooring, Food Processor I, Food Processor II, Free Market Reforms, Fusion Reactor, General Basic Income, Ground Forces Doctrine, Guided Missiles*, Hydroponics, Hyperspace Drive, Ion Drive, Ion Drive II, Laboratory Networks, Laser I*, Mass Driver*, Missile Battery*, Orbital Defense Stations, Orbital Solar Arrays, Orbital Turret Array, Ore Processing, Planetary Enforcement, Plasma Drive I, Plasma Drive II, Public Welfare Programs, Pulse Laser*, Railgun*, Reinforced Shields, Relay Station, Scientific Support 1, Shipping Control 1, Strategic Reserves 1, Survey Drones, Torpedo Launcher*, War College, Xenobotany, Zero G Combat Vessels',
+    2: 'Ablative Foam Layers, Advanced Hull Plating, Advanced Metallurgy, Advanced Simulation Labs, Antimatter Reactor, Arcology Foundations, Asteroid Mining, Autocannon Array*, Automated Mining Drones, Belt Refineries, Bonded Warehousing, Census Bureau, Closed-Loop Hydroponics, Colony Administration 2, Corporate Deregulation, Cryogenic Suspension, Dark Matter Tapping, Deep-Space Sensors, Enlightened Curriculum, Fermentation Vats, Fleet Command Capacity 3, Fleet Command Capacity 4, Fusion Drive, Fusion Metallurgy, Genome Rewriting, Government-in-Exile, Grant Institutions, Grid Superconductors, Habitat Domes, Heavy Beam Cannon*, Heavy Railgun*, Hydrostatic Turbines, Intelligence Service, Long-Baseline Interferometry, Meson Shielding, Missile Swarm Pods*, Modular Cargo Bays, Multi Layer Construction I, Nutrient Paste Synthesis, O-1 Extraction, Orbital Laboratories, Phase Shields, Planetary Administration, Plutonium Enrichment, Prefabricated Housing, Reactive Plating, Redundant Systems, Reinforced Mine Warheads, Reinforced Thrusters, Relay Station Construction, Research Diversification, Scientific Support 2, Shipping Control 2, Slag Reprocessing, Spectral Mapping, Strategic Reserves 2, Sustainable Agriculture, Symbiotic Crops, Thermal Regulation, Titanium Armor plating, Universal Healthcare, Xenon Harvesting',
+    3: 'Academic Endowments, Advanced Mine Warheads, Algal Bioreactors, Anti-Corruption Bureau, Antimatter Containment, Arcology Planning, Asteroid Refineries, Automated Canneries, Automated Peer Verification, Automated Shipyards, Bastion Construction, Battery Emplacements, Bulk Transfer Spines, Central Banking, Cloning Vats, Cluster Warheads*, Colony Administration 3, Commodity Clearinghouses, Compartmentalized Hulls, Composite Armor Matrix, Conscription Reform, Consolidated Extraction, Continuous Casting, Covert Operations Academy, Crystalline Plating, Dark Matter Detectors, Deep-Scan Arrays, Deep-Space Relay Network, Deflector Recalibration, Distributed Computing, FTL Inhibition, Fabrication Heuristics, Federation Charter, Flak Screens*, Fleet Command Capacity 5, Fleet Command Capacity 6, Fleet Command Networks, Focused Beam Emitters*, Frontier Outposts, Fusion Power Reactors, Galactic Stock Exchange, Gauss Cannon*, Genetic Engineering, Genome Clinics, Grand Bazaar Charter, Grand Fleet Doctrine, Gravitic Drive, Graviton Beam*, Hardened Hulls, Judicial Reform, Landform Engineering, Magnetohydrodynamic Separation, Magnetoplasma Thrusters, Metabolic Efficiency, Microbiome Tailoring, Modular Assembly, Modular Keel Design, Multi Layer Construction II, Noetic Theory, Nutating Shield Geometry, Orbital Drydocks, Orbital Elevator, Orbital Habitats, Peer Review Networks, Phase-Disruptor Rounds*, Planetary Defense Batteries*, Planetary Gun I, Point-Defense Lattice*, Pressure Domes, Preventive Medicine, Provincial Assemblies, Public Sanitation, Quantum Computing Labs, Quantum Radar, Rapid Refit Yards, Rapid-Cycle Capacitors*, Reactive Ablative Plate, Regenerative Shields, Reserve Fleet Doctrine, Revolver Autoloaders*, Scientific Support 3, Seismic Foundations, Shipping Control 3, Soil Reclamation, Somatic Gene Therapy, Spaced Composite Hulls, Standardized Refits, Stealth Field Generator, Stellar Windcatchers, Strategic Reserves 3, Subspace Telemetry, Survey Standardization, Surveyor Corps, Tachyon Spear*, Titanium Ceramic Armor plating, Vacuum Smelting, Vector Thrusters, Vectored Plasma Nozzles, Veteran Cadres, Wormhole Stabilizer, Xenobiological Adaptation, Zero-G Assembly Rigs, Zero-Point Reactor',
+    4: 'Ablative Deflectors, Absorptive Shielding, Adaptive Shield Harmonics, Alloy Foundries, Arc Projector*, Atmospheric Processors, Autoloader Assemblies*, Automated Damage Control, Bulwark Construction, Burst Emitter Array*, Capacitor Overcharge, Capital Shipyards, Capital Slipways, Civic Recreation Programs, Civil Service Reform, Climate Engineering, Collector Shell Prototypes, Colonial Logistics Corps, Colony Administration 4, Combined Arms Doctrine, Continental Engineering, Cross-Disciplinary Councils, Cryogenic Ore Fracturing, Cultural Hegemony, Cultural Renaissance, Cybernetic Augmentation, Dark Matter Shells*, Deep Asteroid Extraction, Deep Cover Directorate, Deep Mantle Extraction, Deep Range Prospectors, Depleted-Core Penetrators*, Diplomatic Immunity Accords, Empathic Governance, Epidemiological Modelling, Escort Slipways, Exowomb Gestation, Fleet Command Capacity 7, Fleet Command Capacity 8, Fleet Logistics Network, Fleet Tender Networks, Folded-Space Injectors, Forward Basing, Galactic Senate, Garrison Doctrine, Genetic Uplift, Gravimetric Survey Arrays, Heavy Torpedo Bay*, Hypothesis Engines, Imperial Bureaucracy, Inertial Dampening Fields, Interdiction Minefields*, Interdisciplinary Fellowships, Interstellar Reserve Bank, Jump Gate Theory, Living Plasma Shields, Longevity Treatments, Machine Intelligence, Multi Layer Construction III, Neural Maturation Protocols, Neutron Rounds*, Neutronium Plating, Officer Corps Academies, Open Archive Mandate, Orbital Assembly Yards, Orbital Defense Grid*, Orbital Foundries, Orbital Mirror Arrays, Planetary Gun II, Plasma Hunter Targeting, Predictive Logistics, Predictive Modeling, Protein Resequencing, Pulse Deflectors, Quantum Communication, Rapid-Cycle Berths, Research Compact, Restorative Justice, Rotary Mass Drivers*, Scientific Support 4, Seeker Swarms*, Shipping Control 4, Siege Cannons*, Singularity Reactor, Slipstream Drive, Somatic Rejuvenation, Sovereign Wealth Funds, Standardized Habitat Shells, Standing Embassies, Station-Born, Stellar Barrier, Strategic Reserves 4, Subsurface Colonies, Sustained Beam Doctrine*, Swarm Robotics, Synthetic Foodstuffs, Tachyon Sensor Grid, Terminal Guidance*, Terraforming Techniques, Total Mobilization, Universal Education, Vacuum Energy Lattice, Vertical Megafarms, Warp Field Tuning, Weather Control Grids, World Shaping, Xenopathogen Containment',
+    5: 'AI Fleet Coordination, Accretion Harvester, Adaptive Nanoarmor, Administrative Algorithms, Aegis Shield Matrix, Agrarian Optimisation, Alloy Metallurgy, Antimatter Drive, Antiproton Lance*, Applied Superconductivity, Automated Arbitrage, Automated Extraction, Autonomous Dockyards, Autonomous Research Fleets, Bioadaptation Protocols, Biosphere Stewardship, Cascade Amplification*, Charter Expansion, Closed-Cycle Refining, Coilgun Battery*, Colony Administration 5, Continuum Skimming, Cybernetic Workforce, Directed Evolution, Ecological Balance, Fiscal Discipline, Fleet Command Capacity 9, Fleet Drive Standardization, Fortress Doctrine, Gaia Engineering, Galactic Agent Network, Galactic Arbitration, Galactic Cultural Primacy, Galactic Homesteads, Gene-Line Refinement, Grand Observatory, Guided Warhead Bus*, Habitat Ring, Hardpoint Standardization, Inertial Compensation Standards, Inertialess Drive, Institutional Memory, Interstellar Gun, Layered Shield Envelopes, Lifelong Learning, Living Cities, Longevity Gene Therapy, Megastructure Engineering, Metabolic Engineering, Mind-Machine Interface, Mobilization Command, Modular Construction, Modular Prefabrication, Monomolecular Weave, Multi Layer Construction IV, Munitions Science, Nanocomposite Doctrine, Naval Standardization, Neural Education Uplink, Neural Net Processing, Noetic Ascension, Null-Field Projectors, Null-Inertia Runners, Open Science Compact, Orbital Arcologies, Orbital Ringworlds, Pan-Galactic Diplomacy, Particle Shredder*, Phase Cloak Generator, Post-Scarcity Economics, Precognitive Modelling, Predictive Algorithms, Quantum Markets, Recursive Self-Improvement, Refit Standardization, Ringworld Foundations, Scientific Support 5, Self-Replicating Assemblers, Sentient AI Cores, Shield Harmonics, Shipping Control 5, Siege Coilguns*, Siege Torpedo Racks*, Singularity Cannon*, Singularity Reactors, Stellar Shroud, Stellar Weapon, Strategic Reserves 5, Tender Doctrine, Titan Hull Framing, Unified Field Theory, Weaponized Vectors, Zero-Point Energy Extraction'
+  };
+  const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''), all = {};
+  for (const [tier, names] of Object.entries(TIERS)) for (const n of names.split(', ')) { const name = n.replace('*', ''); all[norm(name)] = { name, tier: Number(tier), weapon: n.endsWith('*'), id: /^[\w ]+$/.test(name) ? norm(name) : name }; }
+  const find = s => Object.hasOwn(all, norm(s)) ? all[norm(s)] : null;
+  /* The name that looks most like a misspelled one, if any is close. */
+  function near(s) {
+    const a = norm(s); if (a.length < 4) return null; let best = null, min = Math.min(4, Math.ceil(a.length / 4)) + 1;
+    for (const b of Object.keys(all)) {
+      if (Math.abs(a.length - b.length) >= min) continue;
+      let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+      if (row[b.length] < min) { min = row[b.length]; best = all[b]; }
+    }
+    return best;
+  }
+  return { list: Object.values(all), find, near };
+})();
+if (typeof module !== 'undefined') module.exports = Techs;
+
 /* The parts of a mod next to its events: empires, technologies, crises and the interface.
    Every name here comes from the official modding guides for ORION 0.3.5. A part holds the file as the game reads it. */
 const Parts = (() => {
@@ -1199,7 +1251,7 @@ const Parts = (() => {
       tech: () => ({ Key, TechName: name, Description: '', Category: 'Physics', Branch: 'Economy', Tier: 1, Weight: 70, ResearchCost: 2000, ModifierTypes: ['EnergyIncome'], ModifierValues: [100] }),
       crisis: () => ({ Key, Name: name, Behavior: 'GlassPlague', WarningMonths: 36, BaseWork: 150, SiteCount: 4, WaveInterval: 24, HoldMonths: 6, SpreadInterval: 4, Weight: 100, Variants: [''] }),
       invader: () => { let id; do id = 9006 + Math.floor(Math.random() * 994); while (used.includes(id)); return { Key, FactionId: id, FactionName: name, Description: '', Color: 'wine', ShipSet: 'Shipset_4', Aggressiveness: 1000, Curiosity: 100, Greed: 100, PreferredPlanetType: -1, ConstructorUnitTypeId: 'constructor', ResearchUnitTypeId: 'science_ship', ColonyUnitTypeId: 'colony_ship', MineBuildingTypeId: 'mine', FortressTypeId: 'bulwark', UnitHealthMultiplier: 1000, StartingTechs: ['zero_g_combat_vessels'] }; },
-      interface: () => ({ name, accent: '#27C2E8', menuText: '', first: '', hide: [], badge: '', badgeCorner: 2, panel: '', panelCorner: 6 }),
+      interface: () => ({ name, accent: '', menuText: '', first: '', hide: [], badge: '', badgeCorner: 2, panel: '', panelCorner: 6 }),
     }[kind]();
     return { uid: C.uid(), kind, data };
   }
@@ -1258,6 +1310,11 @@ const Parts = (() => {
     if (test && x.kind === 'tech' && d.Weight > 0) { d.Weight = 100000; d.ResearchCost = 50; }
     return d;
   }
+  /* Where a technology comes from: this mod, the game, a mod you showed the tool, or somewhere it cannot look. */
+  function techState(p, t) {
+    const own = find(p, 'tech', t), other = (p.others || []).find(o => o.key === t), game = !String(t).includes('.') && Techs.find(t);
+    return own ? { kind: 'own', name: title(own) } : game ? { kind: 'game', name: game.name, tier: game.tier } : other ? { kind: 'other', name: other.name, mod: other.mod } : String(t).startsWith(p.prefix + '.') ? { kind: 'gone' } : String(t).includes('.') ? { kind: 'elsewhere' } : { kind: 'unknown', near: Techs.near(t || '') };
+  }
   const pathOf = (p, x) => x.kind === 'interface' ? null : `${KINDS[x.kind].dir}/${fileName(x)}.json`;
   /* [path below content, text or bytes]. The test version makes technologies cheap and lets a crisis come as soon as it can. */
   function files(p, test) {
@@ -1309,10 +1366,15 @@ const Parts = (() => {
       const range = (k, l, a, b) => { if (!(int(d[k]) && d[k] >= a && d[k] <= b)) err(`${l} must be a whole number from ${a} to ${b}.`); };
       const text = (k, l) => { if (!String(d[k] ?? '').trim()) warn(`${l} is still empty.`); };
       const own = (kind, k, l) => { if (!find(p, kind, k)) err(`${l}: "${k}" is not in this mod.`); };
-      const techs = (k, l) => (d[k] || []).forEach(t => { if (!t) err(`${l}: an empty line. Choose a technology or remove it.`); else if (t === d.Key) err(`${l}: a technology cannot need itself.`); else if (String(t).includes('.') ? !find(p, 'tech', t) : false) err(`${l}: "${t}" is not in this mod.`); else if (!String(t).includes('.') && !TECHS.includes(C.slug(t, ''))) warn(`${l}: this tool cannot check "${t}". Look for the name in the ALL tab of the Research window, because a wrong one stops the mod.`); });
+      const techs = (k, l) => (d[k] || []).forEach(t => {
+        const s = techState(p, t);
+        if (!t) err(`${l}: an empty line. Choose a technology or remove it.`); else if (t === d.Key) err(`${l}: a technology cannot need itself.`);
+        else if (s.kind === 'gone') err(`${l}: "${t}" is not in this mod.`); else if (s.kind === 'elsewhere') warn(`${l}: "${t}" is from another mod. This tool cannot check its spelling, and players need that mod too.`);
+        else if (s.kind === 'unknown') warn(`${l}: the game has no technology "${t}" that this tool knows. A wrong name stops all mods.${s.near ? ` Did you mean ${s.near.name}?` : ''}`);
+      });
       if (x.kind === 'interface') {
         for (const [k, l] of [['accent', 'Color of the game'], ['menuText', 'Color of the menu text']]) if (d[k] && !/^#[0-9a-f]{6}$/i.test(d[k])) err(`${l} must look like #27C2E8.`);
-        if (!interfaceFiles(p, d).length) warn('This changes nothing yet.'); continue;
+        if (!interfaceFiles(p, d).length) out.push({ lvl: 'info', msg: 'This changes nothing yet.', part: x.uid }); continue;
       }
       if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(d.Key || '')) err('The key must look like yourname.part, with small letters, digits and _.');
       else if (keys[d.Key] > 1) err(`Two parts have the key ${d.Key}.`); else if (names[pathOf(p, x).toLowerCase()] > 1) err('Two parts would get the same file. Change one of the keys.');
@@ -1358,7 +1420,7 @@ const Parts = (() => {
         const t = d.ModifierTypes || [], v = d.ModifierValues || []; if (t.length !== v.length) err('Every bonus needs a number.'); t.forEach((m, i) => { if (!has(BONUSES, m)) err(`"${m}" is not a bonus in the guide.`); else if (!int(v[i]) || !v[i]) err(`${BONUSES[m][0]} needs a number.`); }); Object.keys(TECH_MORE).filter(k => has(d, k)).forEach(k => { if (!int(d[k]) || d[k] <= 0) err(`${TECH_MORE[k][0]} needs a number above 0.`); });
         techs('Prerequisites', 'What must come first'); (d.UnlocksPlanetBuildings || []).forEach(k => own('building', k, 'Opens a building')); (d.UnlocksRareResources || []).forEach(k => { if (!has(RARE, k)) err(`"${k}" is not a rare resource.`); }); (d.UnlocksMegastructureTypes || []).forEach(k => { if (!has(MEGA, k)) err(`"${k}" is not a megastructure.`); });
         const m = {}; (d.EntityModifiers || []).forEach(e => { m[e.ModType] = e.ModValue; });
-        if (d.IsShipComponent) { one('ComponentSize', 'Size', SIZES); if (!(m.Weapon > 0 || m.Shield > 0 || m.Armor > 0)) err('The ship part needs a strength.'); if (has(m, 'Weapon')) { one('WeaponCategory', 'Kind of weapon', WEAPONS); range('WeaponRange', 'Range', 1, 1000); if (!(m.FireRate > 0)) err('Time between shots must be above 0.'); if (!d.FxLike) warn('Without the look of another weapon, yours gets a plain look.'); else if (!TECHS.includes(C.slug(d.FxLike, ''))) warn(`This tool cannot check the weapon "${d.FxLike}". A wrong name stops the mod.`); } }
+        if (d.IsShipComponent) { one('ComponentSize', 'Size', SIZES); if (!(m.Weapon > 0 || m.Shield > 0 || m.Armor > 0)) err('The ship part needs a strength.'); if (has(m, 'Weapon')) { one('WeaponCategory', 'Kind of weapon', WEAPONS); range('WeaponRange', 'Range', 1, 1000); if (!(m.FireRate > 0)) err('Time between shots must be above 0.'); if (!d.FxLike) warn('Without the look of another weapon, yours gets a plain look.'); else if (has(m, 'Weapon') && d.FxLike && ['unknown', 'gone'].includes(techState(p, d.FxLike).kind)) warn(`This tool does not know the weapon "${d.FxLike}". A wrong name stops all mods.`); } }
         if (d.IsRepeatable) range('MaxRepeats', 'How many times', 1, 1000);
         const mine = of(p, 'empire').some(e => (e.data.ExclusiveTechIds || []).includes(d.Key)); if (d.IsExclusive && !mine) err('Only for one empire: choose which one. Now nobody can research it.'); if (!d.IsExclusive && mine) err('An empire lists this technology as its own, but the technology is open to all.');
         if (!t.length && !d.IsShipComponent && !Object.keys(TECH_MORE).some(k => has(d, k)) && !['UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules'].some(k => d[k]?.length) && !d.GrantsTerraform && !d.GrantsFederation) warn('This technology gives nothing yet.');
@@ -1380,7 +1442,7 @@ const Parts = (() => {
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
   return { KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
-    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search };
+    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState };
 })();
 </script>
 <script>
@@ -1626,6 +1688,28 @@ const Examples = (() => {
       }],
     },
     {
+      key: 'weapon', group: 'Whole mods', name: 'A weapon of your own', about: 'One technology that puts a new gun in the ship designer.',
+      shows: 'A ship part, a technology that must come first, and the usual price for its tier. The whole mod is one technology.', events: [],
+      build(p) {
+        const x = Parts.make(p, 'tech', 'Politely Worded Cannon'); Object.assign(x.data, { Description: 'Every shell carries a short letter of apology. The apology arrives slightly after the shell.', Category: 'Engineering', Branch: 'Weapons', Tier: 3, ResearchCost: Parts.TIERS[3][0], Weight: Parts.TIERS[3][1], Prerequisites: ['heavy_railgun'],
+          IsShipComponent: true, WeaponCategory: 'Kinetic', ComponentSize: 'Medium', WeaponRange: 50, EntityModifiers: [{ ModType: 'Weapon', ModValue: 2800 }, { ModType: 'FireRate', ModValue: 11 }], FxLike: 'railgun' });
+        delete x.data.ModifierTypes; delete x.data.ModifierValues; p.parts = [x];
+      },
+    },
+    {
+      key: 'traits', group: 'Whole mods', name: 'Two odd personalities', about: 'A ruler who naps through crises, and a governor who counts everything twice.',
+      shows: 'A trait with a good and a bad side, for rulers and for governors.', events: [],
+      build(p) {
+        const a = Parts.make(p, 'ruler', 'Champion Napper'); Object.assign(a.data, { Effects: 'Appr+60 InfP-40', Ai: 'Hos-60 Dip+30', Blurb: 'Nothing is urgent after lunch.' });
+        const b = Parts.make(p, 'governor', 'Counts Twice'); Object.assign(b.data, { EnergyMult: 150, BuildSpeed: -100 }); p.parts = [a, b];
+      },
+    },
+    {
+      key: 'look', group: 'Whole mods', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
+      shows: 'Color, menu and texts. It never changes how the game plays.', events: [],
+      build(p) { const x = Parts.make(p, 'interface', 'Interface'); Object.assign(x.data, { accent: '#5FD38A', first: 'button_new_game', badge: 'WELCOME BACK, COMMANDER', panel: 'DID YOU FEED THE CREW?' }); p.parts = [x]; },
+    },
+    {
       key: 'empire', group: 'Whole mods', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
       shows: 'How the parts of a mod point to each other. Every part is optional: a mod can be only an empire.', events: [],
       build(p) {
@@ -1859,7 +1943,7 @@ const Templates = (() => {
   const idStart = () => { try { return localStorage.getItem('orion-key') || 'mod'; } catch { return 'mod'; } };
   const cutTo = (x, n) => x.slice(0, n).replace(/_+$/, '');
   /* Both names are kept short enough to leave room for the event's title. */
-  const idName = (kind, author, mod) => { const a = C.slug(author, 'modder'), m = C.slug(mod, 'event_mod'); return kind === 'both' ? cutTo(a, 20) + '_' + cutTo(m, 24) : cutTo(kind === 'mod' ? m : a, 40); };
+  const idName = (kind, author, mod) => { const a = C.slug(author, 'modder'), m = C.slug(mod, 'my_mod'); return kind === 'both' ? cutTo(a, 20) + '_' + cutTo(m, 24) : cutTo(kind === 'mod' ? m : a, 40); };
   /* What the ids start with: the author, the mod or both. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
   function idChoice(author, mod, name, coded, now) {
     const four = now ? now.slice(-4) : C.withCode('x').slice(2);
@@ -1874,7 +1958,7 @@ const Templates = (() => {
     return { draw, make,
       remember: () => { try { localStorage.setItem('orion-code', code.checked ? '1' : '0'); localStorage.setItem('orion-key', sel1.value); } catch {} },
       el: h('div', null, h('div.lbl', null, 'Ids start with'), h('div', { style: 'margin-bottom:12px' }, sel1),
-        h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))), eg) };
+        h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other mods.'))), eg) };
   }
   function newProject() {
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
@@ -1883,17 +1967,17 @@ const Templates = (() => {
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
     const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'The interface'], ['', 'Nothing yet']].map(([v, l]) => h('option', { value: v }, l)));
     const go = () => {
-      const start = first.value; setMode(gu.checked && start === 'event' ? 'guided' : 'sandbox');
-      const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
+      const start = first.value; setMode(gu.checked ? 'guided' : 'sandbox');
+      const n = name.value.trim() || 'My mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
       ids.remember();
-      const pre = ids.make(), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
+      const pre = ids.make(), folder = C.slug(n, 'my_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
-      d.close(); openProject(p, false).then(() => start === 'event' ? newEvent() : start && newPart(start));
+      d.close(); openProject(p, false).then(() => start === 'event' ? newEvent() : start && newPart(start, true));
     };
     const d = dialog('New mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
-      h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Learn by making your first event, in six short levels.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
+      h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Shows you what to do next, for whatever you make.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
       lab('Start with', first, h('p.hint', null, 'You can add the others later.')), ids.el),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     name.oninput = author.oninput = ids.draw;
@@ -1945,6 +2029,12 @@ const Templates = (() => {
     [h('button', { onclick: () => d.close() }, 'Close')]);
     show(exTab);
   }
+  /* What is in a mod, such as "2 events, 1 empire". */
+  function contents(p) {
+    const n = {}, many = { event: 'events', empire: 'empires', 'ruler trait': 'ruler traits', 'governor trait': 'governor traits', 'planet building': 'planet buildings', technology: 'technologies', crisis: 'crises', invader: 'invaders', interface: 'interfaces' };
+    if (p.events.length) n.event = p.events.length; Parts.list(p).forEach(x => { const l = Parts.KINDS[x.kind].label.toLowerCase(); n[l] = (n[l] || 0) + 1; });
+    return Object.entries(n).map(([k, i]) => k === 'interface' ? 'interface' : `${i} ${i === 1 ? k : many[k]}`).join(', ') || 'Empty';
+  }
   async function openExample(x) {
     const p = blankProject('Example: ' + x.name, 'Orion\'s Community Toolbelt', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
@@ -1965,7 +2055,7 @@ const Templates = (() => {
     const list = db ? (await getAll('projects')).sort((a, b) => b.updated - a.updated) : [];
     const d = dialog('Your mods', h('div', null,
       list.length ? h('table.tbl', null, list.map(p => h('tr', null,
-        h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${p.events.length} event${p.events.length === 1 ? '' : 's'} · ${when(p.updated)}`)),
+        h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${contents(p)} · ${when(p.updated)}`)),
         h('td', { style: 'text-align:right' }, P && P.id === p.id ? h('span.hint', null, 'Open now ') : h('button', { onclick: () => { d.close(); openProject(p, true); } }, 'Open'), ' ',
           h('button.danger', { onclick: async () => {
             if (await ask(`Delete "${p.manifest.name}"?`, 'This removes the mod and all its backups from this browser. Files you saved or exported stay.', [['Cancel', 0], ['Delete mod', 1, 1]]) !== 1) return;
@@ -1986,13 +2076,14 @@ const Templates = (() => {
       h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
       h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
       h('table.tbl', null, list.map(s => h('tr', null,
-        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}${s.data.parts?.length ? `, ${s.data.parts.length} other part${s.data.parts.length === 1 ? '' : 's'}` : ''}`)),
+        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${contents(s.data)}`)),
         h('td', { style: 'text-align:right' },
           h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
+  const testable = () => P.events.length || Parts.of(P, 'tech').length || Parts.of(P, 'crisis').length; // for the rest it would be the same as the real one
   function exportDialog() {
     problems = validate(P);
     const errs = problems.filter(p => p.lvl === 'error'), warns = problems.filter(p => p.lvl === 'warn');
@@ -2004,21 +2095,21 @@ const Templates = (() => {
       const root = `${P.folder}/${P.manifest.contentPath}/`, partFiles = Parts.files(P, test).map(([n, d]) => ({ name: root + n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d }));
       if (new Set(partFiles.map(f => f.name.toLowerCase())).size < partFiles.length || partFiles.some(f => /(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(f.name) || /\/\//.test(f.name))) return toast('Fix the problems first: two parts would get the same file, or a name cannot be a file name.', true);
       download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles]));
-      tour().exported = 1; keepTour();
+      tour().exported = 1; keepTour(); renderTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
       toast('ZIP sent to your downloads');
     };
     const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
     const d = dialog('Export to ORION', h('div', null,
-      h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'} by ${P.manifest.author || 'nobody yet'}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
+      h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'}${modGaps().includes('author') ? '' : ` by ${P.manifest.author}`}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
       errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake can stop all enabled mods from loading.`)
         : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
       problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
       h('div.row', { style: 'margin:16px 0' },
         h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
-        h('button', { onclick: () => mk(true) }, 'Export test version')),
-      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay.' + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
+        testable() ? h('button', { onclick: () => mk(true) }, 'Export test version') : null),
+      !testable() ? null : h('p.hint', null, 'In the test version you see your work sooner.' + (P.events.length ? ' Events start as early as they can in a new campaign. Wait steps and other conditions stay.' : '') + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
       h('h3', null, 'Put it in the game'),
       h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
@@ -2270,7 +2361,7 @@ const Templates = (() => {
     renderTop(); 
     if (P && sel.view === 'part' && !curPart()) sel = { ...sel, view: curEv() ? 'event' : 'mod' };
     if (P && sel.uid && !curEv() && !offTree()) selectFirst();
-    if (P && offTree() && (tab === 'play' || tab === 'routes') && sel.view === 'part') tab = 'edit';
+    if (P && ((sel.view === 'part' && (tab === 'play' || tab === 'routes')) || (sel.view === 'mod' && onlyParts() && !['edit', 'problems'].includes(tab)))) tab = 'edit';
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
     renderLight(true); renderPanel(); renderTour(); reveal(); if (blink) blinkAt()?.classList.add('here');
     pn.dataset.at = [P?.id, sel.view === 'part' ? sel.part : sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
@@ -2286,7 +2377,7 @@ const Templates = (() => {
     $('#crises').replaceChildren(...Parts.of(P, 'crisis').map(x => h('option', { value: x.data.Key }, x.data.Name)));
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
-    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); } else renderTree();
+    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else { if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); drawLook(); } } else renderTree();
     if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj button'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
@@ -2358,14 +2449,14 @@ const Templates = (() => {
       ...(loose.length && (chains().length || Parts.list(P).length) ? [h('div.grp', null, chains().length ? 'Single events' : 'Events')] : []), ...loose.map(evRow),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evRow),
       ...partRows(it, badge),
-      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event'), h('button', { 'data-k': 'newpart', title: 'Empire, technology, crisis, interface and more', onclick: () => newPart() }, '+ Add more…')), unofficial());
+      h('div.addev', { class: onlyParts() ? 'one' : '' }, onlyParts() ? null : h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event'), h('button', { class: onlyParts() ? 'primary' : '', 'data-k': 'newpart', title: 'Empire, technology, crisis, interface and more', onclick: () => newPart() }, '+ Add more…')), unofficial());
     // Bring an event into view when it has just been chosen, also a new one at the end of a long list.
     const now = sel.view === 'mod' ? 'mod' : sel.view === 'part' ? sel.part : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev], #events .item.on[data-part]')?.scrollIntoView({ block: 'nearest' }); }
   }
   function renderTabs() {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
     const n = problems.filter(p => p.lvl !== 'info').length;
-    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view !== 'part' || !['play', 'routes'].includes(k)).map(([k, l]) =>
+    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view === 'part' ? !['play', 'routes'].includes(k) : P.events.length || !Parts.list(P).length || ['edit', 'problems'].includes(k)).map(([k, l]) =>
       h('button', { role: 'tab', id: 'tab-' + k, 'data-k': 'tab.' + k, 'aria-selected': String(tab === k), 'aria-controls': 'panel', tabindex: tab === k ? 0 : -1, class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
 
@@ -2374,20 +2465,22 @@ const Templates = (() => {
   const curPart = () => P && sel.view === 'part' ? Parts.list(P).find(x => x.uid === sel.part) : null;
   const offTree = () => sel.view === 'mod' || sel.view === 'part'; // no event is open in the middle
   const opts = o => Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : isObj(v) ? v.name : v]);
+  const onlyParts = () => !P.events.length && Parts.list(P).length > 0; // a mod without events, so nothing should talk about them
   const dropParts = l => { P.parts = Parts.list(P).filter(x => !l.includes(x)); };
   function selectPart(uid) {
     dropMany(); play = lit = null; tab = tab === 'json' || tab === 'problems' ? tab : 'edit'; sel = { ...sel, view: 'part', part: uid }; render(); $('#view').scrollTop = 0;
   }
-  function newPart(kind) {
+  /* Asks what to add. With set the kind is already chosen, so only the name is left to ask. */
+  function newPart(kind, set) {
     const all = Object.entries(Parts.KINDS).filter(([k, v]) => !v.single || !Parts.of(P, k).length), name = h('input', { placeholder: 'Lantern Tide' }), box = h('div.tpl', { role: 'radiogroup', 'aria-label': 'What to add' }), nameBox = lab('Name', name);
-    const now = () => box.querySelector(':checked').value, show = () => { nameBox.hidden = now() === 'interface'; };
-    box.append(...all.map(([k, v], i) => h('label.opt', null, h('input', { type: 'radio', name: 'partkind', value: k, checked: kind ? k === kind : !i, onchange: show }), h('span', null, v.label, h('small', null, v.about)))));
-    const go = () => {
-      const k = now(), x = Parts.make(P, k, k === 'interface' ? 'Interface' : name.value.trim() || 'New ' + Parts.KINDS[k].label.toLowerCase()); d.close();
-      edit(() => { P.parts = [...Parts.list(P), x]; }); selectPart(x.uid);
-    };
-    const d = dialog('Add to your mod', h('div', null, box, nameBox, h('p.hint', null, 'Events have their own button in the list. Everything you add goes into the same mod.')), [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Add')]);
-    d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } }; show(); if (kind && kind !== 'interface') name.focus();
+    const add = k => { const x = Parts.make(P, k, k === 'interface' ? 'Interface' : name.value.trim() || 'New ' + Parts.KINDS[k].label.toLowerCase()); edit(() => { P.parts = [...Parts.list(P), x]; }); selectPart(x.uid); };
+    if (set && kind === 'interface') return add(kind);
+    const now = () => set ? kind : box.querySelector(':checked').value, show = () => { nameBox.hidden = ['interface', 'event'].includes(now()); };
+    if (onlyParts()) all.unshift(['event', { label: 'Event', about: 'A story with choices, as a branching tree.' }]);
+    if (!set) box.append(...all.map(([k, v], i) => h('label.opt', null, h('input', { type: 'radio', name: 'partkind', value: k, checked: kind ? k === kind : !i, onchange: show }), h('span', null, v.label, h('small', null, v.about)))));
+    const go = () => { const k = now(); d.close(); k === 'event' ? newEvent() : add(k); };
+    const d = dialog(set ? 'New ' + Parts.KINDS[kind].label.toLowerCase() : 'Add to your mod', h('div', null, set ? h('p.hint', { style: 'margin-top:0' }, Parts.KINDS[kind].about) : box, nameBox, set ? null : h('p.hint', null, 'Everything you add goes into the same mod.')), [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Add')]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } }; show(); if (set) name.focus();
   }
   function removePart(x) {
     const title = Parts.title(x); edit(() => {
@@ -2397,11 +2490,14 @@ const Templates = (() => {
       if (sel.view === 'part' && sel.part === x.uid) { const next = Parts.list(P)[0]; if (P.events.length) selectFirst(); else if (next) sel = { ...sel, part: next.uid }; else sel = { ...sel, view: 'mod' }; }
     }); toast(`“${title}” deleted.`, false, true);
   }
+  // The small line below a name. It says the kind only where the heading above does not.
+  const under = x => x.kind === 'interface' ? lookParts(x.data).join(', ') || 'Nothing changed yet' : Object.values(Parts.KINDS).filter(k => k.group === Parts.KINDS[x.kind].group).length > 1 ? Parts.KINDS[x.kind].label : `${x.data.Category || ''}, tier ${x.data.Tier || 1}`;
+  const lookParts = d => [d.accent || d.menuText ? 'Color' : '', d.first || d.hide?.length || d.badge ? 'Main menu' : '', d.panel ? 'Map' : ''].filter(Boolean);
   function partRows(item, badge) {
     const groups = [...new Set(Object.values(Parts.KINDS).map(k => k.group))], l = Parts.list(P);
-    const row = x => { const on = sel.view === 'part' && sel.part === x.uid, el = item(on, () => selectPart(x.uid), Parts.title(x), Parts.KINDS[x.kind].label, badge(p => p.part === x.uid), { 'data-part': x.uid, 'data-k': 'part.' + x.uid });
+    const row = x => { const on = sel.view === 'part' && sel.part === x.uid, el = item(on, () => selectPart(x.uid), Parts.title(x), under(x), badge(p => p.part === x.uid), { 'data-part': x.uid, 'data-k': 'part.' + x.uid });
       return on ? h('div.evrow', null, el, h('button.x.evdel', { title: 'Delete', 'aria-label': 'Delete ' + Parts.title(x), onclick: () => removePart(x) }, '✕')) : el; };
-    return groups.flatMap(g => { const in_ = l.filter(x => Parts.KINDS[x.kind].group === g); return in_.length ? [h('div.grp', null, g), ...in_.map(row)] : []; });
+    return groups.flatMap(g => { const in_ = l.filter(x => Parts.KINDS[x.kind].group === g); return in_.length ? [g === 'Interface' ? h('div.grp', { 'aria-hidden': 'true' }) : h('div.grp', null, g), ...in_.map(row)] : []; });
   }
 
   /* ---- fields ---- */
@@ -2423,12 +2519,37 @@ const Templates = (() => {
   }
   /* Optional number lines of the file itself. */
   const fieldPairs = (d, table, k, what) => { const rows = Object.keys(table).filter(x => has(d, x)).map(x => [x, d[x]]); return pairs(rows, table, l => { Object.keys(table).forEach(x => delete d[x]); l.forEach(([x, n]) => { d[x] = n; }); }, k, what); };
-  /* Technologies: those of this mod by key, those of the game by name. */
+  /* A technology by its name. The file gets the key of your own, the name of one of the game, or the key from another mod. */
+  function techField(value, me, k, al, put, weapons) {
+    const id = 'techs-' + k.replace(/\W/g, ''), own = Parts.of(P, 'tech').filter(x => x.data !== me && (!weapons || x.data.WeaponCategory)), others = P.others || [], from = t => Parts.techState(P, t);
+    const read = v => { v = v.trim(); const low = v.toLowerCase(), mine = own.find(x => x.data.Key === low || Parts.title(x).toLowerCase() === low), game = Techs.find(v), o = others.find(o => o.key === low || o.name.toLowerCase() === low); return mine ? mine.data.Key : v.includes('.') ? low : game ? game.id : o ? o.key : v; };
+    const says = h('div.found', { role: 'status' }), tell = t => { const s = from(t); says.className = 'found ' + s.kind; says.replaceChildren(...(!t ? ['Type a name, or choose one from the list.'] : s.kind === 'own' ? ['✓ In your mod'] : s.kind === 'game' ? [`✓ In the game, tier ${s.tier}`] : s.kind === 'other' ? [`✓ From ${s.mod}. Players need that mod too.`]
+      : s.kind === 'elsewhere' ? ['From another mod. Its spelling cannot be checked, and players need that mod too.'] : s.kind === 'gone' ? ['Not in your mod any more.'] : ['⚠ Not a technology the game has. A wrong name stops all mods. ', s.near ? h('button.link', { 'data-k': k + 'near', onclick: () => edit(() => put(s.near.id)) }, `Use ${s.near.name}`) : 'For one from another mod, write its key, such as author.name.'])); };
+    const s = from(value), box = h('input', { list: id, value: s.name || value, 'data-k': k, 'aria-label': al, spellcheck: 'false', placeholder: 'Heavy Railgun', oninput: e => { const v = read(e.target.value); edit(() => put(v), { key: k, light: true }); tell(v); }, onchange: () => render() });
+    tell(value);
+    return h('div.grow', null, h('datalist', { id }, own.map(x => h('option', { value: Parts.title(x), label: 'Your mod' })), others.filter(() => !weapons).map(o => h('option', { value: o.name, label: o.mod })), Techs.list.filter(t => !weapons || t.weapon).map(t => h('option', { value: t.name, label: 'Tier ' + t.tier }))), box, says);
+  }
   function techList(d, field, k, me) {
-    const l = d[field] || [], own = Parts.of(P, 'tech').filter(x => x.data !== me), id = 'techs-' + k.replace(/\W/g, '');
-    return h('div', null, h('datalist', { id }, own.map(x => h('option', { value: x.data.Key }, Parts.title(x))), Parts.TECHS.map(t => h('option', { value: t }))),
-      l.map((t, i) => h('div.line', null, h('input.mono', { list: id, value: t, 'data-k': k + i, 'aria-label': 'Technology', spellcheck: 'false', placeholder: 'heavy_railgun', oninput: e => edit(() => { const v = e.target.value.trim(); l[i] = v.includes('.') ? v : v.toLowerCase().replace(/[ -]+/g, '_'); }, { key: k + i, light: true }) }), del('Remove', () => { l.splice(i, 1); if (!l.length) delete d[field]; }))),
-      h('button.link', { 'data-k': k + 'add', onclick: () => edit(() => { d[field] = [...l, '']; }) }, '+ Technology'));
+    const l = d[field] || [];
+    return h('div', null, l.map((t, i) => h('div.line.top', null, techField(t, me, k + i, 'Technology', v => { l[i] = v; }), del('Remove', () => { l.splice(i, 1); if (!l.length) delete d[field]; }))),
+      h('div.row', null, h('button.link', { 'data-k': k + 'add', onclick: () => { edit(() => { d[field] = [...l, '']; }); document.querySelector(`#view [data-k="${k}${l.length}"]`)?.focus(); } }, '+ Technology'), h('button.link', { 'data-k': k + 'other', title: 'Reads the technologies of another mod, so you can choose them here', onclick: otherMod }, 'Read from another mod…')));
+  }
+  /* Learns the names of the technologies in someone else's mod. Nothing of that mod goes into yours. */
+  function otherMod() {
+    const i = h('input', { type: 'file', multiple: '', accept: '.zip,.json' });
+    i.onchange = async () => {
+      const seen = []; let mod = '';
+      try {
+        for (const f of i.files) {
+          const all = /\.zip$/i.test(f.name) ? await C.unzip(await f.arrayBuffer()) : [{ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }];
+          for (const e of all) if (/\.json$/i.test(e.name)) { let o; try { o = C.parseLoose(new TextDecoder().decode(e.data)); } catch { continue; } if (/orion\.mod\.json$/.test(e.name)) mod = String(o?.name || ''); else if (isObj(o) && typeof o.Key === 'string' && typeof o.TechName === 'string') seen.push({ key: o.Key, name: o.TechName }); }
+        }
+      } catch { return toast('That file could not be read.', true); }
+      if (!seen.length) return toast('No technologies with a key found in there.', true);
+      edit(() => { P.others = [...(P.others || []).filter(o => !seen.some(s => s.key === o.key)), ...seen.map(s => ({ ...s, mod: mod || 'another mod' }))]; });
+      toast(`${seen.length} technolog${seen.length === 1 ? 'y' : 'ies'} from ${mod || 'another mod'} can be chosen now. They stay in that mod, so players need both.`);
+    };
+    i.click();
   }
   const ticks = (d, field, map, label) => Object.keys(map).length ? h('div', null, h('div.lbl', null, label), Object.entries(map).map(([v, l]) => h('label.row.nw', { style: 'margin:0 0 6px' }, h('input', { type: 'checkbox', 'data-k': `p.${field}.${v}`, checked: (d[field] || []).includes(v), onchange: e => edit(() => { const n = (d[field] || []).filter(x => x !== v); if (e.target.checked) n.push(v); if (n.length) d[field] = n; else delete d[field]; }) }), h('span', null, l)))) : null;
   function pictureBox(x, slot) {
@@ -2495,11 +2616,11 @@ const Templates = (() => {
         h('div.two', null, lab('Field', pick(d.Category, Object.keys(Parts.BRANCHES).map(k => [k, k]), v => edit(() => { d.Category = v; if (!Parts.BRANCHES[v].includes(d.Branch)) d.Branch = Parts.BRANCHES[v][0]; }), 'p.cat', 'Field')), lab('Branch', pick(d.Branch, (Parts.BRANCHES[d.Category] || []).map(k => [k, k]), v => edit(() => { d.Branch = v; }), 'p.branch', 'Branch'))),
         h('h2.sec', null, 'When and for how much'), h('div.three', null, lab('Tier', pick(String(d.Tier), Object.keys(Parts.TIERS).map(k => [k, k === '1' ? '1, open from the start' : k]), v => edit(() => { const was = Parts.TIERS[d.Tier]; d.Tier = Number(v); if (was && d.ResearchCost === was[0]) d.ResearchCost = Parts.TIERS[v][0]; if (was && d.Weight === was[1]) d.Weight = Parts.TIERS[v][1]; }), 'p.tier', 'Tier')), lab('Price', numIn(d, 'ResearchCost', 'p.cost', 'Price', { min: 1 })), lab('How often it comes', numIn(d, 'Weight', 'p.weight', 'How often it comes', { min: 0 }))),
         h('p.hint', { style: 'margin-top:-6px' }, `The player pays three times the price in science. In tier ${d.Tier || 1} the game usually has a price of ${usual[0].toLocaleString('en')} and comes ${usual[1]} often.`),
-        h('div.lbl', { style: 'margin-top:12px' }, 'What must come first'), techList(d, 'Prerequisites', 'p.pr', d), h('p.hint', { style: 'margin-top:0' }, 'All of them are needed. For a technology of the game, write its name in small letters, such as heavy_railgun.'),
+        h('div.lbl', { style: 'margin-top:12px' }, 'What must come first'), techList(d, 'Prerequisites', 'p.pr', d), h('p.hint', { style: 'margin-top:0' }, 'All of them are needed.'),
         h('h2.sec', null, 'Bonuses for the whole empire'), pairs(rows, Parts.BONUSES, l => { if (l.length) { d.ModifierTypes = l.map(r => r[0]); d.ModifierValues = l.map(r => r[1]); } else { delete d.ModifierTypes; delete d.ModifierValues; } }, 'p.bo', 'Bonus'), more('More bonuses', Object.keys(Parts.TECH_MORE).some(k => has(d, k)), fieldPairs(d, Parts.TECH_MORE, 'p.mb', 'More')),
         h('h2.sec', null, 'Ship part'), lab('Gives the ship designer', pick(part, [['', 'Nothing'], ['Weapon', 'A weapon'], ['Shield', 'A shield'], ['Armor', 'Armor']], v => edit(() => setPart(v)), 'p.part', 'Gives the ship designer')),
         part ? h('div.group', null, h('div.two', null, lab('Strength', m(part) ? numIn(m(part), 'ModValue', 'p.str', 'Strength', { min: 1 }) : null, part === 'Weapon' ? h('p.hint', null, 'In the game: about 1,500 in tier 1, 2,000 in tier 2, 2,600 in tier 3, 3,000 in tier 4, 4,000 in tier 5.') : null), lab('Size', pick(d.ComponentSize, opts(Parts.SIZES), v => edit(() => { d.ComponentSize = v; }), 'p.size', 'Size')),
-          part === 'Weapon' ? [lab('Kind of weapon', pick(d.WeaponCategory, opts(Parts.WEAPONS), v => edit(() => { d.WeaponCategory = v; }), 'p.wcat', 'Kind of weapon')), lab('Range', numIn(d, 'WeaponRange', 'p.range', 'Range', { min: 1 })), m('FireRate') ? lab('Time between shots', numIn(m('FireRate'), 'ModValue', 'p.rate', 'Time between shots', { min: 1 }), h('p.hint', null, '10 is normal, lower is faster.')) : null, lab('Looks like', h('input.mono', { value: d.FxLike || '', 'data-k': 'p.fx', placeholder: 'heavy_railgun', oninput: e => edit(() => setOr(d, 'FxLike', e.target.value.trim()), { key: 'p.fx', light: true }) }), h('p.hint', null, 'The weapon whose shots it borrows.'))] : null)) : null,
+          part === 'Weapon' ? [lab('Kind of weapon', pick(d.WeaponCategory, opts(Parts.WEAPONS), v => edit(() => { d.WeaponCategory = v; }), 'p.wcat', 'Kind of weapon')), lab('Range', numIn(d, 'WeaponRange', 'p.range', 'Range', { min: 1 })), m('FireRate') ? lab('Time between shots', numIn(m('FireRate'), 'ModValue', 'p.rate', 'Time between shots', { min: 1 }), h('p.hint', null, '10 is normal, lower is faster.')) : null, lab('Looks like', techField(d.FxLike || '', d, 'p.fx', 'Looks like', v => setOr(d, 'FxLike', v), true), h('p.hint', null, 'The weapon whose shots it borrows.'))] : null)) : null,
         h('h2.sec', null, 'What it opens'), Parts.of(P, 'building').length ? ticks(d, 'UnlocksPlanetBuildings', Object.fromEntries(Parts.of(P, 'building').map(b => [b.data.Key, Parts.title(b)])), 'Buildings of this mod') : h('p.hint', { style: 'margin:0 0 8px' }, 'Add a planet building to your mod to open it here.'),
         more('Rare resources, megastructures and more', !!(d.UnlocksRareResources || d.UnlocksMegastructureTypes || d.GrantsTerraform || d.GrantsFederation), h('div.two', null, ticks(d, 'UnlocksRareResources', Parts.RARE, 'Rare resources'), ticks(d, 'UnlocksMegastructureTypes', Parts.MEGA, 'Megastructures')), check('Allows terraforming', d.GrantsTerraform, on => setOr(d, 'GrantsTerraform', on), 'p.terra'), check('Allows founding a federation', d.GrantsFederation, on => setOr(d, 'GrantsFederation', on), 'p.fed')),
         h('h2.sec', null, 'Who, and how often'), lab('Who can research it', pick(d.IsExclusive ? mine[0]?.data.Key || '' : 'all', [['all', 'Every empire'], ...emp.map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { emp.forEach(e => { const l = (e.data.ExclusiveTechIds || []).filter(k => k !== d.Key); if (e.data.Key === v) l.push(d.Key); if (l.length) e.data.ExclusiveTechIds = l; else delete e.data.ExclusiveTechIds; }); setOr(d, 'IsExclusive', v !== 'all'); }), 'p.who', 'Who can research it'), emp.length ? null : h('p.hint', null, 'Add an empire to your mod to keep it for that empire.')),
@@ -2520,22 +2641,71 @@ const Templates = (() => {
     invader: d => [lab('Name', txt(d, 'FactionName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })), h('div.two', null, lab('Color', h('div.line', { style: 'margin:0' }, colorDot(d.Color), pick(d.Color, Parts.COLORS.map(c => [c, c]), v => edit(() => { d.Color = v; }), 'p.color', 'Color'))), lab('Ship models', pick(d.ShipSet, opts(Parts.SHIPSETS), v => edit(() => { d.ShipSet = v; }), 'p.ships', 'Ship models')), lab('Ship health (%)', numIn(d, 'UnitHealthMultiplier', 'p.hp', 'Ship health', { ten: 1, min: 1 }), h('p.hint', null, '100 is normal, 120 lasts 20% longer.')), lab('Number', numIn(d, 'FactionId', 'p.fid', 'Number', { min: 9006 }), h('p.hint', null, '9006 to 9999.'))),
       h('div.lbl', null, 'Technologies its ships are built with'), techList(d, 'StartingTechs', 'p.st'), h('p.hint', null, 'Choose this invader in a crisis. The game decides how large its fleets are.')],
     interface(d) {
-      const color = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', { style: 'margin-bottom:4px' }, h('input.swatch', { type: 'color', 'aria-label': l, 'data-k': 'p.' + k, value: /^#[0-9a-f]{6}$/i.test(d[k]) ? d[k] : '#e79a55', oninput: e => edit(() => { d[k] = e.target.value.toUpperCase(); }, { key: 'p.' + k, light: true }), onchange: () => render() }), h('span.mono', null, d[k] || 'As in the game'), d[k] ? del('Back to the color of the game', () => { d[k] = ''; }) : null), h('p.hint', { style: 'margin:0 0 12px' }, hint));
+      const color = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', { style: 'margin-bottom:4px' }, h('input.swatch', { type: 'color', 'aria-label': l, 'data-k': 'p.' + k, value: /^#[0-9a-f]{6}$/i.test(d[k]) ? d[k] : LOOK[k], oninput: e => edit(() => { d[k] = e.target.value.toUpperCase(); }, { key: 'p.' + k, light: true }), onchange: () => render() }), h('span.mono', null, d[k] || 'As in the game'), d[k] ? del('Back to the color of the game', () => { d[k] = ''; }) : null), h('p.hint', { style: 'margin:0 0 12px' }, hint));
       const note = (k, l, ph) => h('div.two', null, lab(l, txt(d, k, 'p.' + k, { ph })), lab('Where', pick(String(d[k + 'Corner']), opts(Parts.CORNERS), v => edit(() => { d[k + 'Corner'] = Number(v); }), 'p.' + k + 'c', 'Where')));
-      return [h('p.hint', { style: 'margin:0 0 14px' }, 'Only changes what you see. A mod with nothing but this also works in multiplayer when others do not have it.'), color('accent', 'Color of the game', 'Turns the amber of the game into your color, in every shade.'), color('menuText', 'Color of the menu text', 'The buttons in the main menu.'),
+      return [lookBox(d), h('div.lookform', null, h('h2.sec', null, 'Colors'), color('accent', 'Color of the game', 'Turns the amber of the game into your color, in every shade.'), color('menuText', 'Color of the menu text', 'The buttons in the main menu.'),
         h('h2.sec', null, 'Main menu'), lab('First button', pick(d.first || '', [['', 'As in the game'], ...['button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_game_guide'].map(k => [k, Parts.MENU[k]])], v => edit(() => { d.first = v; }), 'p.first', 'First button')), h('div.lbl', null, 'Hide'), Parts.HIDEABLE.map(k => h('label.row.nw', { style: 'margin:0 0 6px' }, h('input', { type: 'checkbox', 'data-k': 'p.hide.' + k, checked: (d.hide || []).includes(k), onchange: e => edit(() => { d.hide = (d.hide || []).filter(v => v !== k); if (e.target.checked) d.hide.push(k); }) }), h('span', null, Parts.MENU[k]))),
-        h('h2.sec', null, 'Texts of your own'), note('badge', 'In the main menu', 'MY INTERFACE'), note('panel', 'On the map', 'REMEMBER TO SURVEY')];
+        h('h2.sec', null, 'Texts of your own'), note('badge', 'In the main menu', 'MY INTERFACE'), note('panel', 'On the map', 'REMEMBER TO SURVEY'), h('p.hint', { style: 'margin:14px 0 0' }, 'Only changes what you see. A mod with nothing but this also works in multiplayer when others do not have it.'))];
     },
   };
   function partForm() {
     const x = curPart(), v = $('#view'), k = Parts.KINDS[x.kind], known = [...(Parts.KNOWN[x.kind] || [])]; v.className = 'form';
     $('#bar').replaceChildren(h('b', null, k.label), h('span.hint', { style: 'margin:0' }, k.about));
-    v.replaceChildren(h('div.partform', null, FORMS[x.kind](x.data, x).flat(9).filter(Boolean),
+    v.replaceChildren(h('div.partform', { class: x.kind === 'interface' ? 'look' : '' }, FORMS[x.kind](x.data, x).flat(9).filter(Boolean),
       x.kind === 'interface' ? null : more('Key and extra fields', false, lab('Key', h('input.mono', { 'data-k': 'p.key', 'aria-label': 'Key', value: x.data.Key || '', spellcheck: 'false', onchange: e => { const v = e.target.value.trim().toLowerCase(); if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(v) || Parts.list(P).some(y => y !== x && y.data.Key === v)) { e.target.value = x.data.Key; return toast('A key looks like yourname.part, and no two parts can have the same one.', true); } edit(() => { Parts.rekey(P, x, v); x.data.Key = v; }); } }), h('p.hint', null, 'Other files use it to point here. Never change it after you publish.')), extras(x.data, known, 'p.', k.label.toLowerCase()))));
+    drawLook();
+    // The picture shows the screen you are working on.
+    v.querySelector('.lookform')?.addEventListener('focusin', e => { const k = e.target.dataset.k || '', to = /^p\.panel/.test(k) ? 'map' : /^p\.(badge|first|hide|menuText)/.test(k) ? 'menu' : lookAt; if (to === lookAt) return; lookAt = to; v.querySelectorAll('.lookbox .seg button').forEach(b => { const on = b.dataset.k === 'look.' + to; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); drawLook(); });
     // Open sections stay open when the form is drawn again.
     v.querySelectorAll('details.more').forEach(el => { const id = x.uid + el.firstChild.textContent; if (openMore.has(id)) el.open = true; el.ontoggle = () => el.open ? openMore.add(id) : openMore.delete(id); });
   }
   const openMore = new Set();
+
+  /* ---- the interface as you see it: a drawing of the menu and the map that follows every change ----
+     Sizes are those of the game, which is made for a screen of 1920 by 1080. */
+  const LOOK = { accent: '#e79a55', menuText: '#d6e0e8' }; // the colors of the game itself
+  let lookAt = 'menu', lookOn = true; try { lookOn = localStorage.getItem('orion-look') !== '0'; } catch {}
+  const movable = ['button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_game_guide'];
+  function lookBox() {
+    const show = on => { lookOn = on; try { localStorage.setItem('orion-look', on ? '1' : '0'); } catch {} render(); };
+    if (!lookOn) return h('div.lookbox.off', null, h('button', { 'data-k': 'look.on', onclick: () => show(true) }, 'Show preview'));
+    return h('div.lookbox', null, h('div.row.nw', { style: 'margin-bottom:8px' }, h('div.seg', { role: 'group', 'aria-label': 'Preview' }, [['menu', 'Main menu'], ['map', 'Map']].map(([k, l]) => h('button', { 'data-k': 'look.' + k, 'aria-pressed': String(lookAt === k), class: lookAt === k ? 'on' : '', onclick: () => { lookAt = k; render(); } }, l))), h('span.grow'), h('button', { 'data-k': 'look.off', onclick: () => show(false) }, 'Hide preview')),
+      h('div', { id: 'lookscreen', role: 'group', 'aria-label': 'Preview' }), h('div', { id: 'lookfoot' }));
+  }
+  /* A text on the screen: type in it, or drag it to another place. */
+  function lookText(d, k, x, y) {
+    const at = k + 'Corner', place = a => ({ [['left', 'left', 'right'][a % 3]]: a % 3 === 1 ? '50%' : `calc(${x} * var(--u))`, [['top', 'top', 'bottom'][Math.floor(a / 3)]]: Math.floor(a / 3) === 1 ? '50%' : `calc(${y} * var(--u))`, transform: `translate(${a % 3 === 1 ? '-50%' : 0},${Math.floor(a / 3) === 1 ? '-50%' : 0})` });
+    const put = a => { el.removeAttribute('style'); Object.assign(el.style, place(a)); el.dataset.at = a; }, name = k === 'badge' ? 'Text in the main menu' : 'Text on the map';
+    const field = h('input', { 'data-k': 'look.' + k, 'aria-label': name, value: d[k], size: Math.max(4, d[k].length), spellcheck: 'false', oninput: e => edit(() => { d[k] = e.target.value; }, { key: 'p.' + k, light: true }), onchange: () => render() });
+    let to = null;
+    const grip = h('button.grip', { 'data-k': 'look.grip.' + k, title: 'Drag to another place, or use the arrow keys', 'aria-label': `Move the text. Now: ${Parts.CORNERS[d[at]]}`,
+      onpointerdown: e => { e.preventDefault(); grip.setPointerCapture(e.pointerId); to = Number(d[at]); $('#lookscreen').classList.add('drag'); },
+      onpointermove: e => { if (to == null) return; const r = $('#lookscreen').getBoundingClientRect(), n = v => Math.min(2, Math.max(0, Math.floor(v * 3))); to = n((e.clientX - r.left) / r.width) + 3 * n((e.clientY - r.top) / r.height); put(to); },
+      onpointerup: () => { const a = to; to = null; $('#lookscreen').classList.remove('drag'); if (a != null && a !== Number(d[at])) edit(() => { d[at] = a; }); }, onpointercancel: () => { to = null; render(); },
+      onkeydown: e => { const a = Number(d[at]), m = { ArrowLeft: a % 3 ? -1 : 0, ArrowRight: a % 3 < 2 ? 1 : 0, ArrowUp: a > 2 ? -3 : 0, ArrowDown: a < 6 ? 3 : 0 }[e.key]; if (m == null) return; e.preventDefault(); e.stopPropagation(); if (m) edit(() => { d[at] = a + m; }); } }, '✥');
+    const el = h('div.lt', { class: k }, field, grip); put(Number(d[at])); return el;
+  }
+  function drawLook() {
+    const st = $('#lookscreen'), x = curPart(); if (!st || x?.kind !== 'interface') return;
+    const d = x.data, hex = (v, k) => /^#[0-9a-f]{6}$/i.test(v) ? v : LOOK[k], act = document.activeElement;
+    st.style.setProperty('--ac', hex(d.accent, 'accent')); st.style.setProperty('--mt', hex(d.menuText, 'menuText')); st.style.setProperty('--bt', hex(d.menuText || d.accent || '#FFFFFF', 'accent'));
+    // While you type in the picture only the field in the form follows, so the cursor stays where it is.
+    if (st.contains(act) && act.tagName === 'INPUT') { act.size = Math.max(4, act.value.length); for (const k of ['badge', 'panel']) { const f = document.querySelector(`#view [data-k="p.${k}"]`); if (f) f.value = d[k]; } return; }
+    const hidden = d.hide || [], order = ['button_continue', 'button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_settings', 'button_game_guide', 'button_about'], label = { button_load: 'LOAD CAMPAIGN', button_about: 'ABOUT ORION' };
+    if (d.first && d.first !== 'button_continue') order.unshift(...order.splice(order.indexOf(d.first), 1));
+    const hide = k => h('button.act', { 'data-k': 'look.hide.' + k, title: 'Hide', 'aria-label': 'Hide ' + Parts.MENU[k], onclick: () => edit(() => { d.hide = [...hidden, k]; }) }, '✕');
+    const row = k => h('div.mi', { class: k === 'button_continue' ? 'sel' : '', 'data-mi': k }, h('span.grow', null, label[k] || Parts.MENU[k].toUpperCase()),
+      movable.includes(k) ? h('button.act', { 'data-k': 'look.first.' + k, title: d.first === k ? 'Back to its own place' : 'Put first', 'aria-label': (d.first === k ? 'Back to its own place: ' : 'Put first: ') + Parts.MENU[k], onclick: () => edit(() => { d.first = d.first === k ? '' : k; }) }, d.first === k ? '↺' : '↑') : null, Parts.HIDEABLE.includes(k) ? hide(k) : null);
+    const menu = () => [h('div.mh', null, 'VERSION'), h('div.rail', null, order.filter(k => !hidden.includes(k)).map(row), h('div.mi.quit', null, 'QUIT TO DESKTOP'), hidden.includes('main_menu_discord') ? null : h('div.disc', null, h('span.grow', null, 'DISCORD'), hide('main_menu_discord'))),
+      h('div.brand', { 'aria-hidden': 'true' }, h('b', null, 'ORION'), h('i')), d.badge ? lookText(d, 'badge', 40, 60) : null];
+    const map = () => [h('div.mapart', { 'aria-hidden': 'true' }, [[30, 38, 15], [47, 58, 22], [66, 34, 18], [77, 66, 12]].map(([l, t, w]) => h('span.realm', { style: `left:${l}%;top:${t}%;width:${w}%` })), [[27, 34], [33, 42], [41, 52], [48, 62], [54, 55], [62, 30], [69, 38], [76, 66], [81, 62], [20, 70], [88, 25]].map(([l, t], i) => h('span.star', { class: i === 3 ? 'on' : '', style: `left:${l}%;top:${t}%` }))),
+      h('div.hud', { 'aria-hidden': 'true' }, ['ENERGY', 'MINERALS', 'FOOD', 'ALLOY'].map(t => h('span', null, h('i'), t))), d.panel ? lookText(d, 'panel', 60, 60) : null];
+    const key = act?.dataset?.k; st.replaceChildren(h('div.scr', { class: lookAt }, lookAt === 'menu' ? menu() : map()));
+    const k = lookAt === 'menu' ? 'badge' : 'panel', back = lookAt === 'menu' ? hidden : [];
+    $('#lookfoot').replaceChildren(h('div.row', null, d[k] ? null : h('button', { 'data-k': 'look.add', onclick: () => { edit(() => { d[k] = k === 'badge' ? 'MY MOD' : 'MY NOTE'; }); const f = document.querySelector(`#lookscreen [data-k="look.${k}"]`); f?.focus(); f?.select(); } }, '+ Text'), back.map(b => h('button', { 'data-k': 'look.show.' + b, onclick: () => edit(() => { d.hide = hidden.filter(v => v !== b); }) }, 'Show ' + Parts.MENU[b]))),
+      h('p.hint', { style: 'margin:8px 0 0' }, (lookAt === 'menu' ? 'Point at a menu button to move or hide it. Type in your text, or drag it by its handle. ' : 'Type in your text, or drag it by its handle. ') + 'This is a drawing, so the game looks a little different.'));
+    if (key && !document.activeElement?.dataset?.k) document.querySelector(`#lookscreen [data-k="${CSS.escape(key)}"], #lookfoot [data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
   const TESTS = {
     empire: ['Press NEW CAMPAIGN and open the EMPIRES tab.', 'Press MODS above the list. Your empire is marked MOD. Click it to play it, or press ADD IT AS AI to meet it.'], ruler: ['Give the trait to an empire of your mod.', 'In the EMPIRES tab, the panel on the right shows it.'], governor: ['Governors get traits at random, so it can take a while to see it.'],
     building: ['Start a campaign with an empire that can build it.', 'Open a planet and look in the list of buildings.'], tech: ['Export the test version. It makes your technologies cheap, and they come first.', 'Start a small galaxy, open Research and look in the field of your technology.', 'The ALL tab lists every technology. If yours is there, the mod works.'],
@@ -2556,6 +2726,34 @@ const Templates = (() => {
   /* Files of an imported mod that have no form here. They go into the export as they are. */
   function extraBox() {
     const l = Object.keys(P.extra || {}); return l.length ? [h('h3', null, 'Other files'), h('p.hint', null, 'This tool has no form for them. They go into your mod as they are.'), l.slice(0, 40).map(n => h('div.linkrow', null, h('code.grow', { style: 'overflow-wrap:anywhere' }, n), h('button.x', { title: 'Remove file', 'aria-label': 'Remove ' + n, onclick: () => { edit(() => { const { [n]: _, ...rest } = P.extra; P.extra = rest; }); toast('File removed.', false, true); } }, '✕'))), l.length > 40 ? h('p.hint', null, `and ${l.length - 40} more`) : null] : null;
+  }
+
+  /* ---- the guide for one part: a few tasks, and each one can be skipped ---- */
+  const PART_GUIDE = (() => {
+    const is = (...f) => (d, w) => f.some(k => JSON.stringify(d[k]) !== JSON.stringify(w[k])), filled = f => d => !!d[f]?.trim?.();
+    const pic = (...s) => (d, w, x) => s.some(k => P.pics?.[Parts.picKey(x, k)]);
+    // [text, done(data, a new one to compare with, part), the field to show]
+    return {
+      empire: ['A people to play or to meet.', [['Say who they are', filled('Description'), 'p.desc'], ['Name their first ruler', filled('LeaderName'), 'p.leader'], ['Choose their color', is('Color'), 'p.color'], ['Choose what they believe', is('Ethics', 'Government'), 'p.eth0'], ['Give the ruler a trait', is('RulerTrait'), 'p.trait'], ['Add a picture of the ruler', pic('portrait'), 'pic.portrait'], ['Set their character', is('Aggressiveness', 'Curiosity', 'Greed'), 'p.Aggressiveness']]],
+      ruler: ['What a ruler is good or bad at.', [['Write a short text', filled('Blurb'), 'p.blurb'], ['Choose what it changes', is('Effects'), 'p.ef0'], ['Choose how it changes the computer’s mind', is('Ai'), 'p.ai0']]],
+      governor: ['Works while this person governs a sector.', [['Choose what it changes', (d, w) => is(...Object.keys(Parts.GOVERNOR))(d, w), 'p.gv0'], ['Say if it is good or bad', is('Polarity'), 'p.pol']]],
+      building: ['Something new to build on a planet.', [['Say what it makes', filled('Description'), 'p.desc'], ['Choose what it makes', is('EffectType'), 'p.makes'], ['Set the amount and the price of each level', is('TierJobs', 'TierEffectValues', 'TierCostMinerals', 'TierCostEnergy', 'TierCostAlloy', 'TierUpkeepMinerals', 'TierUpkeepEnergy'), 'p.TierEffectValues0'], ['Decide who can build it, and when', is('FactionId', 'StartUnlocked'), 'p.who']]],
+      tech: ['Something new to research.', [['Say what it does', filled('Description'), 'p.desc'], ['Choose where it belongs', is('Category', 'Branch'), 'p.cat'], ['Choose how far into the game it comes', is('Tier', 'ResearchCost'), 'p.tier'], ['Choose what it gives', (d, w) => is('ModifierTypes', 'ModifierValues', 'IsShipComponent', 'UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes')(d, w), 'p.bo0'], ['Add a picture for the card', pic('icon'), 'pic.icon']]],
+      crisis: ['A threat that every empire has to answer.', [['Choose what it does', is('Behavior'), 'p.beh'], ['Write the first sentence of the report', d => !!d.Variants?.[0]?.trim(), 'p.v0'], ['Write its story', d => !!d.Story, 'p.write'], ['Set how hard it is', is('BaseWork', 'SiteCount', 'HoldMonths', 'SpreadInterval', 'WaveInterval'), 'p.BaseWork']]],
+      invader: ['The enemy of a crisis.', [['Say who they are', filled('Description'), 'p.desc'], ['Choose their color and ships', is('Color', 'ShipSet'), 'p.color'], ['Use it in a crisis', d => Parts.of(P, 'crisis').some(c => c.data.ActorFaction === d.Key), () => { const c = Parts.of(P, 'crisis').find(x => x.data.ActorFaction) || Parts.of(P, 'crisis')[0]; if (c) selectPart(c.uid); point(c ? '#view [data-k="p.inv"], #view [data-k="p.beh"]' : '#side [data-k="newpart"]'); }]]],
+      interface: ['How the game looks. It never changes how it plays.', [['Choose the color of the game', is('accent', 'menuText'), 'p.accent'], ['Change the main menu', is('first', 'hide'), 'p.first'], ['Write a text of your own', d => !!(d.badge || d.panel), 'p.badge']]],
+    };
+  })();
+  function partTour(box, x) {
+    const t = tour(), skipped = t.skip?.[x.uid] || [], [goal, own] = PART_GUIDE[x.kind], fresh = Parts.make(P, x.kind, Parts.title(x)).data;
+    const tasks = [...own, ['Leave nothing red', () => !problems.some(p => p.lvl === 'error' && p.part === x.uid), () => { tab = 'problems'; render(); point('#panel .prob'); }], [['tech', 'crisis'].includes(x.kind) ? 'Export the test version and try it' : 'Export it and try it in ORION', () => !!t.exported, () => point([...document.querySelectorAll('button')].find(b => b.textContent === 'Export to ORION'))]];
+    const done = tasks.map(([, f]) => { try { return !!f(x.data, fresh, x); } catch { return false; } }), next = tasks.findIndex((_, i) => !done[i] && !skipped.includes(i)), key = document.activeElement?.dataset?.k;
+    const show = to => typeof to === 'function' ? to() : point(`#view [data-k="${to}"]`), skip = i => { (t.skip = t.skip || {})[x.uid] = [...skipped, i]; keepTour(); renderTour(); $('#tour li.now button, #tour .won button')?.focus({ preventScroll: true }); };
+    box.replaceChildren(h('h2', { style: 'margin-top:0' }, x.kind === 'interface' ? 'Interface' : `${Parts.KINDS[x.kind].label}: ${Parts.title(x)}`), h('p.hint', { style: 'margin:0 0 6px' }, goal + ' Skip what you do not need.'),
+      h('ol', null, tasks.map(([text, , to], i) => h('li', { class: done[i] ? 'done' : i === next ? 'now' : '' }, h('span.tick', { 'aria-hidden': 'true' }, done[i] ? '✓' : skipped.includes(i) ? '–' : ''), h('span.grow', null, text, done[i] || skipped.includes(i) ? h('span.sr', null, done[i] ? ', done' : ', skipped') : null),
+        i === next ? [h('button.link', { 'data-k': 'tour.skip', 'aria-label': 'Skip: ' + text, onclick: () => skip(i) }, 'Skip'), h('button.link', { 'data-k': 'tour.show', 'aria-label': 'Show me: ' + text, onclick: () => show(to) }, 'Show me')] : null))),
+      next < 0 ? h('div.row.won', { role: 'status' }, h('b.grow', null, 'All done! Add something else, or go on by yourself.'), h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '');
+    if (key && !document.activeElement?.dataset?.k) box.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
 
@@ -2949,7 +3147,7 @@ const Templates = (() => {
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.5 and events from the game itself. The game has the last word.'));
     if (sel.view === 'part') return pn.replaceChildren(...(tab === 'json' ? partJson() : partPanel()).flat(9).filter(Boolean));
-    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
+    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose something on the left to work on it.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose something on the left, or add what you want to make.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();
@@ -3280,14 +3478,16 @@ const Templates = (() => {
     return { e, done, all: n === l.tasks.length };
   }
   function renderTour() {
-    const box = $('#tour'); box.hidden = !P || mode !== 'guided' || sel.view === 'part'; if (box.hidden) return box.replaceChildren();
+    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren();
     if (P.id.startsWith('example-')) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'This is a finished example to look around in. The guide goes on in your own mod. ', h('button.link', { onclick: projectsDialog }, 'Open my mods')));
     noteTour();
+    if (sel.view === 'part' && curPart()) return partTour(box, curPart());
+    if (!P.events.length && Parts.list(P).length) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'The guide follows what you open. Choose something on the left, or add something new.'));
     const t = tour(), at = Math.min(t.at, LEVELS.length - 1), l = LEVELS[at], states = LEVELS.map(levelState), st = states[at], next = st.done.indexOf(false), key = document.activeElement?.dataset?.k;
     const go = i => { t.at = i; keepTour(); renderTour(); };
     box.replaceChildren(
       h('div.levels', { role: 'group', 'aria-label': 'Levels' }, LEVELS.map((x, i) => h('button', { 'data-k': 'level.' + i, title: x.name, 'aria-label': `Level ${i + 1}: ${x.name}${states[i].all ? ', done' : ''}`, 'aria-pressed': String(i === at), class: (i === at ? 'on ' : '') + (states[i].all ? 'done' : ''), onclick: () => go(i) }, states[i].all ? '✓' : String(i + 1)))),
-      h('h2', null, `Level ${at + 1}: ${l.name}`, l.bonus ? h('span.hint', null, ' Bonus') : null), h('p.hint', { style: 'margin:0 0 6px' }, l.goal),
+      h('h2', null, `Level ${at + 1}: ${l.name}`, l.bonus ? h('span.hint', null, ' Bonus') : null), h('p.hint', { style: 'margin:0 0 6px' }, l.goal, P.events.length ? '' : ' Making something else? Press “+ Add more…” and the guide follows.'),
       h('ol', null, l.tasks.map(([text, , show], i) => i === 0 && st.done[0] ? null : h('li', { class: st.done[i] ? 'done' : i === next ? 'now' : '' }, h('span.tick', { 'aria-hidden': 'true' }, st.done[i] ? '✓' : ''), h('span.grow', null, text, st.done[i] ? h('span.sr', null, ', done') : null), i === next ? h('button.link', { 'data-k': 'show', onclick: () => show(st.e) }, 'Show me') : null))),
       st.all ? h('div.row.won', { role: 'status' }, h('b.grow', null, at < LEVELS.length - 1 ? 'Level complete!' : states.every(x => x.all) ? 'You finished every level!' : 'Level complete! Your mod is ready to try in ORION.'),
         at < LEVELS.length - 1 ? h('button.primary', { 'data-k': 'nextlevel', onclick: () => go(at + 1) }, 'Next level') : h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '');
@@ -3365,12 +3565,12 @@ const Templates = (() => {
   /* ---- mod details ---- */
   function uniqueBox() {
     const coded = C.codedPrefix(P), plan = C.planUniqueIds(P);
-    const rowsOf = q => { const a = [q.events, q.chains, q.flags].flatMap((m, i) => Object.entries(m).map(([x, y]) => [['Event', 'Chain', 'Flag'][i], x, y])); if (q.modId !== P.manifest.id) a.unshift(['Mod', P.manifest.id, q.modId]); return a; };
+    const rowsOf = q => { const a = [q.events, q.chains, q.flags].flatMap((m, i) => Object.entries(m).map(([x, y]) => [['Event', 'Chain', 'Flag'][i], x, y])); Object.entries(q.parts || {}).forEach(([x, y]) => a.push([Parts.KINDS[Parts.list(P).find(z => z.data.Key === x).kind].label, x, y])); if (q.modId !== P.manifest.id) a.unshift(['Mod', P.manifest.id, q.modId]); return a; };
     const run = (q, title, done) => {
-      const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
-        h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
+      const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of what is in it. After testing it in the game, start a new campaign.'),
+        h('p.hint', null, 'Your texts stay the same, and everything still points to the right thing. A backup is made first.'),
         h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rowsOf(q).map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); Parts.of(P, 'crisis').forEach(x => { if (has(q.events, x.data.Story)) x.data.Story = q.events[x.data.Story]; }); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); Object.entries(q.parts || {}).forEach(([x, y]) => { const z = Parts.list(P).find(z => z.data.Key === x); if (z) { Parts.rekey(P, z, y); z.data.Key = y; } }); Parts.of(P, 'crisis').forEach(x => { if (has(q.events, x.data.Story)) x.data.Story = q.events[x.data.Story]; }); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
@@ -3385,7 +3585,7 @@ const Templates = (() => {
     const head = h('h3', null, 'What ids start with');
     if (!coded) return [head, h('p.hint', null, `Ids start with ${P.prefix}, without a random code. That works well, as long as no other mod uses the same name.`), row(btn('Make ids unique…', add), choose)];
     if (rowsOf(plan).length) return [head, h('p.hint', null, `Ids start with ${coded}, but some do not have it yet.`), row(btn('Make ids unique…', add), choose)];
-    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), choose)];
+    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Start of new ids” lost its random code. What you have made still uses ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New ids will start with ${plan.prefix} again. Those you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), choose)];
     return [head, h('p.hint', null, `Every id in this mod starts with ${coded}. The random code keeps them apart from other mods.`), row(choose)];
   }
   /* One place for everything a new game version asks of a mod. Ids, texts and steps stay as they are. */
@@ -3410,7 +3610,7 @@ const Templates = (() => {
     const d = dialog('Update for a new game version', h('div', null, lab('Which version of ORION do you have now?', ver, h('p.hint', null, 'The main menu of the game shows it.')),
       box(keep, 'Keep it working on older versions too', 'Turn this off if the mod uses something that only the new version has.'),
       box(raise, next ? `Raise the version of your mod to ${next}` : 'Raise the version of your mod', next ? 'Needed when players already have the mod, so they get the update.' : 'The version of your mod must look like 1.0.0 first.'), out,
-      h('p.hint', null, 'Your texts, steps and event ids do not change, so saved games keep working with them.')),
+      h('p.hint', null, 'Your texts and ids do not change, so saved games keep working with them.')),
     [h('button', { onclick: () => d.close() }, 'Cancel'), ok]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target === ver) { e.preventDefault(); go(); } };
     show(); ver.focus();
@@ -3421,11 +3621,11 @@ const Templates = (() => {
     v.replaceChildren(h('div', null,
       f('Name', 'name'), f('Author', 'author'), f('Description', 'description', { area: 1, rows: 3 }),
       h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
-        f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
+        f('Mod id', 'id'), lab('Start of new ids', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
-      !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. This mod was made before the editor knew that, and has small values.'),
+      !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. The values in this mod are small, so check if they are meant that way.'),
         h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
-      h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
+      h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks everything in it. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
       uniqueBox(), extraBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),

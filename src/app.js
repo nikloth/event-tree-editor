@@ -177,7 +177,7 @@
   const idStart = () => { try { return localStorage.getItem('orion-key') || 'mod'; } catch { return 'mod'; } };
   const cutTo = (x, n) => x.slice(0, n).replace(/_+$/, '');
   /* Both names are kept short enough to leave room for the event's title. */
-  const idName = (kind, author, mod) => { const a = C.slug(author, 'modder'), m = C.slug(mod, 'event_mod'); return kind === 'both' ? cutTo(a, 20) + '_' + cutTo(m, 24) : cutTo(kind === 'mod' ? m : a, 40); };
+  const idName = (kind, author, mod) => { const a = C.slug(author, 'modder'), m = C.slug(mod, 'my_mod'); return kind === 'both' ? cutTo(a, 20) + '_' + cutTo(m, 24) : cutTo(kind === 'mod' ? m : a, 40); };
   /* What the ids start with: the author, the mod or both. `author` and `mod` are functions, so the key follows what is typed. `now` is the mod's current key with a code, which is kept. */
   function idChoice(author, mod, name, coded, now) {
     const four = now ? now.slice(-4) : C.withCode('x').slice(2);
@@ -192,7 +192,7 @@
     return { draw, make,
       remember: () => { try { localStorage.setItem('orion-code', code.checked ? '1' : '0'); localStorage.setItem('orion-key', sel1.value); } catch {} },
       el: h('div', null, h('div.lbl', null, 'Ids start with'), h('div', { style: 'margin-bottom:12px' }, sel1),
-        h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other event mods.'))), eg) };
+        h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other mods.'))), eg) };
   }
   function newProject() {
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
@@ -201,17 +201,17 @@
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
     const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'The interface'], ['', 'Nothing yet']].map(([v, l]) => h('option', { value: v }, l)));
     const go = () => {
-      const start = first.value; setMode(gu.checked && start === 'event' ? 'guided' : 'sandbox');
-      const n = name.value.trim() || 'My event mod', a = author.value.trim() || 'Your name';
+      const start = first.value; setMode(gu.checked ? 'guided' : 'sandbox');
+      const n = name.value.trim() || 'My mod', a = author.value.trim() || 'Your name';
       try { localStorage.setItem('orion-author', author.value.trim()); } catch {}
       ids.remember();
-      const pre = ids.make(), folder = C.slug(n, 'event_mod').replace(/_/g, '-');
+      const pre = ids.make(), folder = C.slug(n, 'my_mod').replace(/_/g, '-');
       const p = blankProject(n, a, pre, folder);
-      d.close(); openProject(p, false).then(() => start === 'event' ? newEvent() : start && newPart(start));
+      d.close(); openProject(p, false).then(() => start === 'event' ? newEvent() : start && newPart(start, true));
     };
     const d = dialog('New mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
-      h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Learn by making your first event, in six short levels.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
+      h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Shows you what to do next, for whatever you make.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
       lab('Start with', first, h('p.hint', null, 'You can add the others later.')), ids.el),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     name.oninput = author.oninput = ids.draw;
@@ -263,6 +263,12 @@
     [h('button', { onclick: () => d.close() }, 'Close')]);
     show(exTab);
   }
+  /* What is in a mod, such as "2 events, 1 empire". */
+  function contents(p) {
+    const n = {}, many = { event: 'events', empire: 'empires', 'ruler trait': 'ruler traits', 'governor trait': 'governor traits', 'planet building': 'planet buildings', technology: 'technologies', crisis: 'crises', invader: 'invaders', interface: 'interfaces' };
+    if (p.events.length) n.event = p.events.length; Parts.list(p).forEach(x => { const l = Parts.KINDS[x.kind].label.toLowerCase(); n[l] = (n[l] || 0) + 1; });
+    return Object.entries(n).map(([k, i]) => k === 'interface' ? 'interface' : `${i} ${i === 1 ? k : many[k]}`).join(', ') || 'Empty';
+  }
   async function openExample(x) {
     const p = blankProject('Example: ' + x.name, 'Orion\'s Community Toolbelt', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
@@ -283,7 +289,7 @@
     const list = db ? (await getAll('projects')).sort((a, b) => b.updated - a.updated) : [];
     const d = dialog('Your mods', h('div', null,
       list.length ? h('table.tbl', null, list.map(p => h('tr', null,
-        h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${p.events.length} event${p.events.length === 1 ? '' : 's'} · ${when(p.updated)}`)),
+        h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${contents(p)} · ${when(p.updated)}`)),
         h('td', { style: 'text-align:right' }, P && P.id === p.id ? h('span.hint', null, 'Open now ') : h('button', { onclick: () => { d.close(); openProject(p, true); } }, 'Open'), ' ',
           h('button.danger', { onclick: async () => {
             if (await ask(`Delete "${p.manifest.name}"?`, 'This removes the mod and all its backups from this browser. Files you saved or exported stay.', [['Cancel', 0], ['Delete mod', 1, 1]]) !== 1) return;
@@ -304,13 +310,14 @@
       h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
       h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
       h('table.tbl', null, list.map(s => h('tr', null,
-        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}${s.data.parts?.length ? `, ${s.data.parts.length} other part${s.data.parts.length === 1 ? '' : 's'}` : ''}`)),
+        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${contents(s.data)}`)),
         h('td', { style: 'text-align:right' },
           h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
+  const testable = () => P.events.length || Parts.of(P, 'tech').length || Parts.of(P, 'crisis').length; // for the rest it would be the same as the real one
   function exportDialog() {
     problems = validate(P);
     const errs = problems.filter(p => p.lvl === 'error'), warns = problems.filter(p => p.lvl === 'warn');
@@ -322,21 +329,21 @@
       const root = `${P.folder}/${P.manifest.contentPath}/`, partFiles = Parts.files(P, test).map(([n, d]) => ({ name: root + n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d }));
       if (new Set(partFiles.map(f => f.name.toLowerCase())).size < partFiles.length || partFiles.some(f => /(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(f.name) || /\/\//.test(f.name))) return toast('Fix the problems first: two parts would get the same file, or a name cannot be a file name.', true);
       download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles]));
-      tour().exported = 1; keepTour();
+      tour().exported = 1; keepTour(); renderTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
       toast('ZIP sent to your downloads');
     };
     const paths = [['Windows', '%LOCALAPPDATA%\\Crayon\\ORION\\Mods'], ['macOS', '~/Library/Application Support/Crayon/ORION/Mods'], ['Linux', '~/.local/share/Crayon/ORION/Mods']];
     const d = dialog('Export to ORION', h('div', null,
-      h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'} by ${P.manifest.author || 'nobody yet'}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
+      h('div.modline', null, h('div.grow', null, h('b', null, P.manifest.name || P.folder), h('small', null, `Version ${P.manifest.version || '?'}${modGaps().includes('author') ? '' : ` by ${P.manifest.author}`}${modGaps().length ? `. No ${modGaps().join(' or ')} yet.` : ''}`)), h('button', { onclick: () => { d.close(); openMod(); } }, 'Change mod details')),
       errs.length ? h('div.inl', null, `${errs.length} problem${errs.length > 1 ? 's' : ''} to fix. One mistake can stop all enabled mods from loading.`)
         : h('p', null, warns.length ? `Ready to export, with ${warns.length} thing${warns.length > 1 ? 's' : ''} to check.` : 'No problems found. Ready to export.'),
       problems.filter(p => p.lvl !== 'info').slice(0, 8).map(p => probBtn(p, () => d.close())),
       h('div.row', { style: 'margin:16px 0' },
         h('button.primary', { onclick: () => mk(false) }, errs.length ? 'Export ZIP anyway' : 'Export ZIP'),
-        h('button', { onclick: () => mk(true) }, 'Export test version')),
-      h('p.hint', null, 'The test version starts events as early as it can in a new campaign. Wait steps and other conditions stay.' + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
+        testable() ? h('button', { onclick: () => mk(true) }, 'Export test version') : null),
+      !testable() ? null : h('p.hint', null, 'In the test version you see your work sooner.' + (P.events.length ? ' Events start as early as they can in a new campaign. Wait steps and other conditions stay.' : '') + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
       h('h3', null, 'Put it in the game'),
       h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. Then open MODS in ORION, enable the mod and start a new campaign.`),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
@@ -588,7 +595,7 @@
     renderTop(); 
     if (P && sel.view === 'part' && !curPart()) sel = { ...sel, view: curEv() ? 'event' : 'mod' };
     if (P && sel.uid && !curEv() && !offTree()) selectFirst();
-    if (P && offTree() && (tab === 'play' || tab === 'routes') && sel.view === 'part') tab = 'edit';
+    if (P && ((sel.view === 'part' && (tab === 'play' || tab === 'routes')) || (sel.view === 'mod' && onlyParts() && !['edit', 'problems'].includes(tab)))) tab = 'edit';
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
     renderLight(true); renderPanel(); renderTour(); reveal(); if (blink) blinkAt()?.classList.add('here');
     pn.dataset.at = [P?.id, sel.view === 'part' ? sel.part : sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
@@ -604,7 +611,7 @@
     $('#crises').replaceChildren(...Parts.of(P, 'crisis').map(x => h('option', { value: x.data.Key }, x.data.Name)));
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
-    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); } else renderTree();
+    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else { if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); drawLook(); } } else renderTree();
     if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj button'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
@@ -676,14 +683,14 @@
       ...(loose.length && (chains().length || Parts.list(P).length) ? [h('div.grp', null, chains().length ? 'Single events' : 'Events')] : []), ...loose.map(evRow),
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evRow),
       ...partRows(it, badge),
-      h('div.addev', null, h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event'), h('button', { 'data-k': 'newpart', title: 'Empire, technology, crisis, interface and more', onclick: () => newPart() }, '+ Add more…')), unofficial());
+      h('div.addev', { class: onlyParts() ? 'one' : '' }, onlyParts() ? null : h('button.primary', { 'data-k': 'newevent', onclick: newEvent }, '+ New event'), h('button', { class: onlyParts() ? 'primary' : '', 'data-k': 'newpart', title: 'Empire, technology, crisis, interface and more', onclick: () => newPart() }, '+ Add more…')), unofficial());
     // Bring an event into view when it has just been chosen, also a new one at the end of a long list.
     const now = sel.view === 'mod' ? 'mod' : sel.view === 'part' ? sel.part : sel.uid; if (now !== shownEv) { shownEv = now; $('#events .item.on[data-ev], #events .item.on[data-part]')?.scrollIntoView({ block: 'nearest' }); }
   }
   function renderTabs() {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
     const n = problems.filter(p => p.lvl !== 'info').length;
-    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view !== 'part' || !['play', 'routes'].includes(k)).map(([k, l]) =>
+    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view === 'part' ? !['play', 'routes'].includes(k) : P.events.length || !Parts.list(P).length || ['edit', 'problems'].includes(k)).map(([k, l]) =>
       h('button', { role: 'tab', id: 'tab-' + k, 'data-k': 'tab.' + k, 'aria-selected': String(tab === k), 'aria-controls': 'panel', tabindex: tab === k ? 0 : -1, class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
 
@@ -1079,7 +1086,7 @@
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.5 and events from the game itself. The game has the last word.'));
     if (sel.view === 'part') return pn.replaceChildren(...(tab === 'json' ? partJson() : partPanel()).flat(9).filter(Boolean));
-    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
+    if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose something on the left to work on it.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose something on the left, or add what you want to make.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();
@@ -1410,14 +1417,16 @@
     return { e, done, all: n === l.tasks.length };
   }
   function renderTour() {
-    const box = $('#tour'); box.hidden = !P || mode !== 'guided' || sel.view === 'part'; if (box.hidden) return box.replaceChildren();
+    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren();
     if (P.id.startsWith('example-')) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'This is a finished example to look around in. The guide goes on in your own mod. ', h('button.link', { onclick: projectsDialog }, 'Open my mods')));
     noteTour();
+    if (sel.view === 'part' && curPart()) return partTour(box, curPart());
+    if (!P.events.length && Parts.list(P).length) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'The guide follows what you open. Choose something on the left, or add something new.'));
     const t = tour(), at = Math.min(t.at, LEVELS.length - 1), l = LEVELS[at], states = LEVELS.map(levelState), st = states[at], next = st.done.indexOf(false), key = document.activeElement?.dataset?.k;
     const go = i => { t.at = i; keepTour(); renderTour(); };
     box.replaceChildren(
       h('div.levels', { role: 'group', 'aria-label': 'Levels' }, LEVELS.map((x, i) => h('button', { 'data-k': 'level.' + i, title: x.name, 'aria-label': `Level ${i + 1}: ${x.name}${states[i].all ? ', done' : ''}`, 'aria-pressed': String(i === at), class: (i === at ? 'on ' : '') + (states[i].all ? 'done' : ''), onclick: () => go(i) }, states[i].all ? '✓' : String(i + 1)))),
-      h('h2', null, `Level ${at + 1}: ${l.name}`, l.bonus ? h('span.hint', null, ' Bonus') : null), h('p.hint', { style: 'margin:0 0 6px' }, l.goal),
+      h('h2', null, `Level ${at + 1}: ${l.name}`, l.bonus ? h('span.hint', null, ' Bonus') : null), h('p.hint', { style: 'margin:0 0 6px' }, l.goal, P.events.length ? '' : ' Making something else? Press “+ Add more…” and the guide follows.'),
       h('ol', null, l.tasks.map(([text, , show], i) => i === 0 && st.done[0] ? null : h('li', { class: st.done[i] ? 'done' : i === next ? 'now' : '' }, h('span.tick', { 'aria-hidden': 'true' }, st.done[i] ? '✓' : ''), h('span.grow', null, text, st.done[i] ? h('span.sr', null, ', done') : null), i === next ? h('button.link', { 'data-k': 'show', onclick: () => show(st.e) }, 'Show me') : null))),
       st.all ? h('div.row.won', { role: 'status' }, h('b.grow', null, at < LEVELS.length - 1 ? 'Level complete!' : states.every(x => x.all) ? 'You finished every level!' : 'Level complete! Your mod is ready to try in ORION.'),
         at < LEVELS.length - 1 ? h('button.primary', { 'data-k': 'nextlevel', onclick: () => go(at + 1) }, 'Next level') : h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '');
@@ -1495,12 +1504,12 @@
   /* ---- mod details ---- */
   function uniqueBox() {
     const coded = C.codedPrefix(P), plan = C.planUniqueIds(P);
-    const rowsOf = q => { const a = [q.events, q.chains, q.flags].flatMap((m, i) => Object.entries(m).map(([x, y]) => [['Event', 'Chain', 'Flag'][i], x, y])); if (q.modId !== P.manifest.id) a.unshift(['Mod', P.manifest.id, q.modId]); return a; };
+    const rowsOf = q => { const a = [q.events, q.chains, q.flags].flatMap((m, i) => Object.entries(m).map(([x, y]) => [['Event', 'Chain', 'Flag'][i], x, y])); Object.entries(q.parts || {}).forEach(([x, y]) => a.push([Parts.KINDS[Parts.list(P).find(z => z.data.Key === x).kind].label, x, y])); if (q.modId !== P.manifest.id) a.unshift(['Mod', P.manifest.id, q.modId]); return a; };
     const run = (q, title, done) => {
-      const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
-        h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
+      const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of what is in it. After testing it in the game, start a new campaign.'),
+        h('p.hint', null, 'Your texts stay the same, and everything still points to the right thing. A backup is made first.'),
         h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rowsOf(q).map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); Parts.of(P, 'crisis').forEach(x => { if (has(q.events, x.data.Story)) x.data.Story = q.events[x.data.Story]; }); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); Object.entries(q.parts || {}).forEach(([x, y]) => { const z = Parts.list(P).find(z => z.data.Key === x); if (z) { Parts.rekey(P, z, y); z.data.Key = y; } }); Parts.of(P, 'crisis').forEach(x => { if (has(q.events, x.data.Story)) x.data.Story = q.events[x.data.Story]; }); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
@@ -1515,7 +1524,7 @@
     const head = h('h3', null, 'What ids start with');
     if (!coded) return [head, h('p.hint', null, `Ids start with ${P.prefix}, without a random code. That works well, as long as no other mod uses the same name.`), row(btn('Make ids unique…', add), choose)];
     if (rowsOf(plan).length) return [head, h('p.hint', null, `Ids start with ${coded}, but some do not have it yet.`), row(btn('Make ids unique…', add), choose)];
-    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), choose)];
+    if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Start of new ids” lost its random code. What you have made still uses ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New ids will start with ${plan.prefix} again. Those you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), choose)];
     return [head, h('p.hint', null, `Every id in this mod starts with ${coded}. The random code keeps them apart from other mods.`), row(choose)];
   }
   /* One place for everything a new game version asks of a mod. Ids, texts and steps stay as they are. */
@@ -1540,7 +1549,7 @@
     const d = dialog('Update for a new game version', h('div', null, lab('Which version of ORION do you have now?', ver, h('p.hint', null, 'The main menu of the game shows it.')),
       box(keep, 'Keep it working on older versions too', 'Turn this off if the mod uses something that only the new version has.'),
       box(raise, next ? `Raise the version of your mod to ${next}` : 'Raise the version of your mod', next ? 'Needed when players already have the mod, so they get the update.' : 'The version of your mod must look like 1.0.0 first.'), out,
-      h('p.hint', null, 'Your texts, steps and event ids do not change, so saved games keep working with them.')),
+      h('p.hint', null, 'Your texts and ids do not change, so saved games keep working with them.')),
     [h('button', { onclick: () => d.close() }, 'Cancel'), ok]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target === ver) { e.preventDefault(); go(); } };
     show(); ver.focus();
@@ -1551,11 +1560,11 @@
     v.replaceChildren(h('div', null,
       f('Name', 'name'), f('Author', 'author'), f('Description', 'description', { area: 1, rows: 3 }),
       h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
-        f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
+        f('Mod id', 'id'), lab('Start of new ids', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
-      !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. This mod was made before the editor knew that, and has small values.'),
+      !P.percent && C.smallPercents(P.events) ? h('div.inl', { style: 'margin-top:16px' }, h('b', null, 'Approval and stability may be too small'), h('p', null, 'The game counts them from 0 to 1,000, so 10 is only 1%. The values in this mod are small, so check if they are meant that way.'),
         h('div.row', null, h('button.primary', { onclick: async () => { await snapshot('Before changing percentages', false).catch(() => {}); let n = 0; edit(() => { n = C.smallPercents(P.events, true); P.percent = true; }); toast(`${n} value${n === 1 ? '' : 's'} changed, such as 1% to 10%.`, false, true); } }, 'Make them 10 times as big'), h('button', { onclick: () => { edit(() => { P.percent = true; }); toast('The values stay as they are.', false, true); } }, 'Keep them'))) : null,
-      h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
+      h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks everything in it. You see every change first.'),
       h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
       uniqueBox(), extraBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),

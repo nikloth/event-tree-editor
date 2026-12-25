@@ -82,7 +82,7 @@ const Parts = (() => {
       tech: () => ({ Key, TechName: name, Description: '', Category: 'Physics', Branch: 'Economy', Tier: 1, Weight: 70, ResearchCost: 2000, ModifierTypes: ['EnergyIncome'], ModifierValues: [100] }),
       crisis: () => ({ Key, Name: name, Behavior: 'GlassPlague', WarningMonths: 36, BaseWork: 150, SiteCount: 4, WaveInterval: 24, HoldMonths: 6, SpreadInterval: 4, Weight: 100, Variants: [''] }),
       invader: () => { let id; do id = 9006 + Math.floor(Math.random() * 994); while (used.includes(id)); return { Key, FactionId: id, FactionName: name, Description: '', Color: 'wine', ShipSet: 'Shipset_4', Aggressiveness: 1000, Curiosity: 100, Greed: 100, PreferredPlanetType: -1, ConstructorUnitTypeId: 'constructor', ResearchUnitTypeId: 'science_ship', ColonyUnitTypeId: 'colony_ship', MineBuildingTypeId: 'mine', FortressTypeId: 'bulwark', UnitHealthMultiplier: 1000, StartingTechs: ['zero_g_combat_vessels'] }; },
-      interface: () => ({ name, accent: '#27C2E8', menuText: '', first: '', hide: [], badge: '', badgeCorner: 2, panel: '', panelCorner: 6 }),
+      interface: () => ({ name, accent: '', menuText: '', first: '', hide: [], badge: '', badgeCorner: 2, panel: '', panelCorner: 6 }),
     }[kind]();
     return { uid: C.uid(), kind, data };
   }
@@ -141,6 +141,11 @@ const Parts = (() => {
     if (test && x.kind === 'tech' && d.Weight > 0) { d.Weight = 100000; d.ResearchCost = 50; }
     return d;
   }
+  /* Where a technology comes from: this mod, the game, a mod you showed the tool, or somewhere it cannot look. */
+  function techState(p, t) {
+    const own = find(p, 'tech', t), other = (p.others || []).find(o => o.key === t), game = !String(t).includes('.') && Techs.find(t);
+    return own ? { kind: 'own', name: title(own) } : game ? { kind: 'game', name: game.name, tier: game.tier } : other ? { kind: 'other', name: other.name, mod: other.mod } : String(t).startsWith(p.prefix + '.') ? { kind: 'gone' } : String(t).includes('.') ? { kind: 'elsewhere' } : { kind: 'unknown', near: Techs.near(t || '') };
+  }
   const pathOf = (p, x) => x.kind === 'interface' ? null : `${KINDS[x.kind].dir}/${fileName(x)}.json`;
   /* [path below content, text or bytes]. The test version makes technologies cheap and lets a crisis come as soon as it can. */
   function files(p, test) {
@@ -192,10 +197,15 @@ const Parts = (() => {
       const range = (k, l, a, b) => { if (!(int(d[k]) && d[k] >= a && d[k] <= b)) err(`${l} must be a whole number from ${a} to ${b}.`); };
       const text = (k, l) => { if (!String(d[k] ?? '').trim()) warn(`${l} is still empty.`); };
       const own = (kind, k, l) => { if (!find(p, kind, k)) err(`${l}: "${k}" is not in this mod.`); };
-      const techs = (k, l) => (d[k] || []).forEach(t => { if (!t) err(`${l}: an empty line. Choose a technology or remove it.`); else if (t === d.Key) err(`${l}: a technology cannot need itself.`); else if (String(t).includes('.') ? !find(p, 'tech', t) : false) err(`${l}: "${t}" is not in this mod.`); else if (!String(t).includes('.') && !TECHS.includes(C.slug(t, ''))) warn(`${l}: this tool cannot check "${t}". Look for the name in the ALL tab of the Research window, because a wrong one stops the mod.`); });
+      const techs = (k, l) => (d[k] || []).forEach(t => {
+        const s = techState(p, t);
+        if (!t) err(`${l}: an empty line. Choose a technology or remove it.`); else if (t === d.Key) err(`${l}: a technology cannot need itself.`);
+        else if (s.kind === 'gone') err(`${l}: "${t}" is not in this mod.`); else if (s.kind === 'elsewhere') warn(`${l}: "${t}" is from another mod. This tool cannot check its spelling, and players need that mod too.`);
+        else if (s.kind === 'unknown') warn(`${l}: the game has no technology "${t}" that this tool knows. A wrong name stops all mods.${s.near ? ` Did you mean ${s.near.name}?` : ''}`);
+      });
       if (x.kind === 'interface') {
         for (const [k, l] of [['accent', 'Color of the game'], ['menuText', 'Color of the menu text']]) if (d[k] && !/^#[0-9a-f]{6}$/i.test(d[k])) err(`${l} must look like #27C2E8.`);
-        if (!interfaceFiles(p, d).length) warn('This changes nothing yet.'); continue;
+        if (!interfaceFiles(p, d).length) out.push({ lvl: 'info', msg: 'This changes nothing yet.', part: x.uid }); continue;
       }
       if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(d.Key || '')) err('The key must look like yourname.part, with small letters, digits and _.');
       else if (keys[d.Key] > 1) err(`Two parts have the key ${d.Key}.`); else if (names[pathOf(p, x).toLowerCase()] > 1) err('Two parts would get the same file. Change one of the keys.');
@@ -241,7 +251,7 @@ const Parts = (() => {
         const t = d.ModifierTypes || [], v = d.ModifierValues || []; if (t.length !== v.length) err('Every bonus needs a number.'); t.forEach((m, i) => { if (!has(BONUSES, m)) err(`"${m}" is not a bonus in the guide.`); else if (!int(v[i]) || !v[i]) err(`${BONUSES[m][0]} needs a number.`); }); Object.keys(TECH_MORE).filter(k => has(d, k)).forEach(k => { if (!int(d[k]) || d[k] <= 0) err(`${TECH_MORE[k][0]} needs a number above 0.`); });
         techs('Prerequisites', 'What must come first'); (d.UnlocksPlanetBuildings || []).forEach(k => own('building', k, 'Opens a building')); (d.UnlocksRareResources || []).forEach(k => { if (!has(RARE, k)) err(`"${k}" is not a rare resource.`); }); (d.UnlocksMegastructureTypes || []).forEach(k => { if (!has(MEGA, k)) err(`"${k}" is not a megastructure.`); });
         const m = {}; (d.EntityModifiers || []).forEach(e => { m[e.ModType] = e.ModValue; });
-        if (d.IsShipComponent) { one('ComponentSize', 'Size', SIZES); if (!(m.Weapon > 0 || m.Shield > 0 || m.Armor > 0)) err('The ship part needs a strength.'); if (has(m, 'Weapon')) { one('WeaponCategory', 'Kind of weapon', WEAPONS); range('WeaponRange', 'Range', 1, 1000); if (!(m.FireRate > 0)) err('Time between shots must be above 0.'); if (!d.FxLike) warn('Without the look of another weapon, yours gets a plain look.'); else if (!TECHS.includes(C.slug(d.FxLike, ''))) warn(`This tool cannot check the weapon "${d.FxLike}". A wrong name stops the mod.`); } }
+        if (d.IsShipComponent) { one('ComponentSize', 'Size', SIZES); if (!(m.Weapon > 0 || m.Shield > 0 || m.Armor > 0)) err('The ship part needs a strength.'); if (has(m, 'Weapon')) { one('WeaponCategory', 'Kind of weapon', WEAPONS); range('WeaponRange', 'Range', 1, 1000); if (!(m.FireRate > 0)) err('Time between shots must be above 0.'); if (!d.FxLike) warn('Without the look of another weapon, yours gets a plain look.'); else if (has(m, 'Weapon') && d.FxLike && ['unknown', 'gone'].includes(techState(p, d.FxLike).kind)) warn(`This tool does not know the weapon "${d.FxLike}". A wrong name stops all mods.`); } }
         if (d.IsRepeatable) range('MaxRepeats', 'How many times', 1, 1000);
         const mine = of(p, 'empire').some(e => (e.data.ExclusiveTechIds || []).includes(d.Key)); if (d.IsExclusive && !mine) err('Only for one empire: choose which one. Now nobody can research it.'); if (!d.IsExclusive && mine) err('An empire lists this technology as its own, but the technology is open to all.');
         if (!t.length && !d.IsShipComponent && !Object.keys(TECH_MORE).some(k => has(d, k)) && !['UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules'].some(k => d[k]?.length) && !d.GrantsTerraform && !d.GrantsFederation) warn('This technology gives nothing yet.');
@@ -263,5 +273,5 @@ const Parts = (() => {
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
   return { KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
-    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search };
+    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState };
 })();

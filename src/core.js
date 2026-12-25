@@ -128,8 +128,11 @@ const Core = (() => {
       return map;
     };
     const flags = []; p.events.forEach(e => flagUses(e.data, x => (x.type === 'set_flag' || (code && x.flag.startsWith(code + '_'))) && flags.push(x.flag)));
+    // Keys of empires, technologies and so on look like prefix.name. Keys from elsewhere stay.
+    const parts = {}, held = (p.parts || []).map(x => x.data.Key).filter(Boolean);
+    for (const k of [...held]) { const from = froms.find(x => k.startsWith(x + '.')); if (from && from !== to && !(k.startsWith(to + '.') && from.length <= to.length)) held.push(parts[k] = unique(to + k.slice(from.length), held)); }
     const mid = p.manifest.id || '', part = x => `com.${x.replace(/_/g, '-')}.`, old = froms.map(part).find(x => mid.startsWith(x));
-    return { prefix: to, modId: old ? part(to) + mid.slice(old.length) : mid,
+    return { prefix: to, modId: old ? part(to) + mid.slice(old.length) : mid, parts,
       events: rename(p.events.map(e => e.data.id)), flags: rename(flags), chains: rename(p.events.map(e => e.data.chain?.id)) };
   }
   const planUniqueIds = p => planPrefix(p, codedPrefix(p) || withCode(p.prefix));
@@ -747,7 +750,7 @@ const Core = (() => {
     if (!/^\d+\.\d+\.\d+$/.test(m.version || '')) err('The version must look like 1.0.0.', mod);
     if (!m.contentPath || !/^[\w-]+(\/[\w-]+)*$/.test(m.contentPath)) err('The content path must be a plain folder name, such as content.', mod);
     if (!/^[\w-]+$/.test(p.folder || '')) err('The mod folder may only use letters, digits, - and _.', mod);
-    if (!p.events.length && !(p.parts || []).length) warn('The mod has no events yet.', mod);
+    if (!p.events.length && !(p.parts || []).length) warn('The mod is empty. Add what you want to make.', mod);
     if (!p.percent && smallPercents(p.events)) warn('Approval and stability may be ten times too small. Open Mod details to choose.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
