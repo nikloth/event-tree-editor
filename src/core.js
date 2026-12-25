@@ -25,8 +25,9 @@ const Core = (() => {
     add_rare_resource: { label: 'Give rare resource', f: { resource: 'str', amount: 'num' }, def: { resource: 'DarkMatter', amount: 50 }, seen: 1 },
     gain_standing: { label: 'Other empires like you more', f: { opinion: 'str', value: 'num', duration_ticks: 'time' }, def: { opinion: 'GiftReceived', value: 20, duration_ticks: 7200 }, seen: 1 },
     add_site_marker: { label: 'Leave a marker at the place', f: { marker: 'flag', text: 'text' }, fixed: { on: 'site' }, def: { on: 'site', marker: '', text: '' }, seen: 1 },
-    // Part of the game's own crises. Shown when an event has it, but not offered for new ones.
-    crisis_response: { label: 'Answer to a galactic crisis', f: { scenario: 'int', response: 'int' }, seen: 1, own: 1 },
+    crisis_request: { label: 'Start a galactic crisis', f: { scenario: 'crisis' }, def: { scenario: '' } },
+    // Only works in the story of a crisis. Shown when an event has it, but not offered for others.
+    crisis_response: { label: 'Help against a galactic crisis', f: { scenario: 'crisis', response: 'reply' }, def: { scenario: '', response: 0 }, own: 1 },
   };
   /* Values the game's own events use. Others may exist, so a new one is a warning, not an error. */
   const VALUES = {
@@ -35,6 +36,8 @@ const Core = (() => {
     origin: { LostColony: 'Lost colony', SeededBiogenesis: 'Seeded biogenesis' },
     opinion: { GiftReceived: 'Gift received' }, resource: { DarkMatter: 'Dark matter' },
   };
+  /* What each answer to a crisis does. The game has the costs and effects built in. */
+  const REPLIES = { 0: '500 Energy for shared research', 1: '300 Alloy for shared engineering', 2: '300 Food for relief, colonies are safe for a year', 3: '200 Alloy to be left alone (Custodian Ultimatum only)', 4: 'Gain 500 Energy, the crisis gets worse (once, early)' };
   const CONDS = {
     is_ai_controlled: { label: 'Empire is run by the computer', f: {}, def: {} },
     tick_at_least: { label: 'Time passed is at least', f: { tick: 'time' }, def: { tick: YEAR } },
@@ -45,6 +48,7 @@ const Core = (() => {
     approval_at_least: { label: 'Approval is at least', f: { amount: 'pct' }, def: { amount: 500 } },
     planet_type_is: { label: 'Planet type is', f: { planet_type: 'str' }, def: { planet_type: 'Barren' }, seen: 1 },
     flags_at_least: { label: 'Empire has several of these flags', f: { count: 'num', flags: 'flags' }, def: { flags: [], count: 2 }, seen: 1 },
+    crisis_eligible: { label: 'A galactic crisis can start now', f: { scenario: 'crisis' }, def: { scenario: '' } },
     has_origin: { label: 'Empire has origin', f: { origin: 'str' }, def: { origin: 'LostColony' }, seen: 1 },
   };
   const SCOPES = {
@@ -53,13 +57,13 @@ const Core = (() => {
     colony_founded: 'When an empire founds a colony',
     first_contact: 'When an empire meets another',
     survey: 'When a science ship surveys a planet',
-    manual: 'Only when the game itself starts it',
+    manual: 'When a galactic crisis starts it',
   };
   const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending', research: 'Science ship', branch: 'Chance' };
   const REPEATS = { once_per_empire: 'Once per empire', repeatable: 'Can happen again', once_per_site: 'Once per planet' };
   const KNOWN = {
     event: ['schema_version', 'id', 'start', 'entry', 'chain', 'variables', 'targets', 'steps'],
-    entry: ['scope', 'site', 'unmarked', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
+    entry: ['scope', 'site', 'unmarked', 'chance', 'repeat', 'cooldown_ticks', 'trigger', 'faction_id'],
     chain: ['id', 'title', 'chapters', 'labels', 'hints'],
     choice: ['id', 'text', 'preview', 'ai_weight', 'costs', 'effects', 'next'],
     step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'timeout_ticks', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
@@ -404,6 +408,7 @@ const Core = (() => {
       case 'gain_standing': return `Standing +${e.value ?? '?'}`;
       case 'add_site_marker': return 'Map marker';
       case 'crisis_response': return 'Crisis answer';
+      case 'crisis_request': return 'Starts a crisis';
       default: return e.type || '?';
     }
   }
@@ -718,12 +723,14 @@ const Core = (() => {
       const d = has(defs, o.type) ? defs[o.type] : null;
       if (!d) return o.type ? warn(`${what}: this tool does not know "${o.type}". Test it in the game.`, at) : err(`${what} has no type.`, at);
       fields(o, ['type', ...Object.keys(d.f), ...Object.keys(d.fixed || {})], what, at); if (d.seen) seenUse.add(at.uid);
-      if (d.own) warn(`${what}: "${d.label}" belongs to the game's own crisis events. It may do nothing in an event of your own.`, at);
+      if (d.own && p.events.find(e => e.uid === at.uid)?.data.entry?.scope !== 'manual') warn(`${what}: "${d.label}" only works in the story of a crisis, which the crisis itself starts.`, at);
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
         if (t === 'pct' && !(posInt(o[k]) && o[k] <= 1000)) err(`${what}: ${k} must be between 0.1% and 100%.`, at);
         if (t === 'int' && !(Number.isInteger(o[k]) && o[k] >= 0)) err(`${what}: ${k} must be a whole number, 0 or more.`, at);
+        if (t === 'crisis' && !(posInt(o[k]) || (typeof o[k] === 'string' && o[k].trim()))) err(`${what}: write the Key of the crisis.`, at);
+        if (t === 'reply' && !has(REPLIES, String(o[k]))) err(`${what}: choose what the answer does.`, at);
         if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
         if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
         if (t === 'str') { if (!o[k]) err(`${what}: ${k.replace('_', ' ')} is missing.`, at); else if (!has(VALUES[k], o[k])) warn(`${what}: "${o[k]}" is not a ${k.replace('_', ' ')} this tool has seen in the game. Check the spelling, capital letters too.`, at); }
@@ -759,7 +766,8 @@ const Core = (() => {
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
         if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
-        if (en.scope === 'manual') { seenUse.add(uid); warn('Only the game itself can start this event. For an event of your own, choose something else under Checked.', at); }
+        if (en.scope === 'manual') warn(`Only a galactic crisis can start this event. Its scenario file must have the line "Story": "${ev.id}".${/^galaxy_crisis_/.test(ev.id) ? '' : ' The id should begin with galaxy_crisis_.'}`, at);
+        if (has(en, 'faction_id') && !posInt(en.faction_id)) err('The number of the empire must be a whole number above 0.', at);
         if (en.scope === 'survey' || en.site) {
           seenUse.add(uid);
           if (!ev.targets?.site) err('The event needs its place under "targets". Choose Checked again to add it.', at);
@@ -873,7 +881,7 @@ const Core = (() => {
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, REPLIES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
 })();

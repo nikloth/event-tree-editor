@@ -774,7 +774,7 @@
       const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, 'data-k': `n.${uid}.entry`, class: (mine && !many.size && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
         h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].i == null ? from[0].c.title || from[0].step : from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'manual' ? 'Started by the game' : en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope === 'survey' ? 'Science ship survey' : en.scope || '?'),
-        h('span.txt', null, `${en.scope === 'manual' ? 'Not in your control' : en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
+        h('span.txt', null, `${en.scope === 'manual' ? 'A crisis starts it' : en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step], isOn = mine && (many.size ? many.has(n.key) : sel.node === n.step && sel.choice === (n.choice ?? null));
     const fxOf = c => { const starts = C.linksFrom(P.events, uid, c); return [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => e.type !== 'roll_variable' && ( c.next || e.type !== 'set_flag' || !starts.some(x => C.wants(x.data).includes(e.flag)))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add_r|add_m|gain|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.wants(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.wants(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]); };
@@ -994,9 +994,12 @@
   }
   const resIn = (o, k, sci = true) => pick(o.resource, C.RES.filter(r => sci || r !== 'Science').map(r => [r, r]), v => edit(() => { o.resource = v; }), k, 'Resource');
   const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
-  const WORDS = { modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
+  const WORDS = { scenario: 'Key of the crisis', response: 'What it does', modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
   function param(o, p, t, k) {
     if (t === 'pct') return [h('input.num', { type: 'number', min: 0.1, max: 100, step: 'any', 'data-k': k + p, value: o[p] == null ? '' : o[p] / 10, 'aria-label': 'Percent', oninput: e => edit(() => { if (e.target.value === '') delete o[p]; else o[p] = Math.round(e.target.value * 10); }, { key: k + p, light: true }) }), h('span', null, '%'), has(C.EFFECTS, o.type) ? h('span.hint', { style: 'margin:0' }, 'Fades by a quarter every month.') : null];
+    // The game's own crises have a number, those of mods a Key.
+    if (t === 'crisis') return h('input.mono', { 'data-k': k + p, value: o[p] ?? '', placeholder: 'yourname.crisis', title: 'The line "Key" in the file of the crisis', 'aria-label': WORDS[p], spellcheck: 'false', oninput: e => edit(() => { const v = e.target.value.trim(); o[p] = /^\d+$/.test(v) ? Number(v) : v; }, { key: k + p, light: true }) });
+    if (t === 'reply') return pick(String(o[p] ?? ''), Object.entries(C.REPLIES), v => edit(() => { o[p] = Number(v); }), k + p, WORDS[p]);
     if (t === 'num' || t === 'int') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
     if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
     if (t === 'flags') return h('input.mono', { 'data-k': k + p, value: (o[p] || []).join(', '), 'aria-label': 'Flags', spellcheck: 'false', onchange: e => edit(() => { o[p] = [...new Set(e.target.value.split(/[\s,]+/).map(x => C.slug(x, '')).filter(Boolean))]; }) });
@@ -1014,7 +1017,7 @@
     return h('textarea.mono', { 'data-k': k, rows: 3, spellcheck: 'false', 'aria-label': 'JSON', value: JSON.stringify(value, null, 2),
       onchange: e => { try { const v = C.parseLoose(e.target.value); if (!isObj(v)) throw new Error('Write one { … } object'); edit(() => apply(v)); } catch (x) { toast('Not applied. ' + x.message, true); } } });
   }
-  const typeOpts = (defs, now) => [...Object.entries(defs).filter(([k, d]) => !d.own || k === now).map(([k, d]) => [k, d.label]), ['__raw', 'Other (write JSON)']];
+  const typeOpts = (defs, now) => [...Object.entries(defs).filter(([k, d]) => !d.own || k === now || curEv()?.data.entry?.scope === 'manual').map(([k, d]) => [k, d.label]), ['__raw', 'Other (write JSON)']];
   function typed(list, i, defs, k, what) {
     const o = list[i], d = has(defs, o.type) ? defs[o.type] : null;
     const type = v => edit(() => { list[i] = v === '__raw' ? { type: 'type_name' } : { type: v, ...clone(defs[v].def) }; });
@@ -1053,7 +1056,7 @@
     const e = curEv();
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
-    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.2 and events from the game itself. The game has the last word.'));
+    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.5 and events from the game itself. The game has the last word.'));
     if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose an event on the left to work on its story.' : 'You are changing the mod details. Make an event on the left when you are ready.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
@@ -1126,6 +1129,7 @@
     return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
       lab('Checked', pick(en.scope, Object.entries(C.SCOPES).filter(([v]) => v !== 'manual' || en.scope === v), v => edit(() => C.setScope(ev, v)), 'scope')),
       en.site || (en.scope === 'faction' && Object.values(ev.steps).some(s => s.kind === 'research')) ? lab('Place', pick(en.site || '', [['', 'No place'], ['galactic_core', 'The black hole at the heart of the galaxy']], v => edit(() => { if (v) en.site = v; else delete en.site; C.setScope(ev, en.scope); }), 'site')) : null,
+      en.scope === 'manual' ? null : lab('Only for one empire', h('input', { type: 'number', min: 1, step: 1, 'data-k': 'fid', placeholder: 'Every empire', value: en.faction_id ?? '', oninput: x => edit(() => { const v = Number(x.target.value); if (v) en.faction_id = v; else delete en.faction_id; }, { key: 'fid', light: true }) }), h('p.hint', null, 'Optional. The line FactionId in the file of that empire.')),
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
       lab('How often', pick(en.repeat || 'once_per_empire', Object.entries(C.REPEATS).filter(([v]) => v !== 'once_per_site' || en.scope === 'survey'), v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { if (v === 'once_per_site') en.repeat = v; else delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
       en.repeat === 'repeatable' ? [h('div.lbl', null, 'Wait between two starts'), h('div.line', null, timeIn(en, 'cooldown_ticks', 'cool'))] : null,
