@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="644144a770bf">
+<meta name="app-version" content="448b0c208a3d">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -836,6 +836,33 @@ const Examples = (() => {
           restored: { kind: 'end', title: 'Lights in the Dark', text: 'The station is back on the charts, and its lights can be seen from the shipping lanes.' },
           scrapped: { kind: 'end', title: 'Good Metal', text: 'The hull becomes plating for new ships. Families of the lost crew hear of it from the news.' },
           silence: { kind: 'end', title: 'Still Ready', text: 'The station keeps sending its one word. After a few weeks, nobody listens.' },
+        },
+      }],
+    },
+    {
+      key: 'expedition', name: 'Science expedition', about: 'Send a full team, send a small crew or stay home. How you prepare decides what comes back.',
+      shows: 'Two waits that lead to different results, a big reward for an early cost, and a risk that is told before the player picks it.',
+      events: [{
+        schema_version: 1, id: 'example_buried_archive', start: 'signal',
+        entry: { scope: 'faction', chance: 50, trigger: { type: 'all', children: [human, { type: 'tick_at_least', tick: 360 }] } },
+        steps: {
+          signal: { kind: 'choice', title: 'Signal Under the Ice', text: 'A research vessel of {faction_name} has picked up a signal from beneath the ice of a dead moon. It repeats every eleven hours, and it is not natural.', fallback: 'ignore', choices: [
+            { id: 'full_team', text: 'Send a full team with survey drones', preview: 'Costs 200 Energy. They return in half a year, well prepared.', costs: cost('Energy', 200), next: 'full_away' },
+            { id: 'small_crew', text: 'Send the small crew we have', preview: 'Free, but risky. They return in three months.', next: 'small_away' },
+            { id: 'ignore', text: 'Log it and move on', preview: 'Nothing happens.', next: 'logged' }] },
+          full_away: { kind: 'wait', ticks: 360, title: 'Expedition Under Way', text: 'The drones are mapping the ice.', next: 'archive' },
+          archive: { kind: 'choice', title: 'The Buried Archive', text: 'The drones found a safe way down. Below the ice lies an archive, older than any known empire, with its power still on.', fallback: 'study', choices: [
+            { id: 'study', text: 'Study it where it stands', preview: 'Gain 1000 Science.', effects: [gain('Science', 1000)], next: 'studied' },
+            { id: 'strip', text: 'Bring the hull home', preview: 'Gain 400 Alloy. Approval falls by 5.', effects: [gain('Alloy', 400), { type: 'decrease_approval', amount: 5 }], next: 'stripped' }] },
+          small_away: { kind: 'wait', ticks: 180, title: 'Expedition Under Way', text: 'The crew reports thin ice.', next: 'trapped' },
+          trapped: { kind: 'choice', title: 'Trapped Below', text: 'Without drones, the crew did not see the crack in time. The ice has closed above them, and they have air for a few weeks.', fallback: 'abandon', choices: [
+            { id: 'rescue', text: 'Launch a rescue', preview: 'Costs 300 Energy. Gain 300 Science from their notes.', costs: cost('Energy', 300), effects: [gain('Science', 300)], next: 'rescued' },
+            { id: 'abandon', text: 'It is too dangerous', preview: 'Approval falls by 15.', effects: [{ type: 'decrease_approval', amount: 15 }], next: 'lost' }] },
+          studied: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.' },
+          stripped: { kind: 'end', title: 'Silence on the Moon', text: 'The hull is stronger than anything our yards can make. The signal has stopped.' },
+          rescued: { kind: 'end', title: 'Everyone Home', text: 'The crew is safe, and their notes describe a door in the ice. Nobody has volunteered to go back yet.' },
+          lost: { kind: 'end', title: 'Eleven Names', text: 'The names of the crew are read aloud in the capital. The signal still repeats, every eleven hours.' },
+          logged: { kind: 'end', title: 'A Line in the Log', text: 'The vessel flies on. The signal becomes one line in a very long report.' },
         },
       }],
     },

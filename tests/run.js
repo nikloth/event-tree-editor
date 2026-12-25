@@ -21,7 +21,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); });
 
   await ok('core: the examples have no errors and survive export unchanged', async () => {
-    const evs = [example('decision'), example('branching'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i))];
+    const evs = [example('decision'), example('branching'), example('expedition'), example('chain'), example('chain', 1), ...[0, 1, 2].map(i => example('sequels', i))];
     const r = await p.evaluate(([evs, m]) => ({ v: Core.validate({ manifest: m, folder: 'traders-event', events: evs.map((data, i) => ({ uid: 'u' + i, data })) }), out: evs.map(Core.cleanEvent) }), [evs, manifest]);
     assert.deepEqual(r.v.filter(x => x.lvl === 'error'), []); assert.deepEqual(r.out, evs);
   });
@@ -276,6 +276,14 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Examples').click(); await btn('One decision', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /One decision/.test(document.querySelector('.proj').textContent)); await btn('Play event').click();
     await p.getByText('Simulated empire name in the preview').click(); assert.equal(await p.locator('#panel').getByLabel('Planet').count(), 0); await shot('names'); await p.locator('#panel').getByLabel('Empire').fill('The Long Name League'); await p.keyboard.press('Tab'); assert.match(await p.locator('#panel').innerText(), /The Long Name League/);
     const e = await json(); assert.ok(JSON.stringify(e).includes('{faction_name}') && !JSON.stringify(e).includes('Long Name')); await btn('Edit').click(); await p.locator('[data-node="s:found"]').click(); await p.getByLabel('Text', { exact: true }).fill('No names.'); await btn('Play event').click(); assert.ok(!JSON.stringify(await json()).includes('{faction_name}'), JSON.stringify(await json())); await btn('Play event').click(); assert.equal(await p.getByText('in the preview').count(), 0);
+  });
+  await ok('the science expedition plays through to all five endings', async () => {
+    await btn('Examples').click(); await shot('examples'); await btn('Science expedition', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /Science expedition/.test(document.querySelector('.proj').textContent)); await btn('Fit').click(); await shot('expedition'); await btn('Play event').click();
+    for (const [path, end, tot] of [[['full team', 'Study it'], 'Eleven Hours', /Energy −200[^]*Science \+1000/], [['full team', 'Bring the hull'], 'Silence on the Moon', /Alloy \+400/], [['small crew', 'rescue'], 'Everyone Home', /Energy −300[^]*Science \+300/], [['small crew', 'too dangerous'], 'Eleven Names', /−15/], [['Log it'], 'A Line in the Log', /No gain or loss/]]) {
+      for (const [i, a] of path.entries()) { if (i) await p.locator('.ga button').first().click(); await p.locator('.ga button', { hasText: a }).click(); }
+      assert.equal(await p.locator('.gt').innerText(), end); assert.match(await p.locator('#panel').innerText(), tot); await btn('Start over').click();
+    }
+    await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
   });
   await ok('make the ids of an older mod unique, and undo it', async () => {
     const dir = path.join(tmp, 'older'), ev = path.join(dir, 'content/Definitions/Events'); fs.mkdirSync(ev, { recursive: true }); fs.writeFileSync(path.join(dir, 'orion.mod.json'), JSON.stringify({ ...manifest, id: 'com.example.older', name: 'Older Mod', author: 'Example' }));
