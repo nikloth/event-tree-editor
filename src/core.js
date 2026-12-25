@@ -297,6 +297,64 @@ const Core = (() => {
     fixPlace(ev);
   }
 
+  /* ---- copy, paste and delete several at once ---- */
+  const stepsAfter = (ev, n) => { const seen = [], go = x => { if (seen.includes(x) || !has(ev.steps, x)) return; seen.push(x); nextsOf(ev.steps[x]).forEach(go); }; go(n); return seen; };
+  const copySteps = (ev, names) => ({ steps: Object.fromEntries(names.map(n => [n, clone(ev.steps[n])])), months: Object.fromEntries(names.filter(n => ev.steps[n].kind === 'research').map(n => { const m = monthsOf(ev, ev.steps[n]); return [n, [m?.min || 2, m?.max || 3]]; })) });
+  /* Links between the copied steps lead to the copies. Other links stay in the same event, and are dropped in another one. Returns old name -> new name. */
+  function pasteSteps(ev, copied, same) {
+    const old = Object.keys(ev.steps), taken = [...old], map = {};
+    for (const n of Object.keys(copied.steps)) { map[n] = old.includes(n) ? unique(slug(n.replace(/_copy(_\d+)?$/, '') + '_copy'), taken) : n; taken.push(map[n]); }
+    for (const [n, m] of Object.entries(map)) {
+      const s = ev.steps[m] = clone(copied.steps[n]); delete s.chapter; delete s.months_from;
+      if (s.effects) { s.effects = s.effects.filter(e => e.type !== 'roll_variable'); if (!s.effects.length) delete s.effects; }
+      visitNext(s, (x, o, f) => { if (has(map, x)) o[f] = map[x]; else if (!same || !old.includes(x)) delete o[f]; });
+      if (copied.months[n]) setMonths(ev, m, ...copied.months[n]);
+    }
+    return map;
+  }
+  /* The first step stays: an event cannot be without it. */
+  function dropSteps(ev, names) {
+    const gone = names.filter(n => n !== ev.start && has(ev.steps, n)), vars = gone.map(n => ev.steps[n].months_from);
+    gone.forEach(n => delete ev.steps[n]); visitNext(ev.steps, (x, o, f) => { if (gone.includes(x)) delete o[f]; }); vars.forEach(v => dropMonths(ev, v));
+    return gone.length;
+  }
+  function dropAnswers(s, list) {
+    s.choices = s.choices.filter((c, i) => !list.includes(i));
+    if (!s.choices.some(c => c.id === s.fallback)) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; }
+  }
+  /* New ids for copied events. Flags that only link the copied events with each other get new names too, so a copied chain does not mix with the first one. */
+  function copyEvents(events, p, from) {
+    const list = events.map(e => ({ uid: uid(), data: clone(e.data), auto: true })), here = from === p.id;
+    if (!here && events[0]?.prefix !== p.prefix) { const q = { prefix: events[0]?.prefix || '', manifest: {}, events: list }; applyUniqueIds(q, planPrefix(q, p.prefix)); }
+    const rest = here ? p.events.filter(e => !events.some(x => x.uid === e.uid)) : [], used = new Set(allFlags(p.events)), set = new Set(), read = new Set(), other = new Set();
+    list.forEach(e => flagUses(e.data, x => (x.type === 'set_flag' ? set : read).add(x.flag))); rest.forEach(e => flagUses(e.data, x => other.add(x.flag)));
+    const flags = {}, chains = {}, ids = p.events.map(e => e.data.id), chainIds = p.events.map(e => e.data.chain?.id).filter(Boolean);
+    const fresh = (x, taken) => { const n = taken.includes(x) ? unique(slug(x + '_copy'), taken) : x; taken.push(n); return n; };
+    const names = [...used]; for (const f of set) if (read.has(f) && !other.has(f)) flags[f] = fresh(f, names);
+    for (const c of new Set(list.map(e => e.data.chain?.id).filter(Boolean))) if (!here || (list.filter(e => e.data.chain?.id === c).length > 1 && !rest.some(e => e.data.chain?.id === c))) chains[c] = fresh(c, chainIds);
+    for (const { data } of list) {
+      data.id = fresh(data.id, ids);
+      const c = data.chain; if (c && has(chains, c.id) && chains[c.id] !== c.id) { c.id = chains[c.id]; c.title = `${c.title || c.id} (copy)`; }
+      flagUses(data, x => { if (has(flags, x.flag)) x.flag = flags[x.flag]; });
+    }
+    return list;
+  }
+  /* What a search finds: events, steps, answers and flags. */
+  function search(events, q) {
+    const out = [], words = q.toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return out;
+    const hit = (...l) => { const t = l.filter(x => typeof x === 'string').join(' \n ').toLowerCase(); return words.every(w => t.includes(w)); };
+    const fl = o => (o.effects || []).map(e => e.flag);
+    for (const { uid, data } of events) {
+      const t = evTitle(data);
+      if (hit(t, data.id, data.chain?.title, ...allFlags([{ data: { entry: data.entry, steps: {} } }]))) out.push({ uid, node: 'entry', choice: null, text: t, where: data.id });
+      for (const [n, s] of Object.entries(data.steps)) {
+        if (hit(s.title, s.text, n, ...fl(s))) out.push({ uid, node: n, choice: null, text: s.title || n, where: `${KINDS[s.kind] || s.kind} in ${t}` });
+        (s.choices || []).forEach((c, i) => { if (hit(c.text, c.preview, c.id, ...fl(c))) out.push({ uid, node: n, choice: i, text: c.text || c.id, where: `Answer in ${t}` }); });
+      }
+    }
+    return out;
+  }
+
   /* All chapters an event tells: the one it opens in, and any a later step moves on to. */
   const chaptersOf = ev => [...new Set([chapterOf(ev), ...Object.values(ev.steps).map(s => s.chapter).filter(posInt)])].sort((a, b) => a - b);
   const evTitle = ev => ev.steps[ev.start]?.title || ev.id || 'Untitled event';
@@ -754,6 +812,6 @@ const Core = (() => {
   }
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

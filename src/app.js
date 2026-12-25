@@ -18,7 +18,11 @@
     return el;
   }
   let toastT;
-  function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; clearTimeout(toastT); toastT = setTimeout(() => { t.textContent = ''; }, bad ? 7000 : 3500); }
+  function toast(msg, bad, back) {
+    const t = $('#toast'); t.replaceChildren(msg); t.className = bad ? 'bad' : ''; clearTimeout(toastT);
+    if (back) t.append(' ', h('button', { 'aria-label': 'Undo this', onclick: () => { t.replaceChildren(); travel(undo, redo); } }, 'Undo'));
+    toastT = setTimeout(() => t.replaceChildren(), back ? 9000 : bad ? 7000 : 3500);
+  }
   const when = t => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   const clock = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -47,6 +51,9 @@
   let undo = [], redo = [], lastKey = null, lastAt = 0;
   let saveT = null, saveState = '', saveBad = false, fileAt = 0, fileDirty = true, lastSnap = 0, blocked = false;
 
+  /* Several boxes of the event sel.uid, by their data-node, or several events. Empty when only one thing is selected. */
+  let many = new Set(), manyEv = new Set(), picking = false, clip = null, anchor = null;
+  const dropMany = () => { many = new Set(); manyEv = new Set(); };
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
   const freeze = () => { const { preview, ...rest } = P; return { json: JSON.stringify(rest), preview, sel: { ...sel } }; };
 
@@ -58,6 +65,7 @@
     fn(); changed(); light ? renderLight() : render();
   }
   function changed() {
+    $('#toast button')?.remove(); // it would undo this change, not the one it was made for
     P.updated = Date.now(); fileDirty = true;
     if (play) play = null; lit = null;
     clearTimeout(saveT); saveT = setTimeout(autosave, 400);
@@ -66,7 +74,7 @@
   function travel(from, to) {
     if (!from.length) return;
     to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; changed(); render();
+    P = { ...JSON.parse(s.json), preview: s.preview, rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
@@ -227,7 +235,7 @@
     if (saveT) await autosave();
     if (stored) await adoptNewEvents(p).catch(() => {});
     P = p; if (!stored) P.rev = 0;
-    undo = []; redo = []; lastKey = null; play = lit = null; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
+    undo = []; redo = []; lastKey = null; play = lit = null; dropMany(); picking = false; $('#find').value = ''; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
     const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
     try { localStorage.setItem('orion-last', P.id); } catch {}
     status(stored ? 'Autosave on' : 'Saving…');
@@ -281,7 +289,7 @@
       h('table.tbl', null, list.map(s => h('tr', null,
         h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${s.data.events.length} event${s.data.events.length === 1 ? '' : 's'}`)),
         h('td', { style: 'text-align:right' },
-          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored. Undo brings the newer version back.'); } }, 'Restore'), ' ',
+          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
@@ -506,6 +514,7 @@
   function selectFirst() { const f = P.events[0]; sel = f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null }; }
   function select(uid, node, choice = null) {
     const e = P.events.find(x => x.uid === uid); if (!e) return;
+    dropMany(); anchor = uid;
     if (node !== 'entry' && !has(e.data.steps, node)) node = has(e.data.steps, sel.node) ? sel.node : 'entry';
     const switched = uid !== sel.uid || sel.view === 'mod';
     if (uid !== sel.uid) { play = null; lit = null; }
@@ -527,16 +536,21 @@
   function render() {
     // A field commits on blur, which is in the middle of a click elsewhere. Wait, or the click is lost.
     if (pointer) { pending = true; return; }
-    const act = document.activeElement, key = act?.dataset?.k, pos = act?.selectionStart, end = act?.selectionEnd, pn = $('#panel'), top = pn.scrollTop, same = pn.dataset.at;
+    const act = document.activeElement, key = act?.dataset?.k, pos = act?.selectionStart, end = act?.selectionEnd, pn = $('#panel'), top = pn.scrollTop, same = pn.dataset.at, inTree = !!act?.closest?.('#view');
+    if (P && many.size) { const st = curEv()?.data.steps || {}; many = new Set([...many].filter(k => { const b = boxOf(k); return has(st, b.step) && (b.i == null || st[b.step].choices?.[b.i]); })); }
+    if (P) manyEv = new Set([...manyEv].filter(u => P.events.some(e => e.uid === u)));
+    $('#find').hidden = !P;
     renderTop(); 
     if (P && sel.uid && !curEv()) selectFirst();
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
     renderLight(true); renderPanel(); reveal();
     pn.dataset.at = [P?.id, sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
     if (key) { const e = document.querySelector(`[data-k="${CSS.escape(key)}"]`); if (e) { e.focus({ preventScroll: true }); try { if (pos != null) e.setSelectionRange(pos, end); } catch {} } }
+    // Drawing replaces the boxes, so give the keyboard its place back.
+    if (inTree && !$('#view').contains(document.activeElement)) document.querySelector('.node.sel')?.focus({ preventScroll: true });
   }
   function renderLight(full) {
-    if (!P) { $('#side').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
+    if (!P) { $('#events').replaceChildren(); $('#bar').replaceChildren(); $('#tabs').replaceChildren(); return welcome(); }
     problems = C.validate(P);
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
@@ -548,9 +562,9 @@
     $('#top').replaceChildren(
       h('button', { onclick: projectsDialog }, 'Mods'), h('button', { onclick: examplesDialog }, 'Examples'),
       ...(P ? [
-        h('span.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()), ...upd,
-        h('button', { 'data-u': 'u', title: 'Undo (Ctrl+Z)', disabled: !undo.length, onclick: () => travel(undo, redo) }, 'Undo'),
-        h('button', { 'data-u': 'r', title: 'Redo (Ctrl+Y)', disabled: !redo.length, onclick: () => travel(redo, undo) }, 'Redo'),
+        h('h1.proj', null, P.manifest.name || P.folder), h('span.status', { class: saveBad ? 'bad' : '' }, statusText()), ...upd,
+        h('button', { 'data-u': 'u', 'data-k': 'undo', title: 'Undo (Ctrl+Z)', disabled: !undo.length, onclick: () => travel(undo, redo) }, 'Undo'),
+        h('button', { 'data-u': 'r', 'data-k': 'redo', title: 'Redo (Ctrl+Y)', disabled: !redo.length, onclick: () => travel(redo, undo) }, 'Redo'),
         h('button', { onclick: importMenu }, 'Import'),
         h('button', { onclick: backupsDialog }, 'Backups'),
         h('button', { title: 'Save a project file on your computer (Ctrl+S). Shift-click to choose a new file.', onclick: e => saveFile(e.shiftKey) }, 'Save file'),
@@ -561,22 +575,27 @@
       h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'Event JSON files are added to this mod. A project file or a mod ZIP opens as its own mod.')),
       h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with its events.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
   }
-  const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. ', h('button.link', { onclick: licenseDialog }, 'About and license'));
+  const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
     const d = dialog('About and license', h('div', null, h('p', null, "This tool was made entirely with Claude, Anthropic's AI. The author just sat back and ate popcorn whilst prompting."), h('p', null, 'Mods you make with this tool are yours. You can copy the built-in examples into your own mods without credit.'), h('p', null, 'The tool itself is free to use, change and share under the MIT license:'),
       h('p.hint', { style: 'white-space:pre-wrap' }, $('#license').textContent.trim())), [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   function welcome() {
     $('#view').className = 'form'; $('#panel').replaceChildren();
-    $('#view').replaceChildren(h('div', null, h('h2', null, 'Event Tree Editor'), h('p', null, 'Write events as a branching tree, try them out, and export a mod that ORION can load.'),
+    $('#view').replaceChildren(h('div', null, h('h1', null, 'Event Tree Editor'), h('p', null, 'Write events as a branching tree, try them out, and export a mod that ORION can load.'),
       h('div.row', null, h('button.primary', { onclick: newProject }, 'New event mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
   }
   function renderSide() {
-    const it = (on, fn, a, b, badge) => h('button.item', { class: on ? 'on' : '', onclick: fn }, a, h('small', null, h('span', null, b), badge));
+    const it = (on, fn, a, b, badge, x) => h('button.item', { class: on ? 'on' : '', 'aria-current': on ? 'true' : null, onclick: fn, ...x }, a, h('small', null, h('span', null, b), badge));
     const badge = f => { const l = problems.filter(f), e = l.filter(p => p.lvl === 'error').length, w = l.filter(p => p.lvl === 'warn').length; return e ? h('span.badge', null, `${e} to fix`) : w ? h('span.badge.w', null, `${w} to check`) : null; };
-    const evItem = e => it(sel.uid === e.uid && sel.view !== 'mod', () => select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid));
+    const evItem = e => it(manyEv.size ? manyEv.has(e.uid) : sel.uid === e.uid && sel.view !== 'mod', x => pickEvent(x, e.uid) || select(e.uid, 'entry'), C.evTitle(e.data), e.data.chain ? chapterText(e.data) : e.data.id, badge(p => p.uid === e.uid), { 'data-ev': e.uid, 'data-k': 'ev.' + e.uid });
     const loose = P.events.filter(e => !e.data.chain);
-    $('#side').replaceChildren(
+    const q = $('#find').value.trim();
+    if (q) {
+      const found = C.search(P.events, q), max = 60;
+      return $('#events').replaceChildren(h('p.hint', { role: 'status' }, found.length ? `${found.length} found` : 'Nothing found.'), ...found.slice(0, max).map((x, i) => it(sel.uid === x.uid && sel.node === x.node && sel.choice === x.choice, () => select(x.uid, x.node, x.choice), x.text, x.where, null, { 'data-k': 'found.' + i })), ...(found.length > max ? [h('p.hint', null, 'Type more to see the rest.')] : []));
+    }
+    $('#events').replaceChildren(
       it(sel.view === 'mod', () => { sel = { ...sel, view: 'mod' }; render(); }, 'Mod details', `Version ${P.manifest.version || '?'}`, badge(p => p.mod)),
       h('div', { style: 'margin:10px 0' }, h('button.primary', { style: 'width:100%', onclick: newEvent }, '+ New event')),
       ...chains().map(c => {
@@ -597,9 +616,10 @@
       ...P.events.filter(e => e.data.chain && !e.data.chain.id).map(evItem), unofficial());
   }
   function renderTabs() {
+    $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
     const n = problems.filter(p => p.lvl !== 'info').length;
     $('#tabs').replaceChildren(...[['edit', 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].map(([k, l]) =>
-      h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
+      h('button', { role: 'tab', id: 'tab-' + k, 'data-k': 'tab.' + k, 'aria-selected': String(tab === k), 'aria-controls': 'panel', tabindex: tab === k ? 0 : -1, class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
 
   /* ================= drawing: tree ================= */
@@ -639,13 +659,15 @@
     if (sel.view === 'chain' && !chain) sel.view = 'event';
     const sorted = () => { const seen = new Set(); return P.events.flatMap(e => { const id = e.data.chain?.id; if (!id) return [e]; if (seen.has(id)) return []; seen.add(id); return chainEvents(id); }); };
     const all = sel.view !== 'event', list = sel.view === 'all' ? sorted() : sel.view === 'chain' ? chainEvents(chain.id) : [cur].filter(Boolean);
-    const viewBtn = (id, label) => h('button', { class: sel.view === id ? 'on' : '', onclick: () => { sel.view = id; render(); fit(); } }, label);
+    const viewBtn = (id, label) => h('button', { 'data-k': 'view.' + id, 'aria-pressed': String(sel.view === id), class: sel.view === id ? 'on' : '', onclick: () => { sel.view = id; render(); fit(); } }, label);
     v.className = '';
-    $('#bar').replaceChildren(
+    $('#bar').replaceChildren(...[
       h('div.seg', null, viewBtn('event', 'This event'), chain ? viewBtn('chain', 'Whole chain') : null, viewBtn('all', 'All events')),
       h('div.seg', null, h('button', { 'aria-label': 'Zoom out', onclick: () => setZoom(zoom / 1.2) }, '−'), h('button', { onclick: fit }, 'Fit'), h('button', { 'aria-label': 'Zoom in', onclick: () => setZoom(zoom * 1.2) }, '+')),
+      h('button.pickmode', { 'data-k': 'picking', 'aria-pressed': String(picking), class: picking ? 'on' : '', title: 'Click boxes or drag around them. Without this button: Ctrl+click, or Shift+drag.', onclick: () => { picking = !picking; if (!picking) dropMany(); render(); } }, picking ? 'Done selecting' : 'Select several'),
+      clip ? h('button', { 'data-k': 'paste', title: 'Ctrl+V', onclick: paste }, `Paste ${clipText()}`) : null,
       h('div.legend', null, Object.entries(C.KINDS).map(([k, l]) => h('span.k-' + k, null, h('i'), l))),
-      ...(chain ? [h('div.chapters', null, h('b', null, chain.title || chain.id), chainEvents(chain.id).map(e => h('button', { class: e.uid === sel.uid ? 'on' : '', onclick: () => select(e.uid, 'entry') }, h('span.chno', null, C.chaptersOf(e.data).join(', ')), C.evTitle(e.data))))] : []));
+      ...(chain ? [h('div.chapters', null, h('b', null, chain.title || chain.id), chainEvents(chain.id).map(e => h('button', { class: e.uid === sel.uid ? 'on' : '', onclick: () => select(e.uid, 'entry') }, h('span.chno', null, C.chaptersOf(e.data).join(', ')), C.evTitle(e.data))))] : [])].filter(Boolean));
     const stage = h('div', { id: 'stage' }), NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
     stage.append(svg);
     const at = {}, y0 = all ? 84 : 24, HEAD = 58; let left = 24, height = 0;
@@ -695,6 +717,7 @@
     // Boxes in the tree are narrow, so a title there stands without the words before it.
     return h('span.out', { class: t.cls, title: [t.text, t.why].filter(Boolean).join('. ') }, short && t.cls === 'starts' ? t.text.replace(/Goes on to (?=“)/, '') : t.text);
   };
+  const stepTitle = (ev, n) => { const s = ev.steps[n]; return s.title || (s.kind === 'branch' ? (s.weighted ? 'Chance decides' : 'Depends on the empire') : n); };
   const monthsText = (ev, s) => { const m = C.monthsOf(ev, s); return !m ? '? months' : m.min === m.max ? C.time(m.min * C.MONTH) : `${m.min ?? '?'}–${m.max ?? '?'} months`; };
   function nodeEls(uid, ev, n, path, outs) {
     const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
@@ -703,22 +726,22 @@
     const plus = (x, y, title, fn) => h('button.plus', { style: `left:${x - 12}px;top:${y - 12}px`, 'aria-label': title, onclick: () => { sel.uid = uid; fn(); } }, '+');
     if (n.entry) {
       const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
-      return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
+      return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, 'data-k': `n.${uid}.entry`, class: (mine && !many.size && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
         h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].i == null ? from[0].c.title || from[0].step : from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope === 'survey' ? 'Science ship survey' : en.scope || '?'),
         h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
-    const s = ev.steps[n.step];
+    const s = ev.steps[n.step], isOn = mine && (many.size ? many.has(n.key) : sel.node === n.step && sel.choice === (n.choice ?? null));
     const fxOf = c => { const starts = C.linksFrom(P.events, uid, c); return [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => e.type !== 'roll_variable' && ( c.next || e.type !== 'set_flag' || !starts.some(x => C.wants(x.data).includes(e.flag)))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add_r|add_m|gain|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.wants(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.wants(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]); };
     if (n.choice != null) {
       const c = s.choices[n.choice], fx = fxOf(c);
-      const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
+      const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, 'data-k': `n.${uid}.${n.key}`, 'aria-pressed': String(isOn), title: c.text, class: (isOn ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: x => pickBox(x, uid, n.key) || select(uid, n.step, n.choice) },
         h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect'), c.next ? null : outcomeEl(outs[n.key], ev, true))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
       return out;
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
-    const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
-      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.kind === 'research' ? h('span', null, monthsText(ev, s)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || (s.kind === 'branch' ? (s.weighted ? 'Chance decides' : 'Depends on the empire') : n.step)), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, fxOf(s).length ? fxOf(s) : s.kind === 'branch' ? C.waysOf(ev, s).map(([x, w]) => `${w.replace(' chance', '')}: ${ev.steps[x]?.title || x}`).join(', ') : s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
+    const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, 'data-k': `n.${uid}.${n.key}`, 'aria-pressed': String(isOn), title: s.text || '', class: (isOn ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: x => pickBox(x, uid, n.key) || select(uid, n.step) },
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.kind === 'research' ? h('span', null, monthsText(ev, s)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, stepTitle(ev, n.step)), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, fxOf(s).length ? fxOf(s) : s.kind === 'branch' ? C.waysOf(ev, s).map(([x, w]) => `${w.replace(' chance', '')}: ${ev.steps[x]?.title || x}`).join(', ') : s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
     if (['action', 'wait', 'research'].includes(s.kind) && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
     return out;
@@ -732,7 +755,7 @@
   function setZoom(z, quiet) {
     const w = $('#world'), v = $('#view'); if (!w) return;
     const old = zoom, cx = (v.scrollLeft + v.clientWidth / 2) / old, cy = (v.scrollTop + v.clientHeight / 2) / old;
-    zoom = Math.min(2, Math.max(.2, z)); $('#stage').style.transform = `scale(${zoom})`;
+    zoom = Math.min(2, Math.max(.2, z)); $('#stage').style.transform = `scale(${zoom})`; $('#stage').style.setProperty('--plus', Math.min(1.6, Math.max(1, 1 / zoom))); // the + stays big enough to hit
     w.style.width = w.dataset.w * zoom + 'px'; w.style.height = w.dataset.h * zoom + 'px';
     if (!quiet) { v.scrollLeft = cx * zoom - v.clientWidth / 2; v.scrollTop = cy * zoom - v.clientHeight / 2; }
   }
@@ -754,11 +777,151 @@
   view.addEventListener('wheel', e => { if (e.ctrlKey && $('#world')) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
   view.addEventListener('pointerdown', e => {
     if (e.button || e.target.closest('button') || view.classList.contains('form') || e.offsetX > view.clientWidth && e.target === view) return;
+    if (picking || e.shiftKey) return dragBox(e);
+    const x0 = e.clientX, y0 = e.clientY;
     const x = e.clientX + view.scrollLeft, y = e.clientY + view.scrollTop; view.classList.add('pan');
     const mv = m => { view.scrollLeft = x - m.clientX; view.scrollTop = y - m.clientY; };
-    const up = () => { view.classList.remove('pan'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+    const up = m => { if (many.size && m.type === 'pointerup' && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) { dropMany(); render(); }
+      view.classList.remove('pan'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   });
+
+  /* ================= several at once ================= */
+  const boxOf = k => { if (k[0] === 's') return { step: k.slice(2), i: null }; const at = k.lastIndexOf(':'); return { step: k.slice(2, at), i: +k.slice(at + 1) }; };
+  const oneBox = () => sel.view === 'mod' || sel.node === 'entry' || !sel.node ? null : sel.choice == null ? 's:' + sel.node : `c:${sel.node}:${sel.choice}`;
+  /* What a command works on: the marked boxes, or else the selected one. Answers of a marked step go with their step. */
+  function marked() {
+    const one = oneBox(), l = [...(many.size ? many : one ? [one] : [])].map(boxOf), steps = l.filter(b => b.i == null).map(b => b.step);
+    return { steps, answers: l.filter(b => b.i != null && !steps.includes(b.step)) };
+  }
+  const markedEv = () => manyEv.size ? P.events.filter(e => manyEv.has(e.uid)) : [];
+  const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const said = ({ steps, answers }) => [steps.length ? count(steps.length, 'step') : '', answers.length ? count(answers.length, 'answer') : ''].filter(Boolean).join(' and ');
+  const clipText = () => clip.events ? count(clip.events.length, 'event') : clip.steps ? count(Object.keys(clip.steps.steps).length, 'step') : count(clip.answers.length, 'answer');
+  function mark(uid, keys, add) {
+    if (uid !== sel.uid) { sel = { ...sel, uid, node: 'entry', choice: null }; many = new Set(); }
+    if (!add) many = new Set(); manyEv = new Set(); keys.forEach(k => many.add(k)); play = lit = null; tab = 'edit'; render();
+  }
+  /* A click with Ctrl, Cmd or Shift, or in select mode, adds or removes a box. Returns true when it did. */
+  function pickBox(x, uid, k) {
+    if (!(picking || x.ctrlKey || x.metaKey || x.shiftKey)) return false;
+    if (uid !== sel.uid && many.size) { toast('Select boxes in one event at a time. To select whole events, use the list on the left.'); return true; }
+    if (!many.size && !picking && uid === sel.uid && oneBox() && oneBox() !== k) many.add(oneBox());
+    if (many.has(k)) { many.delete(k); if (!picking && many.size === 1) { const b = boxOf([...many][0]); select(uid, b.step, b.i); } else mark(uid, [], true); }
+    else mark(uid, [k], true);
+    return true;
+  }
+  function pickEvent(x, uid) {
+    if (!(x.ctrlKey || x.metaKey || x.shiftKey)) return false;
+    const l = [...document.querySelectorAll('#side [data-ev]')].map(b => b.dataset.ev), from = l.indexOf(anchor ?? sel.uid), to = l.indexOf(uid);
+    if (!manyEv.size && sel.view !== 'mod' && sel.uid) manyEv.add(sel.uid);
+    if (x.shiftKey && from >= 0) l.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(u => manyEv.add(u));
+    else { if (manyEv.has(uid)) manyEv.delete(uid); else manyEv.add(uid); anchor = uid; }
+    many = new Set(); play = lit = null; tab = 'edit'; if (manyEv.size === 1) select([...manyEv][0], 'entry'); else render();
+    return true;
+  }
+  function dragBox(e) {
+    e.preventDefault(); const frame = h('div.marq'); document.body.append(frame); let r = null;
+    const mv = m => { r = { l: Math.min(e.clientX, m.clientX), t: Math.min(e.clientY, m.clientY), r: Math.max(e.clientX, m.clientX), b: Math.max(e.clientY, m.clientY) }; frame.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.r - r.l}px;height:${r.b - r.t}px`; };
+    const up = m => {
+      frame.remove(); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      if (m.type !== 'pointerup') return;
+      mv(m); // the last bit of the movement can be missing
+      if (!r || (r.r - r.l < 4 && r.b - r.t < 4)) { dropMany(); return render(); }
+      const hits = [...view.querySelectorAll('.node:not(.entry)')].filter(n => { const a = n.getBoundingClientRect(); return a.left < r.r && a.right > r.l && a.top < r.b && a.bottom > r.t; });
+      const uid = hits.some(n => n.dataset.uid === sel.uid) ? sel.uid : hits[0]?.dataset.uid; if (uid) mark(uid, hits.filter(n => n.dataset.uid === uid).map(n => n.dataset.node), true);
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  function copyMarked() {
+    const evs = markedEv(), ev = curEv()?.data, m = marked();
+    if (evs.length || (!many.size && sel.node === 'entry' && ev && sel.view !== 'mod')) clip = { from: P.id, events: clone((evs.length ? evs : [curEv()]).map(e => ({ uid: e.uid, data: e.data, prefix: P.prefix }))) };
+    else if (m.steps.length) clip = { from: P.id, uid: sel.uid, steps: C.copySteps(ev, m.steps) };
+    else if (m.answers.length) clip = { from: P.id, uid: sel.uid, answers: m.answers.map(b => clone(ev.steps[b.step].choices[b.i])) };
+    else return false;
+    render(); toast(`${clipText()} copied. ${clip.events ? 'Paste here or in another mod.' : clip.steps ? 'Paste in this event or another one.' : 'Select a decision, then paste.'}`); return true;
+  }
+  const addAnswers = (s, list) => { s.choices = s.choices || []; return list.map(a => { const c = clone(a); c.id = C.unique(c.id || 'choice', s.choices.map(x => x.id)); s.choices.push(c); if (!s.fallback && !(c.costs || []).length) s.fallback = c.id; return s.choices.length - 1; }); };
+  function putSteps(copied, same, link) {
+    const ev = curEv().data; let map;
+    edit(() => {
+      map = C.pasteSteps(ev, copied, same); const names = Object.values(map); names.forEach(n => { if (ev.steps[n].kind === 'research') complete(ev, n); });
+      // Start with a step that no other copied step leads to.
+      const led = new Set(names.flatMap(n => C.nextsOf(ev.steps[n]).filter(x => x !== n))); if (link) link.next = names.find(n => !led.has(n)) || names[0];
+      dropMany(); if (names.length > 1) many = new Set(names.map(n => 's:' + n)); sel = { ...sel, node: names[0], choice: null }; tab = 'edit';
+    });
+    return Object.keys(map).length;
+  }
+  function putEvents(events, from) {
+    const list = C.copyEvents(events, P, from);
+    edit(() => { P.events.push(...list); dropMany(); if (list.length > 1) manyEv = new Set(list.map(e => e.uid)); sel = { ...sel, view: sel.view === 'all' ? 'all' : 'event', uid: list[0].uid, node: 'entry', choice: null }; tab = 'edit'; }); fit();
+  }
+  function paste() {
+    if (!clip) return false;
+    if (clip.events) { putEvents(clip.events, clip.from); toast(`${clipText()} pasted.`, false, true); return true; }
+    const ev = curEv()?.data, s = ev?.steps[sel.node]; if (!ev || sel.view === 'mod') { toast('Open an event first, then paste.'); return true; }
+    if (clip.answers) {
+      if (s?.kind !== 'choice') { toast('Select a decision first. The copied answers go there.'); return true; }
+      const same = clip.from === P.id && clip.uid === sel.uid, list = clone(clip.answers); if (!same) list.forEach(c => delete c.next); list.forEach(c => { if (c.next && !has(ev.steps, c.next)) delete c.next; });
+      edit(() => { const at = addAnswers(s, list); dropMany(); if (at.length > 1) many = new Set(at.map(i => `c:${sel.node}:${i}`)); sel.choice = at[0]; tab = 'edit'; });
+      toast(`${clipText()} pasted.`, false, true); return true;
+    }
+    // With an open end selected, the pasted steps go there.
+    const end = many.size || !s ? null : sel.choice != null ? s.choices?.[sel.choice] : ['action', 'wait', 'research'].includes(s.kind) ? s : null, link = end && !end.next ? end : null;
+    putSteps(clip.steps, clip.from === P.id && clip.uid === sel.uid, link); toast(`${clipText()} pasted. ${link ? 'The selected box now leads there.' : 'Nothing leads there yet.'}`, false, true); return true;
+  }
+  function duplicate() {
+    const evs = markedEv(), ev = curEv()?.data, m = marked();
+    if (evs.length || (!many.size && sel.node === 'entry' && ev && sel.view !== 'mod')) { const l = evs.length ? evs : [curEv()]; putEvents(l, P.id); toast(`${count(l.length, 'event')} duplicated.`, false, true); return true; }
+    if (m.steps.length) { putSteps(C.copySteps(ev, m.steps), true, null); toast(`${count(m.steps.length, 'step')} duplicated. Nothing leads to ${m.steps.length === 1 ? 'it' : 'them'} yet.`, false, true); return true; }
+    if (!m.answers.length) return false;
+    edit(() => { const by = {}, on = []; m.answers.forEach(b => (by[b.step] = by[b.step] || []).push(ev.steps[b.step].choices[b.i])); for (const n in by) addAnswers(ev.steps[n], by[n]).forEach(i => on.push([n, i])); dropMany(); if (on.length > 1) many = new Set(on.map(([n, i]) => `c:${n}:${i}`)); sel = { ...sel, node: on[0][0], choice: on[0][1] }; });
+    toast(`${count(m.answers.length, 'answer')} duplicated.`, false, true); return true;
+  }
+  function removeMany() {
+    const evs = markedEv(), ev = curEv()?.data, m = marked();
+    if (evs.length) { edit(() => { P.events = P.events.filter(e => !evs.includes(e)); dropMany(); if (!curEv()) selectFirst(); }); fit(); toast(`${count(evs.length, 'event')} deleted.`, false, true); return true; }
+    if (!ev || !(m.steps.length + m.answers.length)) return false;
+    const first = m.steps.includes(ev.start), steps = m.steps.filter(n => n !== ev.start);
+    if (!steps.length && !m.answers.length) { toast('The first step stays. Make another step the first one before you delete this.'); return true; }
+    edit(() => {
+      const by = {}; m.answers.forEach(b => (by[b.step] = by[b.step] || []).push(b.i)); for (const n in by) C.dropAnswers(ev.steps[n], by[n]);
+      C.dropSteps(ev, steps); dropMany(); sel = { ...sel, node: m.answers.length && !steps.length ? m.answers[0].step : has(ev.steps, ev.start) ? ev.start : 'entry', choice: null };
+    });
+    const t = said({ steps, answers: m.answers }); toast(`${t[0].toUpperCase() + t.slice(1)} deleted.${first ? ' The first step stays.' : ''}`, false, true); return true;
+  }
+  const manyButtons = () => h('div.row', { style: 'margin:12px 0 16px' }, h('button', { title: 'Ctrl+D', onclick: duplicate }, 'Duplicate'), h('button', { title: 'Ctrl+C', onclick: copyMarked }, 'Copy'), h('button.danger', { title: 'Delete key', onclick: removeMany }, 'Delete'), h('button', { title: 'Esc', onclick: () => { dropMany(); render(); } }, 'Clear selection'));
+  const manyList = l => h('div', null, l.slice(0, 12).map(([t, go]) => h('div.linkrow', null, h('button.t', { onclick: go }, t))), l.length > 12 ? h('p.hint', null, `and ${l.length - 12} more`) : null);
+  function boxesPanel(ev) {
+    const m = marked(), open = [...m.answers.map(b => ev.steps[b.step].choices[b.i]), ...m.steps.map(n => ev.steps[n]).filter(s => ['action', 'wait', 'research'].includes(s.kind))];
+    const go = v => edit(() => { let to = v; if (v[0] === '+') { const keep = sel; to = addStep(ev, null, v.slice(1)); sel = keep; } open.forEach(o => { if (v === '__end') delete o.next; else if (o !== ev.steps[to]) o.next = to; }); });
+    const names = [...m.steps.map(n => [`${C.KINDS[ev.steps[n].kind] || 'Step'}: ${stepTitle(ev, n)}`, () => select(sel.uid, n)]), ...m.answers.map(b => ['Answer: ' + (ev.steps[b.step].choices[b.i].text || '(no text)'), () => select(sel.uid, b.step, b.i)])];
+    return [h('h2', null, said(m) + ' selected'), manyButtons(),
+      open.length > 1 ? lab(`Then goes to, for ${open.length} of the selected boxes`, pick(open.every(o => (o.next || '__end') === (open[0].next || '__end')) ? open[0].next || '__end' : '', [...(open.every(o => (o.next || '') === (open[0].next || '')) ? [] : [['', 'Different steps']]), ['__end', 'Nothing, it ends here'], ...Object.keys(ev.steps).map(n => [n, stepTitle(ev, n)]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])], v => v && go(v), 'many.next', 'Then goes to')) : null,
+      manyList(names), h('p.hint', null, 'Ctrl+click a box to add or remove it. Shift+drag selects an area.')].filter(Boolean);
+  }
+  function eventsPanel() {
+    const l = markedEv();
+    return [h('h2', null, count(l.length, 'event') + ' selected'), manyButtons(), manyList(l.map(e => [C.evTitle(e.data), () => select(e.uid, 'entry')])),
+      h('p.hint', null, 'Copied events can be pasted into another mod. Links between them stay, and their ids get the start of that mod.')];
+  }
+  function keysDialog() {
+    const mac = /Mac|iP/.test(navigator.platform), c = mac ? 'Cmd' : 'Ctrl';
+    const rows = [[`${c}+click`, 'Add or remove a box, or an event in the list'], ['Shift+drag', 'Select all boxes in an area'], [`${c}+A`, 'Select all steps of the event'], [`${c}+C, ${c}+X, ${c}+V`, 'Copy, cut and paste'], [`${c}+D`, 'Duplicate'], ['Delete', 'Delete what is selected'], ['Arrow keys', 'Move between boxes in the tree'], ['Enter', 'Edit the selected box'], ['Esc', 'Clear the selection'], [`${c}+F`, 'Find in this mod'], [`${c}+Z, ${c}+Y`, 'Undo and redo'], [`${c}+S`, 'Save a project file'], [`${c}+scroll`, 'Zoom'], ['?', 'Show this list']];
+    const d = dialog('Keyboard shortcuts', h('table.tbl', null, h('tbody', null, rows.map(([a, b]) => h('tr', null, h('td', null, h('code', null, a)), h('td', null, b))))), [h('button', { onclick: () => d.close() }, 'Close')]);
+  }
+  /* The nearest box in a direction. Left and right stay in the row. */
+  function step(dir) {
+    const cur = view.querySelector('.node.sel') || view.querySelector('.node'); if (!cur) return;
+    const c = n => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = c(cur), side = dir[0] !== 0; let best = null, low = Infinity;
+    for (const n of view.querySelectorAll('.node')) {
+      if (n === cur) continue; const [a, b] = c(n), dx = (a - x) / zoom, dy = (b - y) / zoom, on = side ? dx * dir[0] : dy * dir[1], off = Math.abs(side ? dy : dx);
+      if (on < 20 || (side && off > 40)) continue; const cost = side ? on : on * 3 + off; if (cost < low) { low = cost; best = n; }
+    }
+    if (!best) return; const k = best.dataset.node, b = k === 'entry' ? { step: 'entry', i: null } : boxOf(k); select(best.dataset.uid, b.step, b.i); view.querySelector('.node.sel')?.focus({ preventScroll: true });
+  }
+  $('#find').oninput = () => renderSide();
+  $('#find').onkeydown = e => { if (e.key === 'Escape') { e.target.value = ''; renderSide(); } else if (e.key === 'Enter' && e.target.value.trim()) $('#events .item')?.click(); };
 
   /* ================= fields ================= */
   const lab = (l, ...x) => h('label.f', null, h('span', null, l), x);
@@ -836,6 +999,8 @@
   function renderPanel() {
     const pn = $('#panel'); if (!P) return pn.replaceChildren();
     const e = curEv();
+    if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
+    if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15 and events from the game itself. The game has the last word.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
@@ -896,7 +1061,7 @@
     if (!id) { render(); return toast('An event needs an id. The old one is back.', true); }
     const sure = await ask(title, `${old} becomes ${id}. Are you sure? If you have published this mod, saved games that use the event lose track of it.`, [['Cancel', 0], ['Change id', 1, 1]]);
     if (sure !== 1) return render();
-    edit(() => { e.data.id = id; if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed. Undo brings the old one back.');
+    edit(() => { e.data.id = id; if (pre) P.prefix = pre; else e.auto = false; }); toast('Id changed.', false, true);
   }
   function entryPanel(ev, e) {
     ev.entry = ev.entry || { scope: 'faction' };
@@ -929,13 +1094,13 @@
         h('p.hint', null, 'Title and chapters change in every event of the chain together.')] : null,
       h('h3', null, 'Event'),
       idBox(ev, e),
-      h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d, auto: true }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
-        h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
+      h('div.row', null, h('button', { title: 'Ctrl+D', onclick: () => { manyEv = new Set([e.uid]); duplicate(); } }, 'Duplicate event'),
+        h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted.', false, true); } }, 'Delete event')),
       advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, en.scope === 'survey' ? h('label.row.nw', null, h('input', { type: 'checkbox', checked: !!en.unmarked, onchange: x => edit(() => { if (x.target.checked) en.unmarked = true; else delete en.unmarked; }) }), h('span', null, 'Unmarked, like the surveys in the game itself')) : null, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
   }
 
   function nextPick(ev, o, me, k, endLabel, f = 'next', al = 'Then goes to') {
-    return pick(o[f] || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, `${ev.steps[n].title || n}${ev.steps[n].title ? ` (${n})` : ''}`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
+    return pick(o[f] || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, stepTitle(ev, n) === n ? n : `${stepTitle(ev, n)} (${n})`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
       v => edit(() => { if (!v) delete o[f]; else if (v[0] === '+') addStep(ev, o, v.slice(1), f); else o[f] = v; }), k, al);
   }
   function effectsBox(ev, o, k) {
@@ -973,7 +1138,7 @@
     if (s.kind === 'choice' && s.choices?.[sel.choice]) return answerPanel(ev, n, s, s.choices[sel.choice], sel.choice);
     const known = has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'];
     return [editSwitch(ev), n === ev.start ? firstSteps() : null,
-      h('div.lbl', null, 'Kind of step'), h('div.kinds', null, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { const m = s.months_from; setKind(s, v); if (v === 'research') s.months_from = m; complete(ev, n, v === 'research' ? null : m); sel.choice = null; }) }, l))),
+      h('div.lbl', null, 'Kind of step'), h('div.kinds', null, Object.entries(C.KINDS).map(([v, l]) => h('button', { 'data-k': k + 'kind.' + v, 'aria-pressed': String(s.kind === v), class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { const m = s.months_from; setKind(s, v); if (v === 'research') s.months_from = m; complete(ev, n, v === 'research' ? null : m); sel.choice = null; }) }, l))),
       has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
       slot({ step: n }),
       s.kind === 'wait' ? [h('div.lbl', null, 'Wait for'), h('div.line', { style: 'margin-bottom:12px' }, timeIn(s, 'ticks', k + 'ticks'))] : null,
@@ -988,11 +1153,11 @@
       advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
-        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => C.setStart(ev, n)) }, 'Make this the first step'),
-          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; if (s.kind === 'research') { const r = C.monthsOf(ev, s) || { min: 2, max: 3 }; C.setMonths(ev, m, r.min, r.max); } if (ev.steps[m].effects) ev.steps[m].effects = ev.steps[m].effects.filter(x => x.type !== 'roll_variable'); sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate step')),
+        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => C.setStart(ev, n)) }, 'Make this the first step')),
         extras(s, known, k, 'this step')),
-      h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: () => {
-        edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o, f) => { if (x === n) delete o[f]; }); C.dropMonths(ev, s.months_from); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
+      h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: removeMany }, 'Delete step'),
+        h('button', { title: 'Ctrl+D', onclick: duplicate }, 'Duplicate step'), h('button', { title: 'Ctrl+C', onclick: copyMarked }, 'Copy step'),
+        C.stepsAfter(ev, n).length > 1 ? h('button', { title: 'Selects this step and every step that can come after it', onclick: () => { many = new Set(C.stepsAfter(ev, n).map(x => 's:' + x)); render(); } }, 'Select with all after it') : null)];
   }
   const evLabel = e => (e.data.chain ? `Chapter ${C.chapterOf(e.data)}: ` : '') + C.evTitle(e.data);
   const answerLabel = a => a.i == null ? `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.title || a.step}` : `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.text || a.c.id}`;
@@ -1037,7 +1202,7 @@
       many ? null : h('p.hint', null, into.length > 1 ? 'Any one of these is enough.' : into.length ? into[0].i == null ? 'The event can only start after the story got here.' : 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
   }
   const moveUp = (s, i) => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); if (sel.choice != null) sel.choice = i - 1; });
-  const dropAnswer = (s, c, i) => { s.choices.splice(i, 1); if (s.fallback === c.id) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; } sel.choice = null; };
+  const dropAnswer = (s, c, i) => { C.dropAnswers(s, [i]); sel.choice = null; };
   /* One line per answer in the step. The answer itself opens in its own view. */
   function answerRow(ev, n, s, c, i) {
     const wrong = problems.some(p => p.lvl === 'error' && p.uid === sel.uid && p.step === n && p.choice === i);
@@ -1064,7 +1229,8 @@
       h('label.row.nw', null, h('input', { type: 'radio', name: 'fb' + n, checked: s.fallback === c.id, 'data-k': k + 'fb', onchange: () => edit(() => { s.fallback = c.id; }) }), h('span', null, 'Default answer, used by computer empires. Must be free.')),
       h('div.row', { style: 'margin-top:14px' }, h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')),
       advanced(extraKeys(c, C.KNOWN.choice).length, lab('Answer id', name(c.id, k + 'id', setId, 'Answer id')), extras(c, C.KNOWN.choice, k, 'this answer')),
-      h('div.row', { style: 'margin-top:16px' }, i ? h('button', { onclick: () => moveUp(s, i) }, 'Move up') : null, h('button.danger', { onclick: () => { edit(() => dropAnswer(s, c, i)); toast('Answer deleted. Undo brings it back.'); } }, 'Delete answer'))];
+      h('div.row', { style: 'margin-top:16px' }, h('button.danger', { onclick: removeMany }, 'Delete answer'), h('button', { title: 'Ctrl+D', onclick: duplicate }, 'Duplicate answer'), h('button', { title: 'Ctrl+C', onclick: copyMarked }, 'Copy answer'),
+        i ? h('button', { onclick: () => moveUp(s, i) }, 'Move up') : null, i < s.choices.length - 1 ? h('button', { onclick: () => { moveUp(s, i + 1); sel.choice = i + 1; render(); } }, 'Move down') : null)];
   }
   /* Three steps for a first event. Gone for good once someone has tried Play event, or closes it. */
   let guided = false; try { guided = !!localStorage.getItem('orion-guided'); } catch {}
@@ -1126,7 +1292,7 @@
         h('div.ga', null, s.kind === 'choice' ? (s.choices || []).map((c, i) => h('button', { onclick: () => go(c.next, [`c:${play.step}:${i}`], C.tally({ ...play.total }, c)) }, c.text || '(no text)', h('small', null, c.preview || ''), (c.costs || []).length ? h('small', null, 'Cost: ' + c.costs.map(x => `${x.amount} ${x.resource}`).join(', ')) : null))
           : nx.length ? nx.map(([x, w]) => h('button', { onclick: () => go(x, [], play.total, s.kind === 'research' && x === s.abandon ? 0 : C.ticksOf(ev, s)) }, w && s.kind === 'branch' ? [w, h('small', null, ev.steps[x]?.title || x)] : w ? w : nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : ended())]
         : h('div.ga', { style: 'padding-top:14px' }, ended())),
-      h('h3', null, 'So far' + (play.ticks ? `, ${about(play.ticks)} later` : '')), totals(play.total),
+      h('h2.sofar', null, 'So far' + (play.ticks ? `, ${about(play.ticks)} later` : '')), totals(play.total),
       h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; show(play.uid); } }, 'Back one step'), h('button', { onclick: () => { play = start(play.first); show(play.uid); } }, 'Start over')),
       used.length ? h('details', null, h('summary', null, `Simulated ${used.map(u => u[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')} name${used.length > 1 ? 's' : ''} in the preview`),
         used.map(([, l, k]) => lab(l, h('input', { value: names[k], onchange: e => { names[k] = e.target.value; render(); } })))) : null,
@@ -1155,7 +1321,7 @@
       const d = dialog(title, h('div', null, h('p', null, h('b', null, 'Only do this before you publish. '), 'Saved games that already use this mod lose track of its events. After testing it in the game, start a new campaign.'),
         h('p.hint', null, 'Your story, texts and links stay the same. A backup is made first.'),
         h('div', { style: 'max-height:45vh;overflow:auto' }, h('table', null, rowsOf(q).map(([t, a, b]) => h('tr', null, h('td', null, t), h('td', null, h('code', null, a), h('br'), h('code', { style: 'color:var(--green)' }, '→ ' + b))))))),
-        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done + ' Undo brings the old ids back.'); } }, 'Change ids')]);
+        [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: async () => { d.close(); await snapshot('Before new ids', false).catch(() => {}); edit(() => { C.applyUniqueIds(P, q); P.events.forEach(e => { if (!idFollows(e)) e.auto = false; }); }); toast(done, false, true); } }, 'Change ids')]);
     };
     const btn = (l, fn) => h('button', { onclick: fn }, l), add = () => run(plan, 'Make ids unique', 'The ids have a code now.'), row = (...b) => h('div.row', { style: 'margin-top:8px' }, b);
     const choose = btn('Change what ids start with…', () => {
@@ -1228,12 +1394,31 @@
 
   /* ================= keys and start ================= */
   addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || !P || document.querySelector('dialog')) return;
-    const k = e.key.toLowerCase();
-    if (k === 's') { e.preventDefault(); if (document.activeElement?.id !== 'json') document.activeElement?.blur(); saveFile(e.shiftKey); }
-    else if (document.activeElement?.id === 'json') return;
-    else if (k === 'z' && !e.shiftKey) { e.preventDefault(); travel(undo, redo); }
-    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); travel(redo, undo); }
+    if (!P || document.querySelector('dialog')) return;
+    const k = e.key.toLowerCase(), act = document.activeElement, typing = act?.matches('textarea,select,input:not([type=radio]):not([type=checkbox])'), free = !act || act === document.body || !!act.closest('#view') || !!act.closest('#side'), done = x => { if (x !== false) e.preventDefault(); };
+    if (act?.getAttribute('role') === 'tab' && ['arrowleft', 'arrowright'].includes(k)) { const l = [...$('#tabs').children], n = l[(l.indexOf(act) + (k === 'arrowright' ? 1 : l.length - 1)) % l.length]; n.focus(); n.click(); return done(); }
+    if (e.ctrlKey || e.metaKey) {
+      if (e.altKey) return;
+      if (k === 's') { done(); if (act?.id !== 'json') act?.blur(); return saveFile(e.shiftKey); }
+      if (act?.id === 'json') return;
+      if (k === 'f' && act?.id !== 'find') { done(); $('#find').focus(); return $('#find').select(); } // twice opens the search of the browser
+      if (act?.id === 'find') return;
+      if (k === 'z' && !e.shiftKey) { done(); return travel(undo, redo); }
+      if (k === 'y' || (k === 'z' && e.shiftKey)) { done(); return travel(redo, undo); }
+      if (typing || sel.view === 'mod' && !manyEv.size && k !== 'v') return;
+      if (k === 'd') return done(duplicate());
+      if (k === 'v') return done(paste());
+      if ((k === 'c' || k === 'x') && !String(getSelection())) { const ok = copyMarked(); done(ok); if (ok && k === 'x') { if (clip.events && !manyEv.size) manyEv = new Set([sel.uid]); removeMany(); } return; }
+      if (k === 'a' && curEv()) { done(); return mark(sel.uid, Object.keys(curEv().data.steps).map(n => 's:' + n)); }
+      return;
+    }
+    if (typing || e.altKey) return;
+    if (k === 'escape' && (many.size || manyEv.size || picking)) { dropMany(); picking = false; return render(); }
+    if (k === '?') { done(); return keysDialog(); }
+    if (!free || sel.view === 'mod' && !manyEv.size) return;
+    if (k === 'delete' || (k === 'backspace' && /Mac/.test(navigator.platform))) { if (act?.closest('#side') && !manyEv.size) return; return done(removeMany()); }
+    const dir = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k]; if (dir && !act?.closest('#side')) { done(); return step(dir); }
+    if (k === 'enter' && act?.matches('.node.sel') && !many.size && !e.shiftKey) { done(); if (tab !== 'edit') { tab = 'edit'; play = null; render(); } $('#panel').querySelector('input:not([type=radio]):not([type=checkbox]),textarea,select')?.focus(); }
   });
   (async () => {
     try { db = await openDb(); navigator.storage?.persist?.().catch(() => {}); } catch { status('This browser gives no storage. Use Save file often.', true); }

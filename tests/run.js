@@ -11,7 +11,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
   p.setDefaultTimeout(5000); const errors = []; p.on('pageerror', e => errors.push(e.stack)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
   let passed = 0; const ok = async (name, fn) => { try { await fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message); process.exitCode = 1; if (shots) await p.screenshot({ path: path.join(shots, 'fail.png') }); } };
   const shot = n => shots && p.screenshot({ path: path.join(shots, n + '.png') });
-  const btn = (n, exact = true) => p.getByRole('button', { name: n, exact });
+  const btn = (n, exact = true) => p.getByRole('button', { name: n, exact }).or(p.getByRole('tab', { name: n, exact }));
   const down = async act => { const [d] = await Promise.all([p.waitForEvent('download'), act()]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return f; };
   const choose = async (act, files) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), act()]); await c.setFiles(files); };
   const saved = () => p.waitForFunction(() => /Autosave(d| on)/.test(document.querySelector('#top .status')?.textContent));

@@ -1,6 +1,7 @@
 // Joins src/ into one file that opens with a double-click. Run: node build.js
 const fs = require('fs'), crypto = require('crypto'), path = require('path');
 const read = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
+for (const f of ['core.js', 'examples.js', 'app.js']) new (require('vm').Script)(read(f), { filename: f }); // stops here when a file has a typing mistake
 const html = read('index.html')
   .replace('/*STYLE*/', () => '\n' + read('style.css'))
   .replace('/*LICENSE*/', () => '\n' + fs.readFileSync(path.join(__dirname, 'LICENSE'), 'utf8'))
