@@ -67,7 +67,7 @@
   }
   function changed() {
     $('#toast button')?.remove(); // it would undo this change, not the one it was made for
-    P.updated = Date.now(); fileDirty = true;
+    P.updated = Date.now(); fileDirty = true; riskFrom = riskFrom || Date.now();
     if (play) play = null; lit = null;
     clearTimeout(saveT); saveT = setTimeout(autosave, 400);
     status('Saving…');
@@ -78,7 +78,8 @@
     P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
-  const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
+  const ago = t => new Date(t).toDateString() === new Date().toDateString() ? clock(t) : when(t);
+  const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${ago(fileAt)}, newer changes not in it` : ` · file saved ${ago(fileAt)}`) : folderState === 'on' ? '' : ' · no project file yet') + (folderState === 'on' ? ' · backup folder on' : '') : '');
 
   let saving = Promise.resolve();
   function autosave() { clearTimeout(saveT); saveT = null; return saving = saving.then(doSave); }
@@ -106,11 +107,13 @@
       p.rev = base + 1;
       if (P && P.id === p.id && P !== p) P.rev = p.rev;
       if (P && P.id === p.id && !saveT) status('Autosaved ' + clock(Date.now()));
-      if (Date.now() - lastSnap > 10 * 60e3) await snapshot('Automatic', true);
+      toFolder(P && P.id === p.id ? P : p);
+      // The work itself is saved here. A backup that does not fit must not look like lost work.
+      if (Date.now() - lastSnap > 10 * 60e3) await snapshot('Automatic', true).catch(() => status('Autosaved, but there is no room for a backup. Use Save file.', true));
     } catch (e) { status('Not saved in browser. Use Save file. ' + (e?.message || ''), true); }
   }
   async function putSnap(p, label, auto) {
-    const { rev, ...data } = clone(p);
+    const { rev, binned, ...data } = clone(p);
     await tx('snaps', 'readwrite', o => o.put({ id: C.uid(), project: p.id, time: Date.now(), label, auto, data }));
   }
   async function snapshot(label, auto) {
@@ -120,7 +123,7 @@
     const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
     if (auto && list[0] && body(list[0].data) === body(P)) return false;
     await putSnap(P, label, auto);
-    const old = list.filter(s => s.auto).slice(39);
+    const old = tooMany(list.filter(s => s.auto), 39);
     if (old.length) await tx('snaps', 'readwrite', o => old.forEach(s => o.delete(s.id)));
     return true;
   }
@@ -131,7 +134,7 @@
   /* ---- project file on disk ---- */
   // This and the database name keep the tool's first name: changing them would lose people's saved mods.
   const FORMAT = 'orion-event-manager';
-  const projectText = p => { const { rev, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: d }, null, 2); };
+  const projectText = p => { const { rev, binned, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: d }, null, 2); };
   const safeName = s => (s || 'mod').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'mod';
   function download(name, blob) {
     const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
@@ -155,7 +158,8 @@
       }
     }
     if (!did) { download(name, new Blob([projectText(p)], { type: 'application/json' })); fileDirty = false; toast('Project file sent to your downloads'); }
-    fileAt = Date.now(); if (P === p) renderTour();
+    fileAt = Date.now(); riskFrom = fileDirty ? fileAt : 0; if (P === p) renderTour();
+    if (db) await tx('handles', 'readwrite', o => o.put({ at: fileAt, stamp: fileDirty ? 0 : p.updated }, 'file:' + p.id)).catch(() => {});
     await autosave(); await snapshot('Saved', false).catch(() => {});
     status(saveState, saveBad);
   }
@@ -241,13 +245,15 @@
     if (saveT) await autosave();
     if (stored) await adoptNewEvents(p).catch(() => {});
     if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([k]) => Parts.list(p).some(x => k.startsWith(x.uid + ':')))); // pictures of deleted parts
+    const back = !!p.binned, onDisk = stored && db ? await tx('handles', 'readonly', o => o.get('file:' + p.id)).catch(() => null) : null; delete p.binned;
+    if (toWrite.size) writeFolder();
     P = p; if (!stored) P.rev = 0;
-    undo = []; redo = []; lastKey = null; play = lit = null; dropMany(); picking = false; $('#find').value = ''; fileAt = 0; fileDirty = true; tab = 'edit'; zoom = 1; blocked = false;
+    undo = []; redo = []; lastKey = null; play = lit = null; dropMany(); picking = false; $('#find').value = ''; fileAt = onDisk?.at || 0; fileDirty = !onDisk || onDisk.stamp !== P.updated; riskFrom = !fileDirty || !stored ? 0 : P.events.length + Parts.list(P).length > 2 ? 1 : Date.now(); tab = 'edit'; zoom = 1; blocked = false;
     const f = P.events[0], x0 = Parts.list(P)[0]; sel = !f && x0 ? { view: 'part', part: x0.uid, uid: null, node: null, choice: null } : f ? { view: 'event', uid: f.uid, node: 'entry', choice: null } : { view: 'mod', uid: null, node: null, choice: null };
     try { localStorage.setItem('orion-last', P.id); } catch {}
     status(stored ? 'Autosave on' : 'Saving…');
     render(); fit();
-    if (!stored) { lastSnap = Date.now(); await autosave(); } else { await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
+    if (!stored) { lastSnap = Date.now(); await autosave(); } else { if (back) await autosave(); await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
   }
   let exKind = 'Events', exTab = 'Basics'; // stay while the page is open
   function examplesDialog() {
@@ -272,12 +278,14 @@
     return Object.entries(n).map(([k, i]) => k === 'interface' ? 'interface' : `${i} ${i === 1 ? k : many[k]}`).join(', ') || 'Empty';
   }
   async function openExample(x) {
+    await writeFolder();
     const p = blankProject('Example: ' + x.name, 'Orion\'s Community Toolbelt', 'example', 'example-' + x.key);
     p.id = 'example-' + x.key; p.manifest.description = x.about; p.events = x.events.map(e => ({ uid: C.uid(), data: clone(e) }));
     const own = idName('mod', '', p.manifest.name); C.applyUniqueIds(p, C.planPrefix(p, wantsCode() ? C.withCode(own) : own)); // the same rule as for a new mod
     x.build?.(p);
     if (saveT) await autosave(); await saving;
     const old = db && await tx('projects', 'readonly', o => o.get(p.id)).catch(() => null);
+    if (old?.binned) { await putSnap(old, 'Before starting again', false); p.rev = old.rev; await openProject(p, true); return changed(); }
     if (old) {
       const a = await ask('You have opened this example before', 'Go on with your version, or start again from the original? Your version goes to Backups.', [['Cancel', null], ['Start again', 'new'], ['Open my version', 'old', 1]]);
       if (!a) return;
@@ -288,33 +296,32 @@
   }
   async function projectsDialog() {
     if (saveT) await autosave();
-    const list = db ? (await getAll('projects')).sort((a, b) => b.updated - a.updated) : [];
+    const every = db ? (await getAll('projects')).sort((a, b) => b.updated - a.updated) : [], list = every.filter(p => !p.binned), bin = every.filter(p => p.binned).sort((a, b) => b.binned - a.binned);
+    const again = fn => async () => { await fn(); d.close(); projectsDialog(); };
     const d = dialog('Your mods', h('div', null,
       list.length ? h('table.tbl', null, list.map(p => h('tr', null,
         h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${contents(p)} · ${when(p.updated)}`)),
         h('td', { style: 'text-align:right' }, P && P.id === p.id ? h('span.hint', null, 'Open now ') : h('button', { onclick: () => { d.close(); openProject(p, true); } }, 'Open'), ' ',
-          h('button.danger', { onclick: async () => {
-            if (await ask(`Delete "${p.manifest.name}"?`, 'This removes the mod and all its backups from this browser. Files you saved or exported stay.', [['Cancel', 0], ['Delete mod', 1, 1]]) !== 1) return;
-            if (P && P.id === p.id) { clearTimeout(saveT); saveT = null; await saving; P = null; }
-            const sn = await snapsOf(p.id);
-            await tx('snaps', 'readwrite', o => sn.forEach(s => o.delete(s.id)));
-            await tx('handles', 'readwrite', o => o.delete(p.id)); await tx('projects', 'readwrite', o => o.delete(p.id));
-            d.close(); render(); projectsDialog();
-          } }, 'Delete')))))
-        : h('p', null, 'No mods in this browser yet.')),
+          h('button.danger', { 'aria-label': `Delete ${p.manifest.name || p.folder}`, onclick: again(() => setBin(p.id, true)) }, 'Delete')))))
+        : h('p', null, bin.length ? 'All your mods are in the bin.' : 'No mods in this browser yet.'),
+      bin.length ? [h('h2.sec', null, 'Bin'), h('p.hint', null, `Deleted mods stay here for ${BIN_DAYS} days with their backups.`), h('table.tbl', null, bin.map(p => h('tr', null,
+        h('td', null, h('b', null, p.manifest.name || p.folder), h('div.hint', null, `${contents(p)} · ${amount(Math.max(1, Math.ceil(BIN_DAYS - (Date.now() - p.binned) / DAY)), 'day')} left`)),
+        h('td', { style: 'text-align:right' }, h('button', { 'aria-label': `Put back ${p.manifest.name || p.folder}`, onclick: again(() => setBin(p.id, false)) }, 'Put back'), ' ',
+          h('button.danger', { 'aria-label': `Delete for good: ${p.manifest.name || p.folder}`, onclick: again(async () => { if (await ask(`Delete "${p.manifest.name}" for good?`, 'The mod and all its backups leave this browser. Files on your computer stay.', [['Cancel', 0], ['Delete for good', 1, 1]]) === 1) await wipe(p.id); }) }, 'Delete for good')))))] : null),
     [h('button', { onclick: () => d.close() }, 'Close'), h('button', { onclick: () => { d.close(); pickFiles(); } }, 'Open or import file…'), h('button.primary', { onclick: () => { d.close(); newProject(); } }, 'New mod')]);
   }
   async function backupsDialog() {
     if (!db) return toast('This browser gives no storage, so there are no backups. Use Save file.', true);
     await autosave();
     const list = await snapsOf(P.id), label = h('input', { placeholder: 'Name, for example: before rewrite' });
-    const d = dialog('Backups', h('div', null,
+    const d = dialog('Backups', h('div', null, folderBox(() => { d.close(); backupsDialog(); }),
       h('div.row.nw', { style: 'margin-bottom:12px' }, label, h('button.primary', { onclick: async () => { await snapshot(label.value.trim() || 'Backup', false); d.close(); backupsDialog(); } }, 'Back up now')),
-      h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. They live in this browser. Save file gives you a copy on disk.'),
-      h('table.tbl', null, list.map(s => h('tr', null,
-        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${contents(s.data)}`)),
-        h('td', { style: 'text-align:right' },
+      h('p.hint', null, 'Backups are made by themselves when you open a mod, before an update, every 10 minutes while you work, on every save and on export. Older ones are thinned out to one a day, then one a week. Those you make yourself stay.'),
+      h('table.tbl', null, list.map((s, i) => h('tr', null,
+        h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${contents(s.data)}`), h('div.hint', null, list[i + 1] ? (changesFrom(list[i + 1].data, s.data) || 'Nothing new') + ' since the one before' : 'The oldest one')),
+        h('td.acts', null,
           h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
+          h('button', { onclick: () => { d.close(); insideDialog(s); } }, 'Look inside'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
@@ -388,6 +395,7 @@
     if (bad.length) dialogClose('Some files could not be read', bad);
     if (proj) {
       const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
+      if (have?.binned) { await putSnap(have, 'Before opening a file', false); proj.rev = have.rev; proj.sent = { ...proj.sent, ...have.sent }; await openProject(proj, true); return changed(); }
       if (have) {
         const a = await ask(`"${proj.manifest.name}" is already here`, `The one in this browser was changed ${when(have.updated)}, the file ${when(proj.updated)}.`, [['Cancel', null], ['Open as a copy', 'copy'], ['Replace with the file', 'rep', 1]]);
         if (!a) return;
@@ -630,7 +638,7 @@
         h('button', { onclick: importMenu }, 'Import'),
         h('button', { onclick: backupsDialog }, 'Backups'),
         h('button', { title: 'Save a project file on your computer (Ctrl+S). Shift-click to choose a new file.', onclick: e => saveFile(e.shiftKey) }, 'Save file'),
-        h('button.primary', { onclick: exportDialog }, 'Export to ORION')] : [h('span.status', { class: saveBad ? 'bad' : '' }, saveBad ? saveState : ''), ...upd]));
+        h('button.primary', { onclick: exportDialog }, 'Export to ORION')] : [h('span.status', { class: saveBad ? 'bad' : '' }, saveBad ? saveState : ''), ...upd]), ...[riskBar()].filter(Boolean));
   }
   function importMenu() {
     const d = dialog('Import', h('div', null,
@@ -1586,7 +1594,7 @@
     let last = null; try { last = localStorage.getItem('orion-version'); } catch {}
     if (!db || last === VERSION) return;
     const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
-    for (const p of await getAll('projects')) {
+    for (const p of (await getAll('projects')).filter(p => !p.binned)) {
       const list = await snapsOf(p.id);
       if (!list[0] || body(list[0].data) !== body(p)) await putSnap(p, UPDATE_LABEL, false);
       const old = list.filter(s => s.label === UPDATE_LABEL).slice(9);
@@ -1648,8 +1656,10 @@
     try { db = await openDb(); navigator.storage?.persist?.().catch(() => {}); } catch { status('This browser gives no storage. Use Save file often.', true); }
     await backupBeforeNewVersion().catch(e => toast('Could not make a backup for this new version. Use Save file. ' + (e?.message || ''), true));
     let last = null; try { last = localStorage.getItem('orion-last'); } catch {}
-    const p = db && last ? await tx('projects', 'readonly', o => o.get(last)).catch(() => null) : null;
-    if (p) await openProject(p, true); else render();
+    // Without a note of the last one, the newest mod opens, so nobody thinks their work is gone.
+    const p = !db ? null : last ? await tx('projects', 'readonly', o => o.get(last)).catch(() => null) : (await getAll('projects').catch(() => [])).filter(x => !x.binned).sort((x, y) => y.updated - x.updated)[0];
+    await emptyOldBin().catch(() => {}); await startFolder().catch(() => {});
+    if (p && !p.binned) await openProject(p, true); else render();
     checkUpdate();
   })();
 })();
