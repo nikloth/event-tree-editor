@@ -278,7 +278,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     const e = await json(); assert.ok(JSON.stringify(e).includes('{faction_name}') && !JSON.stringify(e).includes('Long Name')); await btn('Edit').click(); await p.locator('[data-node="s:found"]').click(); await p.getByLabel('Text', { exact: true }).fill('No names.'); await btn('Play event').click(); assert.ok(!JSON.stringify(await json()).includes('{faction_name}'), JSON.stringify(await json())); await btn('Play event').click(); assert.equal(await p.getByText('in the preview').count(), 0);
   });
   await ok('the science expedition plays through to every ending', async () => {
-    await btn('Examples').click(); await shot('examples'); await pickEx('Science expedition').click(); await btn('Open my version').click(); await p.waitForFunction(() => /Science expedition/.test(document.querySelector('.proj').textContent)); await btn('Fit').click(); await shot('expedition'); await btn('Play event').click();
+    await btn('Examples').click(); await shot('examples'); await pickEx('Risky survey').click(); await btn('Open my version').click(); await p.waitForFunction(() => /Risky survey/.test(document.querySelector('.proj').textContent)); await btn('Fit').click(); await shot('expedition'); await btn('Play event').click();
     const dig = ['Stay and dig', 'The work is done'], open = [...dig, 'Open the sealed', 'The work is done'];
     for (const [path, end, tot] of [[[...dig, 'Copy what'], 'A Good Day of Work', /Science \+400/], [[...open, '65% chance'], 'Eleven Hours', /Science \+900[^]*Approval \+10/], [[...open, '35% chance'], 'The Shaft Falls In', /Science \+100[^]*Approval −15/], [['Stay and dig', 'leaves early'], 'A Line in the Log', /No gain or loss/], [['Log it'], 'A Line in the Log', /No gain or loss/]]) {
       for (const a of path) { if (a === '65% chance') await shot('chance'); await p.locator('.ga button', { hasText: a }).click(); }
@@ -288,7 +288,7 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await btn('Compare').click(); assert.match(await p.locator('#panel').innerText(), /6 ways through[^]*65% chance[^]*after 6 months/);
   });
   await ok('the science ship story needs two of its three finds', async () => {
-    await btn('Examples').click(); await pickEx('Science ship story').click(); await btn('Open my version').click(); await p.waitForFunction(() => /Science ship story/.test(document.querySelector('.proj').textContent));
+    await btn('Examples').click(); await pickEx('Collect two of three').click(); await btn('Open my version').click(); await p.waitForFunction(() => /Collect two of three/.test(document.querySelector('.proj').textContent));
     await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
     await btn('Whole chain').click(); await btn('Fit').click(); await shot('lamps');
     const says = t => p.locator('.node.k-end', { hasText: t }).innerText(); assert.match(await says('The First Switch'), /Counts towards chapter 2/); assert.match(await says('Still Dark'), /Can be found again/); assert.match(await says('Cracked Glass'), /Can be found again/); assert.match(await says('Night Shift'), /Whole story ends/);

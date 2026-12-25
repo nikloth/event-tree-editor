@@ -45,7 +45,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'expedition', name: 'Science expedition', about: 'A science ship finds something on a survey, stays to work on it, and chance decides how it ends.',
+      key: 'expedition', name: 'Risky survey', about: 'One event: a science ship finds something, stays to work on it, and chance decides if it ends well or badly.',
       shows: 'A start by survey, work for a science ship, a result that depends on chance, and endings that give something. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_buried_archive', start: 'signal',
@@ -128,7 +128,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'lamps', name: 'Science ship story', about: 'Four events: science ships can find three old lamps, and any two of them unlock the finale.',
+      key: 'lamps', name: 'Collect two of three', about: 'Four events: science ships search for three old lamps, and finding any two of them starts the finale.',
       shows: 'Endings that start the next chapter, a finale that needs two of three finds, a step that depends on the origin of the empire, and bonuses every month. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_lamps_ice', start: 'found', entry: survey('Arctic', 'example_lamps_ice_lit'), chain: lamps, variables: { melting: 0 }, targets: site,

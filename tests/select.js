@@ -32,7 +32,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
     assert.deepEqual(bad, []);
   });
   await ok('Ctrl+click marks several boxes, and Delete removes them with their links', async () => {
-    await example('Science expedition', 'Signal'); await btn('Fit').click(); await node('s:lesson').click(); await node('s:collapse').click({ modifiers: ['Control'] }); assert.deepEqual(await sel(), ['s:collapse', 's:lesson']);
+    await example('Risky survey', 'Signal'); await btn('Fit').click(); await node('s:lesson').click(); await node('s:collapse').click({ modifiers: ['Control'] }); assert.deepEqual(await sel(), ['s:collapse', 's:lesson']);
     await p.getByText('2 steps selected').waitFor(); await shot('many'); await node('c:archive:0').click({ modifiers: ['Control'] }); await p.getByText('2 steps and 1 answer selected').waitFor();
     await p.keyboard.press('Delete'); await p.getByText('2 steps and 1 answer deleted.').waitFor(); let e = await steps(); assert.ok(!e.steps.lesson && !e.steps.collapse && e.steps.archive.choices.length === 1 && e.steps.archive.fallback === 'open' && !e.steps.behind.fallback);
     await p.keyboard.press('Control+z'); e = await steps(); assert.ok(e.steps.lesson && e.steps.archive.choices.length === 2);
@@ -66,12 +66,12 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
     await items.nth(1).click(); assert.ok(JSON.stringify((await steps()).entry).includes(flag)); await items.first().click(); await items.nth(1).click({ modifiers: ['Control'] }); await p.keyboard.press('Delete'); assert.equal(await items.count(), 1); await btn('Undo this').click(); assert.equal(await items.count(), 3); await undoAll();
   });
   await ok('arrow keys walk the tree, Enter edits, Esc clears', async () => {
-    await example('Science expedition', 'Signal'); await node('s:signal').click(); await p.keyboard.press('ArrowDown'); const one = (await sel())[0]; assert.match(one, /^c:signal:/); await p.keyboard.press('ArrowRight'); assert.deepEqual(await sel(), ['c:signal:1']); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowDown'); assert.deepEqual(await sel(), ['s:digging']); await p.keyboard.press('ArrowUp'); assert.deepEqual(await sel(), ['c:signal:0']);
+    await example('Risky survey', 'Signal'); await node('s:signal').click(); await p.keyboard.press('ArrowDown'); const one = (await sel())[0]; assert.match(one, /^c:signal:/); await p.keyboard.press('ArrowRight'); assert.deepEqual(await sel(), ['c:signal:1']); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowDown'); assert.deepEqual(await sel(), ['s:digging']); await p.keyboard.press('ArrowUp'); assert.deepEqual(await sel(), ['c:signal:0']);
     assert.equal(await p.evaluate(() => document.activeElement.dataset.node), 'c:signal:0'); await p.keyboard.press('Enter'); assert.equal(await p.evaluate(() => document.activeElement.tagName), 'INPUT'); assert.equal(await p.evaluate(() => document.activeElement.value), 'Stay and dig');
     await blur(); await p.keyboard.press('Control+a'); assert.equal((await sel()).length, 9); await p.keyboard.press('Escape'); assert.equal((await sel()).length, 1); await p.keyboard.press('Shift+?'); await p.getByRole('heading', { name: 'Keyboard shortcuts' }).waitFor(); await shot('keys'); await btn('Close').click();
   });
   await ok('find goes to steps, answers and flags', async () => {
-    await example('Science ship story', 'A Light'); await p.keyboard.press('Control+f'); await p.keyboard.type('switch'); await p.locator('#events .item', { hasText: 'The First Switch' }).waitFor(); await shot('find'); await p.keyboard.press('Enter'); assert.equal(await p.getByLabel('Title', { exact: true }).inputValue(), 'The First Switch');
+    await example('Collect two of three', 'A Light'); await p.keyboard.press('Control+f'); await p.keyboard.type('switch'); await p.locator('#events .item', { hasText: 'The First Switch' }).waitFor(); await shot('find'); await p.keyboard.press('Enter'); assert.equal(await p.getByLabel('Title', { exact: true }).inputValue(), 'The First Switch');
     await p.getByLabel('Find in this mod').fill('rock_lit'); assert.match(await p.locator('#events').innerText(), /Standing Again/); await p.getByLabel('Find in this mod').fill('zzz'); await p.getByText('Nothing found.').waitFor(); await p.getByLabel('Find in this mod').press('Escape'); await p.locator('#side .chain').waitFor();
   });
   await ok('after a title, the text field keeps the cursor, with Tab and with the mouse', async () => {
