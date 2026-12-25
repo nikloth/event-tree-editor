@@ -34,6 +34,17 @@ const shots = process.argv[2], page0 = 'file://' + path.join(__dirname, '..', 'i
     assert.ok(b1.bottom <= b1.max && b1.top > 0, 'button in view'); assert.ok(last.bottom <= b1.top + 1 && last.top > 0, 'new event in view, not behind the button');
     await p.locator('#side').evaluate(e => { e.scrollTop = 0; }); const b2 = await at(btn('+ New event')); assert.ok(b2.bottom <= b2.max, 'button still in view at the top of the list'); await shot('side-top');
   });
+  await ok('a mod can be updated for a new game version, with a backup and undo', async () => {
+    const C = new Function(require('fs').readFileSync(path.join(__dirname, '..', 'src', 'core.js'), 'utf8').replace(/^const (\w+) = \(\(\) =>/m, 'return (() =>'))();
+    for (const [old, v, keep, want] of [['>=0.3.0 <0.4.0', '0.4.2', true, '>=0.3.0 <0.5.0'], ['>=0.3.0 <0.4.0', '0.4.2', false, '>=0.4.2 <0.5.0'], ['>=0.3.0 <0.4.0', '0.3.20', true, '>=0.3.0 <0.4.0'], ['>=0.3.0 <0.4.0', '0.3.20', false, '>=0.3.20 <0.4.0'],
+      ['>=0.4.0 <0.5.0', '0.3.1', true, '>=0.3.1 <0.5.0'], ['>=0.9.0 <0.10.0', '0.10', true, '>=0.9.0 <0.11.0'], ['', '1.0', true, '>=1.0.0 <1.1.0'], ['>=0.3.0', 'new', true, null]]) assert.equal(C.gameRange(old, v, keep), want);
+    assert.equal(C.nextVersion('1.0.9'), '1.0.10'); assert.equal(C.nextVersion('1.0'), null);
+    await p.setViewportSize({ width: 1500, height: 900 }); await p.locator('.modcard').click(); const before = await p.locator('[data-k="m.gameVersion"]').inputValue(), open = () => btn('Update for a new game version…').click(), ask = p.getByLabel('Which version of ORION'); await open();
+    assert.ok(await btn('Update mod').isDisabled()); await ask.fill('soon'); await p.getByText('Write the version as numbers').waitFor(); await ask.fill('0.3.20'); await p.getByText('Nothing to update').waitFor(); assert.ok(await btn('Update mod').isDisabled());
+    await ask.fill('0.4.1'); await p.getByLabel('Raise the version of your mod').check(); await p.getByText('>=0.3.0 <0.5.0').waitFor(); await shot('game-update'); await ask.press('Enter');
+    await p.waitForFunction(() => document.querySelector('[data-k="m.gameVersion"]').value === '>=0.3.0 <0.5.0'); assert.equal(await p.locator('[data-k="m.version"]').inputValue(), '1.0.1');
+    await btn('Backups').click(); await p.getByText('Before a game update').waitFor(); await btn('Close').click(); await btn('Undo').click(); assert.equal(await p.locator('[data-k="m.gameVersion"]').inputValue(), before); assert.equal(await p.locator('[data-k="m.version"]').inputValue(), '1.0.0'); await shot('game-mod');
+  });
   await ok('no errors in the page', async () => assert.deepEqual(errors, []));
   console.log(passed, 'passed'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

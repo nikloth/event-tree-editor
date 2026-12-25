@@ -645,6 +645,20 @@ const Core = (() => {
     return out;
   }
 
+  /* ---- game versions ---- */
+  const verNum = v => { const m = /^\s*v?(\d+)\.(\d+)(?:\.(\d+))?\s*$/.exec(v || ''); return m && [+m[1], +m[2], +(m[3] || 0)]; };
+  const verCmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  /* The game versions a mod says it works with, such as ">=0.3.0 <0.4.0", made to include v. With keep, older versions stay in. */
+  function gameRange(old, v, keep) {
+    const n = verNum(v); if (!n) return null;
+    let low = n, high = [n[0], n[1] + 1, 0];
+    const lo = verNum(/>=\s*([\d.]+)/.exec(old || '')?.[1]), hi = verNum(/<\s*([\d.]+)/.exec(old || '')?.[1]);
+    if (keep && lo && verCmp(lo, low) < 0) low = lo;
+    if (keep && hi && verCmp(hi, high) > 0) high = hi;
+    return `>=${low.join('.')} <${high.join('.')}`;
+  }
+  const nextVersion = v => { const n = /^\d+\.\d+\.\d+$/.test(v || '') && verNum(v); return n ? `${n[0]}.${n[1]}.${n[2] + 1}` : null; };
+
   /* ---- checks ---- */
   /* Words from the skeletons in templates.js. They are a reminder for the author, not for the player. */
   const FILLER = ['Ending', 'First ending', 'Second ending', 'Second decision', 'Result', 'Good result', 'Bad result', 'Work on site', 'What the ship found', 'Left behind'];
@@ -828,5 +842,5 @@ const Core = (() => {
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
-    ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
+    ordered, cleanEvent, testVersion, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
 })();

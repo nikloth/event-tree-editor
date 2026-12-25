@@ -1472,6 +1472,33 @@
     if (plan.prefix !== P.prefix) return [head, h('p.hint', null, `“Name in front of new events” lost its random code. Your events still use ${plan.prefix}.`), row(btn('Restore code', async () => { if (await ask('Restore the code?', `New events will start with ${plan.prefix} again. Events you already have do not change.`, [['Cancel', 0], ['Restore code', 1, 1]]) === 1) { edit(() => { P.prefix = plan.prefix; }); toast('Code restored'); } }), choose)];
     return [head, h('p.hint', null, `Every id in this mod starts with ${coded}. The random code keeps them apart from other mods.`), row(choose)];
   }
+  /* One place for everything a new game version asks of a mod. Ids, texts and steps stay as they are. */
+  function gameUpdate() {
+    const m = P.manifest, next = C.nextVersion(m.version), shared = Object.keys(P.sent || {}).length > 0;
+    const ver = h('input', { placeholder: '0.4.0', spellcheck: 'false', oninput: () => show() }), keep = h('input', { type: 'checkbox', checked: true, onchange: () => show() }), raise = h('input', { type: 'checkbox', checked: shared && !!next, disabled: !next, onchange: () => show() });
+    const out = h('div', { role: 'status' }), ok = h('button.primary', { onclick: () => go() }, 'Update mod');
+    const plan = () => { const range = C.gameRange(m.gameVersion, ver.value, keep.checked); return range && { range, version: raise.checked ? next : m.version }; };
+    const row = (l, a, b) => h('tr', null, h('td', null, l), h('td', null, a === b ? [h('span.mono', null, a), h('span.hint', null, ' stays the same')] : [h('span.mono', null, a || '(empty)'), ' → ', h('b.mono', null, b)]));
+    const show = () => {
+      const x = plan(), bad = problems.filter(p => p.lvl === 'error').length, n = P.events.length;
+      ok.disabled = !x || (x.range === m.gameVersion && x.version === m.version);
+      out.replaceChildren(...(!ver.value.trim() ? [] : !x ? [h('div.inl', null, 'Write the version as numbers, such as 0.4.0.')] : [h('table.tbl', null, row('Works with ORION', m.gameVersion, x.range), row('Version of your mod', m.version, x.version)),
+        ok.disabled ? h('p', null, `Nothing to update: the mod already allows ORION ${ver.value.trim()}.`) : null,
+        h('p.hint', null, `${n} event${n === 1 ? '' : 's'} checked: ${bad ? `${bad} problem${bad === 1 ? '' : 's'} to fix, see Problems.` : 'nothing to fix.'} This tool cannot know what a new game version changes, so test the mod in ORION before you publish it.`)].filter(Boolean)));
+    };
+    const go = async () => {
+      const x = plan(); if (!x || ok.disabled) return; d.close(); await snapshot('Before a game update', false).catch(() => {});
+      edit(() => { P.manifest.gameVersion = x.range; P.manifest.version = x.version; }); toast('The mod now allows ORION ' + ver.value.trim() + '. The old version is under Backups.');
+    };
+    const box = (i, t, sub) => h('label.opt', null, i, h('span', null, t, h('small', null, sub)));
+    const d = dialog('Update for a new game version', h('div', null, lab('Which version of ORION do you have now?', ver, h('p.hint', null, 'The main menu of the game shows it.')),
+      box(keep, 'Keep it working on older versions too', 'Turn this off if the mod uses something that only the new version has.'),
+      box(raise, next ? `Raise the version of your mod to ${next}` : 'Raise the version of your mod', next ? 'Needed when players already have the mod, so they get the update.' : 'The version of your mod must look like 1.0.0 first.'), out,
+      h('p.hint', null, 'Your texts, steps and event ids do not change, so saved games keep working with them.')),
+    [h('button', { onclick: () => d.close() }, 'Cancel'), ok]);
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target === ver) { e.preventDefault(); go(); } };
+    show(); ver.focus();
+  }
   function renderMod() {
     const m = P.manifest, v = $('#view'); v.className = 'form'; $('#bar').replaceChildren(h('b', null, 'Mod details'));
     const f = (l, k, x) => lab(l, txt(m, k, 'm.' + k, x));
@@ -1480,6 +1507,8 @@
       h('div.two', null, f('Version, raise it for each update', 'version'), lab('Mod folder', h('input', { 'data-k': 'folder', value: P.folder, oninput: e => edit(() => { P.folder = e.target.value.trim(); }, { key: 'folder', light: true }) })),
         f('Mod id', 'id'), lab('Name in front of new events', name(P.prefix, 'prefix', x => edit(() => { P.prefix = x || 'modder'; }))),
         f('Game version', 'gameVersion'), f('Mod API version', 'modApiVersion')),
+      h('h3', null, 'New version of ORION'), h('p.hint', null, 'Has the game been updated? This marks the mod as working with the new version and checks your events. You see every change first.'),
+      h('div.row', { style: 'margin-top:8px' }, h('button', { 'data-k': 'gameupdate', onclick: gameUpdate }, 'Update for a new game version…')),
       uniqueBox(),
       h('h3', null, 'Preview picture'), h('p.hint', null, 'Only needed for the Workshop. Large pictures are made smaller, to stay under 1 MB.'),
       P.preview ? h('img', { src: P.preview, alt: 'Preview', style: 'max-width:320px;display:block;margin:10px 0;border:1px solid var(--line)' }) : null,
