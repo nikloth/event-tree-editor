@@ -187,7 +187,7 @@ const { C, Parts, Techs, Blueprints } = new Function(src('core.js') + src('techs
       await k('trace').selectOption(''); await k('glow').selectOption(''); assert.equal(await p.locator('.mi.trace, .mi.glow').count(), 0);
     }),
     ok('an effect can start ready-made and be made your own', async (p, t) => {
-      await t.mod('Waves', 'interface'); const k = n => p.locator(`[data-k="p.fx.${n}"]`), set = async (n, v) => { await k(n).fill(v); await k(n).press('Tab'); }, out = async () => JSON.parse(read(await t.zip(), /menu\.json/)).Prefabs.MainMenu; await t.tab('menu'); await set('height', '50');
+      await t.mod('Waves', 'interface'); const k = n => p.locator(`[data-k="p.fx.${n}"]`), set = async (n, v) => { await k(n).fill(v); await k(n).press('Tab'); await p.evaluate(() => new Promise(ok => setTimeout(ok, 30))); /* the form is drawn right after Tab */ }, out = async () => JSON.parse(read(await t.zip(), /menu\.json/)).Prefabs.MainMenu; await t.tab('menu'); await set('height', '50');
       await k('ready.wave').click(); assert.equal(await k('ready.wave').getAttribute('aria-pressed'), 'true'); assert.equal(await p.locator('.mi.trace').count(), 9); let m = await out();
       assert.equal(m.button_new_game.BorderTraceSpeed, 0.26); assert.equal(m.button_quit.BorderTraceSpeed, 0.33); assert.equal(m.button_quit.BorderTraceOffset, undefined); assert.equal(m.button_continue.BorderTraceSpeed, 0.25); assert.equal(m.button_continue.HeightValue, 50);
       await set('lap', '2'); await set('traceWidth', '99'); await set('traceLength', '40'); assert.equal(await k('traceWidth').inputValue(), '10'); assert.equal(await k('ready.wave').getAttribute('aria-pressed'), 'false'); assert.equal(await k('speed').inputValue(), 'own'); await k('wave').uncheck();
