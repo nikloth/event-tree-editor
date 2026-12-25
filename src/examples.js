@@ -240,7 +240,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'weapon', group: 'Whole mods', name: 'A weapon of your own', about: 'One technology that puts a new gun in the ship designer.',
+      key: 'weapon', kind: 'Technologies', name: 'A weapon of your own', about: 'One technology that puts a new gun in the ship designer.',
       shows: 'A ship part, a technology that must come first, and the usual price for its tier. The whole mod is one technology.', events: [],
       build(p) {
         const x = Parts.make(p, 'tech', 'Politely Worded Cannon'); Object.assign(x.data, { Description: 'Every shell carries a short letter of apology. The apology arrives slightly after the shell.', Category: 'Engineering', Branch: 'Weapons', Tier: 3, ResearchCost: Parts.TIERS[3][0], Weight: Parts.TIERS[3][1], Prerequisites: ['heavy_railgun'],
@@ -249,20 +249,25 @@ const Examples = (() => {
       },
     },
     {
-      key: 'traits', group: 'Whole mods', name: 'Two odd personalities', about: 'A ruler who naps through crises, and a governor who counts everything twice.',
+      key: 'traits', kind: 'Empires', name: 'Two odd personalities', about: 'A ruler who naps through crises, and a governor who counts everything twice.',
       shows: 'A trait with a good and a bad side, for rulers and for governors.', events: [],
       build(p) {
         const a = Parts.make(p, 'ruler', 'Champion Napper'); Object.assign(a.data, { Effects: 'Appr+60 InfP-40', Ai: 'Hos-60 Dip+30', Blurb: 'Nothing is urgent after lunch.' });
         const b = Parts.make(p, 'governor', 'Counts Twice'); Object.assign(b.data, { EnergyMult: 150, BuildSpeed: -100 }); p.parts = [a, b];
       },
     },
-    {
-      key: 'look', group: 'Whole mods', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
+{
+      key: 'overhaul', kind: 'Interface', name: 'A complete overhaul', about: 'Warm colors, round corners and soft buttons in the whole game, with a small panel on the map.',
+      shows: 'A ready-made look, colors for every style, round corners and a panel of your own.', events: [],
+      build: p => { const x = Parts.make(p, 'interface', 'Interface'), { name, about, ...look } = structuredClone(Parts.LOOKS.warm); Object.assign(x.data, look, { panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 320, items: [{ id: 'title', t: 'text', text: 'Before you end the year', main: true, color: '#D97757' }, { id: 'line', t: 'line', color: '#4A4843' }, { id: 'one', t: 'text', text: 'Is every science ship busy?' }, { id: 'two', t: 'text', text: 'Does every colony have a governor?' }] }] }); p.parts = [x]; },
+    },
+        {
+      key: 'look', kind: 'Interface', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
       shows: 'Color, menu and texts. It never changes how the game plays.', events: [],
       build(p) { const x = Parts.make(p, 'interface', 'Interface'); Object.assign(x.data, { accent: '#5FD38A', first: 'button_new_game', badge: 'WELCOME BACK, COMMANDER', panel: 'DID YOU FEED THE CREW?' }); p.parts = [x]; },
     },
     {
-      key: 'empire', group: 'Whole mods', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
+      key: 'empire', kind: 'Empires', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
       shows: 'How the parts of a mod point to each other. Every part is optional: a mod can be only an empire.', events: [],
       build(p) {
         const add = (kind, name, data) => { const x = Parts.make(p, kind, name); Object.assign(x.data, data); p.parts = [...Parts.list(p), x]; return x.data; };
@@ -278,7 +283,7 @@ const Examples = (() => {
       },
     },
     {
-      key: 'crisis', group: 'Whole mods', name: 'A crisis for the galaxy', about: 'A silence spreads from star to star. Every empire has to help to end it.',
+      key: 'crisis', kind: 'Crises', name: 'A crisis for the galaxy', about: 'A silence spreads from star to star. Every empire has to help to end it.',
       shows: 'A crisis without an enemy, and the story window where players help. The test version starts it early.', events: [],
       build(p) {
         const x = Parts.make(p, 'crisis', 'The Long Quiet'); Object.assign(x.data, { Variants: ['One by one, the radio stations on the rim stop answering.', 'A whole system has gone silent, and nobody there seems to mind.'], SiteCount: 3, HoldMonths: 9 }); p.parts = [x];

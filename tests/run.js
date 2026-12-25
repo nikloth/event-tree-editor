@@ -257,10 +257,13 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.evaluate(() => { localStorage.setItem('orion-key', 'author'); localStorage.setItem('orion-code', '1'); localStorage.setItem('orion-mode', 'sandbox'); }); await btn('Mods').click(); await p.locator('dialog tr', { hasText: 'Imported Mod' }).getByRole('button', { name: 'Open' }).click(); await p.waitForFunction(() => document.querySelector('.proj').textContent === 'Imported Mod');
   });
   await ok('the examples are sorted into tabs, also for the keyboard', async () => {
-    assert.deepEqual([...new Set(allExamples.map(x => x.group))].sort(), ['Basics', 'Chains', 'Science ships', 'Ways to start', 'Whole mods']); await btn('Examples').click();
-    for (const g of ['Basics', 'Ways to start', 'Chains', 'Science ships', 'Whole mods']) { await p.locator('dialog').getByRole('tab', { name: g }).click(); assert.deepEqual(await p.locator('dialog .pick b').allInnerTexts(), allExamples.filter(x => x.group === g).map(x => x.name)); await shot('ex-' + g.split(' ')[0]); }
-    await p.keyboard.press('ArrowRight'); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Basics'); await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Whole mods');
-    await btn('Close').click(); await btn('Examples').click(); assert.equal(await p.locator('dialog [role=tab][aria-selected=true]').innerText(), 'Whole mods'); await p.locator('dialog').getByRole('tab', { name: 'Basics' }).click(); await btn('Close').click();
+    const dlg = p.locator('dialog'), tabOf = n => dlg.getByRole('tab', { name: n, exact: true }), names = () => dlg.locator('.pick b').allInnerTexts(), on = i => dlg.locator('[role=tablist]').nth(i).locator('[aria-selected=true]').innerText();
+    const kinds = ['Events', 'Empires', 'Technologies', 'Crises', 'Interface'], groups = ['Basics', 'Ways to start', 'Chains', 'Science ships']; await btn('Examples').click(); assert.deepEqual(await dlg.locator('[role=tablist]').first().getByRole('tab').allInnerTexts(), kinds);
+    for (const g of groups) { await tabOf(g).click(); assert.deepEqual(await names(), allExamples.filter(x => x.group === g).map(x => x.name)); await shot('ex-' + g.split(' ')[0]); }
+    for (const k of kinds.slice(1)) { await tabOf(k).click(); const want = allExamples.filter(x => x.kind === k).map(x => x.name); assert.ok(want.length); assert.deepEqual(await names(), want); assert.ok(!await tabOf('Basics').count()); await shot('ex-' + k); }
+    assert.ok(allExamples.every(x => x.kind ? kinds.includes(x.kind) && x.build : groups.includes(x.group)));
+    await p.keyboard.press('ArrowRight'); assert.equal(await on(0), 'Events'); await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Interface');
+    await btn('Close').click(); await btn('Examples').click(); assert.equal(await on(0), 'Interface'); await tabOf('Events').click(); await tabOf('Basics').click(); await btn('Close').click();
   });
   await ok('opened examples follow the same id rule as a new mod', async () => {
     const ids = [];

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="60e42088f24c">
+<meta name="app-version" content="150ca7f460ca">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -212,6 +212,15 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 #side .addev.one{grid-template-columns:1fr}#side .grp:empty{padding:0;margin:8px 0 0}
 .line.top{align-items:flex-start}.found{font-size:12px;color:var(--muted);margin:3px 0 4px}.found.own,.found.game,.found.other{color:var(--green)}.found.unknown,.found.gone,.found.elsewhere{color:var(--amber,#e9b44c)}
 #lookfoot>.row:not(:empty){margin-top:8px}
+.swatch.small{width:34px;height:26px}.swatch.unset{opacity:.4}.swatch.unset:hover,.swatch.unset:focus-visible{opacity:1}.styles th[scope=row]{text-align:left;font-weight:400}.styles td,.styles th{padding:3px 6px 3px 0}.mapicon{width:26px;height:26px;background:#1b2733;border-radius:4px}
+.seg.wrap{flex-wrap:nowrap}.mapmark{position:absolute;width:max(16px,calc(48*var(--u)));aspect-ratio:1;transform:translate(-50%,-50%);background:#8fd0e8;-webkit-mask:var(--pic) center/contain no-repeat;mask:var(--pic) center/contain no-repeat}
+.ce{display:flex;position:relative;box-sizing:border-box;min-width:0;line-height:1.2;font-weight:600}.scr.real .ce{cursor:pointer}.scr.real .ce:hover:not(:has(.ce:hover)){outline:1px dashed #dbe4ea;outline-offset:-1px}.ce.picked{outline:2px solid #4bb8d1!important;outline-offset:-2px}.ce.pict{background:repeating-linear-gradient(45deg,#ffffff0d 0 6px,transparent 0 12px)}
+#lookfoot .group{margin-top:10px}
+.looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.looks button{display:flex;align-items:center;gap:8px;text-align:left;min-width:0}.looks i{width:34px;height:20px;flex:none}.three.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pitem{border-bottom:1px solid var(--line);margin-bottom:10px;padding-bottom:4px}.styles th .link{padding:2px 0;text-align:left}
+.scr .mi{border-radius:calc(var(--rn,0)*var(--u));--cut:calc(var(--cn,0)*var(--u))}.scr.menu .mi:not(.sel):not(.quit){background:var(--mibg,transparent);border-color:var(--miln,#26313a)}.scr.menu .mi.sel{background:var(--msbg,color-mix(in srgb,var(--ac) 22%,#07080a));border-color:var(--msln,var(--ac));color:var(--mstx,#fff)}.scr.menu .rail{background:var(--rail,#07080ad9)}.scr.menu .mi.quit{color:var(--qtx,#e6473f)}.scr.cutc .mi{clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)))}
+.lookbox .seg{flex:none}.lookbox select[data-k="look.wins"]{width:auto;min-width:0;flex:0 1 220px}.looks button{white-space:normal;line-height:1.2}
+.ce.own{cursor:grab;touch-action:none}.ce.own>.grip{position:absolute;top:0;right:0;z-index:2;opacity:0}.ce.own:hover{outline:1px dashed #dbe4ea}.ce.own>.grip:focus-visible{opacity:1}
+.extabs.sub{margin-top:-4px}.extabs.sub button{font-size:13px;padding:4px 10px}.extabs[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -1205,7 +1214,7 @@ const Parts = (() => {
   const RARE = { DarkMatter: 'Dark matter', O1: 'O1', Xenon: 'Xenon', Plutonium239: 'Plutonium-239' }, MEGA = { DysonSwarm: 'Dyson swarm', DysonSphere: 'Dyson sphere', RingWorld: 'Ring world', ScienceNexus: 'Science nexus', MatterDecompressor: 'Matter decompressor' };
   const WEAPONS = { Kinetic: 'Kinetic, strong against armor', Energy: 'Energy, strong against shields', Missile: 'Missile, strong against the hull' }, SIZES = { Small: 'Small, fits every warship', Medium: 'Medium, needs a Destroyer', Large: 'Large, needs a Battleship' };
   const FREE_BUILDINGS = [7, 16, 17, 25, 26, 27], BUILDING_MAKES = { EnergyIncome: 'Energy', Food: 'Food' };
-  const TIER_LISTS = { TierJobs: 'Jobs', TierEffectValues: 'Makes each month', TierCostMinerals: 'Price in Minerals', TierCostEnergy: 'Price in Energy', TierCostAlloy: 'Price in Alloy', TierUpkeepMinerals: 'Minerals each month', TierUpkeepEnergy: 'Energy each month' };
+  const TIER_LISTS = { TierJobs: 'Jobs', TierEffectValues: 'Produces per month', TierCostMinerals: 'Build cost: minerals', TierCostEnergy: 'Build cost: energy', TierCostAlloy: 'Build cost: alloys', TierUpkeepMinerals: 'Upkeep per month: minerals', TierUpkeepEnergy: 'Upkeep per month: energy' };
   /* late: comes late in the game, 60 months of warning. invader: needs an enemy empire. */
   const BEHAVIORS = {
     ConvertedSignal: { name: 'Converted Signal', invader: 1, borrow: 1, about: 'Invasion. Beaten by closing all sites and destroying every armed ship.' },
@@ -1218,9 +1227,29 @@ const Parts = (() => {
     CustodianUltimatum: { name: 'Custodian Ultimatum', late: 1, invader: 1, about: 'Invasion of the empires that do not give in. Beaten like an invasion, or when everyone gives in.' },
   };
   const INVADERS = { the_converted: 'The Converted (from the game)', the_devourers: 'The Devourers (from the game)' };
-  const LIMITS = { BaseWork: [60, 600, 'Research and engineering needed'], SiteCount: [1, 9, 'Places where it starts'], HoldMonths: [1, 24, 'Months the solution must last'], SpreadInterval: [3, 12, 'Months until it spreads further'], WaveInterval: [6, 36, 'Months between waves'], Weight: [50, 150, 'How often it is drawn (100 is normal)'] };
+  const LIMITS = { BaseWork: [60, 600, 'Shared research and engineering needed'], SiteCount: [1, 9, 'Crisis sites at the start'], HoldMonths: [1, 24, 'Months the solution must last'], SpreadInterval: [3, 12, 'Months until it spreads further'], WaveInterval: [6, 36, 'Months between waves'], Weight: [50, 150, 'Weight: chance to be chosen (100 is normal)'] };
   const MENU = { button_continue: 'Continue', button_new_game: 'New campaign', button_load: 'Load', button_multiplayer: 'Multiplayer', button_mods: 'Mods', button_settings: 'Settings', button_game_guide: 'Game guide', button_about: 'About', main_menu_discord: 'Discord line' };
   const HIDEABLE = ['button_multiplayer', 'button_game_guide', 'button_about', 'main_menu_discord'];
+  // Styles of the game by name, in groups that belong together, with the colors that show in the table.
+  const BTN = ['Background', 'Text', 'Border'], STYLES = { window: ['Windows', ['Window', 'Pane', 'Box', 'Card'], ['Background', 'Border']], header: ['Title bars', ['Header', 'Strip'], ['Background']], title: ['Titles', ['Title', 'Headline', 'Heading'], ['Text']], body: ['Texts', ['Body', 'Label', 'Prose', 'Value', 'LabelText'], ['Text']], quiet: ['Secondary texts', ['HeadingMuted', 'BodyMuted', 'ProseMuted'], ['Text']],
+    button: ['Buttons', ['Button', 'HeaderButton'], BTN], primary: ['Primary button', ['ButtonPrimary'], BTN], danger: ['Danger button', ['ButtonDanger'], BTN], option: ['Options', ['Choice'], BTN], choice: ['Selected option', ['ChoiceSelected'], BTN], input: ['Text boxes and lists', ['Input', 'Dropdown'], BTN],
+    rail: ['Main menu, bars', ['MenuRail', 'MenuHeader', 'MenuFooter'], ['Background']], menu: ['Main menu, buttons', ['MenuItem'], BTN], menusel: ['Main menu, selected button', ['MenuItemSelected'], BTN], menuquit: ['Main menu, quit', ['MenuItemDanger'], BTN] };
+  const rolesOf = k => STYLES[k] ? STYLES[k][1] : [k], STYLE_COLORS = { Background: 'Background', Text: 'Text', Border: 'Border', Hover: 'Hover', Pressed: 'Pressed', Selected: 'Selected', 'Selected border': 'Selected border' };
+  const FONTS = { '': 'As in the game', 'ChakraPetch-SemiBold': 'Angular', 'IBMPlexMono-SemiBold': 'Typewriter', 'Inter-Regular': 'Thin' }, FONTS2 = { '': 'As in the game', 'IBMPlexMono-Regular': 'Typewriter', 'ChakraPetch-SemiBold': 'Angular', 'Inter-SemiBold': 'Bold' }, GAME_FONTS = ['Inter-Regular', 'Inter-SemiBold', 'ChakraPetch-SemiBold', 'IBMPlexMono-Regular', 'IBMPlexMono-SemiBold'];
+  /* Complete looks to start from. */
+  const LOOKS = (() => {
+    const look = (name, about, accent, [back, box, raised, line, text, quiet, onAccent, soft], more) => ({ name, about, accent, menuText: text, font: '', font2: '', round: 0, shape: '', ...more, styles: { window: { Background: box, Border: line }, header: { Background: raised }, title: { Text: text }, body: { Text: text }, quiet: { Text: quiet },
+      button: { Background: raised, Text: text, Border: line, Hover: soft }, primary: { Background: accent, Text: onAccent, Border: accent }, option: { Background: raised, Text: text, Border: line, Hover: soft }, choice: { Background: soft, Text: text, Border: accent }, input: { Background: back, Text: text, Border: line },
+      rail: { Background: back }, menu: { Background: raised, Border: line, Hover: soft }, menusel: { Background: soft, Text: text, Border: accent } } });
+    return { neon: look('Neon city', 'Pink and cyan light in a night without end.', '#FF3DA5', ['#0A0616', '#120A24', '#1D1038', '#0E7C94', '#E9FBFF', '#9AB4D6', '#16001A', '#43104A'], { round: 10, shape: 'cut', font: 'ChakraPetch-SemiBold' }),
+      deep: look('Deep space', 'Nearly black, with starlight on the edges.', '#9FB4FF', ['#04050B', '#080A14', '#0F1322', '#2A3352', '#E8ECFF', '#97A1C6', '#04050B', '#1C2547'], { round: 20 }),
+      hive: look('Alien hive', 'Acid green over dark flesh. Something moved.', '#C6F03C', ['#140B12', '#1E111B', '#2C1828', '#6A3560', '#F6E9F2', '#C4A3BB', '#17200A', '#4A2242'], { round: 26 }),
+      warm: look('Warm and round', 'Warm greys, clay accents and soft corners.', '#D97757', ['#1F1E1D', '#262624', '#30302E', '#4A4843', '#F5F4EF', '#B0AEA5', '#1F1E1D', '#4A3228'], { round: 16 }), glacier: look('Glacier', 'Deep blue glass.', '#7CC7F2', ['#0A1420', '#0F1D2D', '#16293D', '#2C4A66', '#E6F2FB', '#9DB8CE', '#0A1420', '#1D4059'], { round: 8 }),
+      garden: look('Garden', 'Green, calm and a little overgrown.', '#8CCB6B', ['#0F1812', '#152219', '#1D3022', '#38563F', '#EDF5E6', '#A8BFA5', '#0F1812', '#2B4A2A'], { round: 12 }), royal: look('Royal', 'Purple and gold, with angular titles.', '#E3B95B', ['#150F22', '#1D1530', '#291E42', '#4F3D78', '#F4ECFF', '#B8A9D4', '#1D1530', '#47326B'], { round: 4, font: 'ChakraPetch-SemiBold' }),
+      ember: look('Ember', 'Red alert: dark metal with cut corners.', '#FF5A3C', ['#120808', '#1B0D0C', '#291412', '#5E2B25', '#FFEDE8', '#CDA39B', '#160807', '#4B1C15'], { round: 12, shape: 'cut', font: 'ChakraPetch-SemiBold' }), terminal: look('Retro terminal', 'Green letters on black, like an old ship computer.', '#5CFF8F', ['#000000', '#020A05', '#06150B', '#1F6B3A', '#A8FFC4', '#63B981', '#001A08', '#0C3A1C'], { font: 'IBMPlexMono-SemiBold', font2: 'IBMPlexMono-Regular' }),
+      contrast: look('High contrast', 'Black, white and yellow. Easy to read.', '#FFD400', ['#000000', '#000000', '#141414', '#FFFFFF', '#FFFFFF', '#E0E0E0', '#000000', '#4A3F00'], {}) };
+  })();
+  const MAP_ICONS = words('science-ship, constructor, colony-ship, corvette, destroyer, battleship, mothership, freighter, fleet, outpost, shipyard, mining-station, research-station, capital-planet, colonized-planet, habitable-planet, gas-giant, space-creature');
   const CORNERS = { 0: 'Top left', 1: 'Top', 2: 'Top right', 3: 'Left', 4: 'Middle', 5: 'Right', 6: 'Bottom left', 7: 'Bottom', 8: 'Bottom right' };
 
   const KINDS = {
@@ -1231,11 +1260,12 @@ const Parts = (() => {
     tech: { label: 'Technology', group: 'Technologies', dir: 'Definitions/Techs', title: 'TechName', about: 'A bonus, a ship part or something new to build.' },
     crisis: { label: 'Crisis', group: 'Crises', dir: 'Definitions/CrisisScenarios', title: 'Name', about: 'A threat for the whole galaxy, with a story of its own.' },
     invader: { label: 'Invader', group: 'Crises', dir: 'Definitions/Crisis', title: 'FactionName', about: 'The enemy empire of a crisis. Nobody can play it.' },
-    interface: { label: 'Interface', group: 'Interface', dir: 'UI', title: 'name', single: 1, about: 'The color of the game, the main menu and a note on the map.' },
+    interface: { label: 'Interface', group: 'Interface', dir: 'UI', title: 'name', single: 1, about: 'How the game looks, from one color to a complete overhaul.' },
   };
   const list = p => p.parts || [], of = (p, kind) => list(p).filter(x => x.kind === kind);
   const title = x => x.data[KINDS[x.kind].title] || KINDS[x.kind].label;
-  const fileName = x => C.slug(String(x.data.Key || 'part').replace(/\./g, '_'), 'part');
+  const idName = { empire: 'FactionId', tech: 'TechId', crisis: 'Scenario', building: 'BuildingIndex', invader: 'FactionId' }; // what a file of the game itself has in place of a Key
+  const fileName = x => x.base ? x.base.split('/').pop().replace(/\.json$/i, '') : C.slug(String(x.data.Key || 'part').replace(/\./g, '_'), 'part');
   const find = (p, kind, key) => of(p, kind).find(x => x.data.Key === key);
   const random = l => l[Math.floor(Math.random() * l.length)];
 
@@ -1283,31 +1313,70 @@ const Parts = (() => {
     tech: { icon: ['Picture on the card', 256, 256, 'White lines on a transparent background. SVG or PNG.'] },
   };
   const picKey = (x, slot) => x.uid + ':' + slot, ext = url => /^data:image\/svg/.test(url) ? 'svg' : 'png';
-  const picPath = (x, slot, url) => ({ portrait: () => `Resources/Leader_Portraits/${fileName(x)}.png`, standing: () => `Resources/Comms/Leaders/leader_${FACTION_IDS[x.data.FactionId]}.png`, emblem: () => `Resources/Empire_Icons/${x.data.FactionName}/emblem_outline_ui.png`, icon: () => `Resources/Tech_Icons/${fileName(x)}.${ext(url)}` })[slot]();
-  const picsOf = (p, x) => Object.keys(SLOTS[x.kind] || {}).filter(s => p.pics?.[picKey(x, s)] && (s !== 'standing' || FACTION_IDS[x.data.FactionId])).map(s => [s, p.pics[picKey(x, s)]]);
+  const picPath = (x, slot, url) => ({ portrait: () => `Resources/Leader_Portraits/${fileName(x)}.png`, standing: () => `Resources/Comms/Leaders/leader_${FACTION_IDS[x.data.FactionId]}.png`, emblem: () => `Resources/Empire_Icons/${x.data.FactionName}/emblem_outline_ui.png`, model: () => `Resources/Comms/Leaders/leader_${FACTION_IDS[x.data.FactionId]}.glb`, icon: () => `Resources/Tech_Icons/${fileName(x)}.${ext(url)}` })[slot]();
+  const picsOf = (p, x) => Object.keys(SLOTS[x.kind] || {}).concat(x.kind === 'empire' ? 'model' : []).filter(s => p.pics?.[picKey(x, s)] && (!['standing', 'model'].includes(s) || FACTION_IDS[x.data.FactionId])).map(s => [s, p.pics[picKey(x, s)]]);
   const bytes = url => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), c => c.charCodeAt(0));
 
   /* ---- files ---- */
+  const part4 = h => [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) / 255 * 1e4) / 1e4);
+  /* Cut corners are how the game shapes its own menu buttons: at the top right and the bottom left. */
+  const corners = (n, cut) => ({ CornerStyle: cut ? 1 : 0, RadiusTL: cut ? 0 : n, RadiusTR: n, RadiusBR: cut ? 0 : n, RadiusBL: n });
+  const elementLines = (m, cut) => { if (m.Remove) return { Remove: true }; const { Round, Glow, Line, ...o } = m; if (Round != null) Object.assign(o, corners(Round, cut)); if (Line != null) for (const k of ['Top', 'Right', 'Bottom', 'Left']) o['Border' + k] = Line; if (Glow) { const [R, G, B] = part4(Glow); Object.assign(o, { GlowSpread: 18, GlowR: R, GlowG: G, GlowB: B, GlowA: 1 }); } return o; };
+  const roundable = o => o.n && (o.t === 2 || o.t === 7 || (!o.t && o.b?.every(Boolean))), eachEl = (o, fn) => { fn(o); (o.c || []).forEach(k => eachEl(k, fn)); };
+  const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
+  const picFile = url => ({ 'svg+xml': 'svg', ttf: 'ttf', otf: 'otf' })[/^data:\w+\/([\w+.-]+)/.exec(url)?.[1]] || 'png';
+  const names = p => { const pre = C.slug(p.prefix, 'mod'); return [pre, pre.split('_').filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('')]; };
+  /* One of your own panels, as a window file of the game. */
+  function panelFile(p, x, i) {
+    const [pre, camel] = names(p), n = x.data.panels[i], id = `${pre}_box${i + 1}`, a = n.at || 0, off = (v, k) => k === 2 ? -v : v, fit = { WidthKind: 0, HeightKind: 0 };
+    return { Name: `${camel}Box${i + 1}`, Root: { Name: id, Type: 0, StyleRole: 'Pane', Floating: true, FloatAnchor: a, OffsetX: off(n.x || 0, a % 3), OffsetY: off(n.y || 0, Math.floor(a / 3)), ...(n.w ? { WidthKind: 3, WidthValue: n.w, HeightKind: 0 } : fit), Direction: n.row ? 0 : 1, ChildGap: n.gap ?? 10, PadLeft: n.pad ?? 16, PadRight: n.pad ?? 16, PadTop: n.pad ?? 16, PadBottom: n.pad ?? 16,
+      ...(n.bg ? { Background: n.bg } : {}), ...(n.line ? { BorderColor: n.line, BorderTop: 1, BorderRight: 1, BorderBottom: 1, BorderLeft: 1 } : {}), ...corners(n.round ?? x.data.round ?? 0, x.data.shape === 'cut'),
+      Children: (n.items || []).map((t, j) => { const o = { Name: `${id}_${j + 1}`, ...fit }, big = t.size ? { FontSize: Math.round(t.size / 7 * 1e4) / 1e4 } : {}, color = t.color ? { TextColor: t.color } : {}, act = t.action ? { ActionId: t.action } : {};
+        if (t.t === 'button') return { ...o, Type: 2, ...act, Text: t.text || '', StyleRole: t.main ? 'ButtonPrimary' : 'Button', WidthKind: n.w ? 1 : 0, HeightKind: 3, HeightValue: 48, PadLeft: 18, PadRight: 18, AlignX: 2, AlignY: 2, ...big, ...color, ...corners(x.data.round || 0, x.data.shape === 'cut') };
+        if (t.t === 'pic') { const url = p.pics?.[picKey(x, 'box-' + t.id)]; return { ...o, Type: 4, ImagePath: `${pre}/${t.id}.${url ? picFile(url) : 'png'}`, WidthKind: 3, WidthValue: t.size || 128, HeightKind: 3, HeightValue: Math.round((t.size || 128) * (t.ratio || 1)) }; }
+        if (t.t === 'line') return { ...o, Type: 0, Background: t.color || '#3D4C55', WidthKind: n.w ? 1 : 3, ...(n.w ? {} : { WidthValue: 220 }), HeightKind: 3, HeightValue: t.size || 1 };
+        return { ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...big, ...color, ...(n.w ? { WidthKind: 1 } : {}) }; }) } };
+  }
+  /* ---- the interface: a style file, layout files, panels and pictures ---- */
   function interfaceFiles(p, d) {
-    const pre = C.slug(p.prefix, 'mod'), camel = pre.split('_').filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join(''), out = [], q = s => JSON.stringify(s), json = o => C.pretty(o);
+    const [pre, camel] = names(p), out = [], q = s => JSON.stringify(s), json = o => C.pretty(o), me = list(p).find(x => x.data === d) || { uid: '', data: d }, cut = d.shape === 'cut', pics = Object.entries(p.pics || {}).filter(([k]) => k.startsWith(me.uid + ':')).map(([k, v]) => [k.slice(me.uid.length + 1), v]);
     const place = (a, x, y) => ({ Floating: true, FloatAnchor: a, OffsetX: [x, 0, -x][a % 3], OffsetY: [y, 0, -y][Math.floor(a / 3)] });
-    const roles = (d.menuText ? `  MenuItem:\n    Text: ${q(d.menuText)}\n` : '') + (d.badge ? `  ${camel}Badge:\n    Font: ChakraPetch-SemiBold\n    FontSize: 18\n    Text: ${q(d.menuText || d.accent || '#FFFFFF')}\n` : '');
-    const style = (d.accent ? `Accent: ${q(d.accent)}\n` : '') + (roles ? 'Roles:\n' + roles : '');
+    // ---- the style file
+    const roles = {}, put = (n, o) => { roles[n] = { ...roles[n], ...o }; };
+    for (const [k, v] of Object.entries(d.styles || {})) rolesOf(k).forEach(n => put(n, v)); if (d.menuText) put('MenuItem', { Text: d.menuText });
+    if (d.badge) put(camel + 'Badge', { Font: 'ChakraPetch-SemiBold', FontSize: 18, Text: d.menuText || d.accent || '#FFFFFF' });
+    const val = v => Array.isArray(v) ? `[${v.join(', ')}]` : /^#/.test(v) ? q(v) : v, fonts = [d.font && `  Inter-SemiBold: ${d.font}\n`, d.font2 && `  Inter-Regular: ${d.font2}\n`].filter(Boolean), pal = (d.palette || []).filter(([a, b]) => a && b);
+    const style = (d.accent ? `Accent: ${q(d.accent)}\n` : '') + (fonts.length ? 'Fonts:\n' + fonts.join('') : '') + (Object.values(roles).some(v => Object.keys(v).length) ? 'Roles:\n' + Object.entries(roles).filter(([, v]) => Object.keys(v).length).map(([n, v]) => `  ${n}:\n` + Object.entries(v).map(([f, c]) => `    ${f}: ${val(c)}\n`).join('')).join('') : '') + (pal.length ? 'Palette:\n' + pal.map(([a, b]) => `  ${q(a)}: ${q(b)}\n`).join('') : '');
     if (style) out.push([`UI/Styles/${pre}_style.claystyle`, style]);
-    const menu = {}; if (d.first && !(d.hide || []).includes(d.first) && d.first !== 'button_continue') menu[d.first] = { Before: 'button_continue' };
-    (d.hide || []).forEach(n => { menu[n] = { Remove: true }; });
-    if (d.badge) menu.window_main_menu = { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] };
-    if (Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
+    // ---- the layout files. Later lines win: the shape of everything, then what was set for one part.
+    const all = {}, set = (w, n, o) => { all[w] = all[w] || {}; all[w][n] = { ...all[w][n], ...o }; };
+    if (d.round) { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(d.round, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(d.round, cut))); }
+    if (d.first && !(d.hide || []).includes(d.first) && d.first !== 'button_continue') set('MainMenu', d.first, { Before: 'button_continue' });
+    if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
+    for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
+    (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
+    const { MainMenu: menu, ...wins } = all;
+    if (menu && Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
+    if (Object.keys(wins).length) out.push([`UI/Layout/${pre}_windows.json`, json({ Prefabs: wins })]);
+    // ---- panels and pictures
+    const docs = {};
     if (d.panel) {
-      out.push([`UI/Prefabs/${camel}Panel.clayprefab`, json({ Name: camel + 'Panel', Root: { Name: pre + '_panel', Type: 0, StyleRole: 'Pane', ...place(d.panelCorner, 60, 60), WidthKind: 0, HeightKind: 0, PadLeft: 16, PadRight: 16, PadTop: 12, PadBottom: 12, Children: [{ Name: pre + '_panel_text', Type: 1, Text: d.panel, StyleRole: 'Heading', WidthKind: 0, HeightKind: 0, BgA: 0 }] } })]);
-      out.push([`UI/Layout/${pre}_campaign.json`, json({ Documents: { Campaign: [camel + 'Panel'] } })]);
+      out.push([`UI/Prefabs/${camel}Panel.clayprefab`, json({ Name: camel + 'Panel', Root: { Name: pre + '_panel', Type: 0, StyleRole: 'Pane', ...place(d.panelCorner, 60, 60), WidthKind: 0, HeightKind: 0, PadLeft: 16, PadRight: 16, PadTop: 12, PadBottom: 12, ...(d.round ? corners(d.round, cut) : {}), Children: [{ Name: pre + '_panel_text', Type: 1, Text: d.panel, StyleRole: 'Heading', WidthKind: 0, HeightKind: 0, BgA: 0 }] } })]);
+      docs.Campaign = [camel + 'Panel'];
+    }
+    (d.panels || []).forEach((n, i) => { const f = panelFile(p, me, i); out.push([`UI/Prefabs/${f.Name}.clayprefab`, json(f)]); (docs[n.screen] = docs[n.screen] || []).push(f.Name); });
+    if (Object.keys(docs).length) out.push([`UI/Layout/${pre}_campaign.json`, json({ Documents: docs })]);
+    const used = new Set((d.panels || []).flatMap(n => (n.items || []).map(t => 'box-' + t.id)));
+    for (const [k, url] of pics) {
+      if (k.startsWith('map-')) out.push([`Resources/MapIcons/${k.slice(4)}.svg`, bytes(url)]); else if (k.startsWith('art-')) out.push([`UI/Art/${k.slice(4)}`, bytes(url)]); else if (used.has(k)) out.push([`UI/Art/${pre}/${k.slice(4)}.${picFile(url)}`, bytes(url)]);
+      else if (k === 'font') (d.fontAll ? GAME_FONTS : GAME_FONTS.slice(1, 3)).forEach(n => out.push([`UI/Fonts/${n}.${picFile(url)}`, bytes(url)]));
     }
     return out;
   }
   /* What goes in the file, with the paths of its pictures. */
   function fileData(p, x, test) {
     const d = clone(x.data); picsOf(p, x).forEach(([s, url]) => { const path = picPath(x, s, url).replace(/^Resources\//, '').replace(/\.\w+$/, ''); if (s === 'portrait') d.LeaderPortrait = path; if (s === 'icon') d.IconPath = path; });
-    if (test && x.kind === 'tech' && d.Weight > 0) { d.Weight = 100000; d.ResearchCost = 50; }
+    if (test && x.kind === 'tech' && !x.base && d.Weight > 0) { d.Weight = 100000; d.ResearchCost = 50; }
     return d;
   }
   /* Where a technology comes from: this mod, the game, a mod you showed the tool, or somewhere it cannot look. */
@@ -1315,7 +1384,7 @@ const Parts = (() => {
     const own = find(p, 'tech', t), other = (p.others || []).find(o => o.key === t), game = !String(t).includes('.') && Techs.find(t);
     return own ? { kind: 'own', name: title(own) } : game ? { kind: 'game', name: game.name, tier: game.tier } : other ? { kind: 'other', name: other.name, mod: other.mod } : String(t).startsWith(p.prefix + '.') ? { kind: 'gone' } : String(t).includes('.') ? { kind: 'elsewhere' } : { kind: 'unknown', near: Techs.near(t || '') };
   }
-  const pathOf = (p, x) => x.kind === 'interface' ? null : `${KINDS[x.kind].dir}/${fileName(x)}.json`;
+  const pathOf = (p, x) => x.kind === 'interface' ? null : x.base ? x.base : `${KINDS[x.kind].dir}/${fileName(x)}.json`;
   /* [path below content, text or bytes]. The test version makes technologies cheap and lets a crisis come as soon as it can. */
   function files(p, test) {
     const out = [];
@@ -1323,7 +1392,7 @@ const Parts = (() => {
       if (x.kind === 'interface') { out.push(...interfaceFiles(p, x.data)); continue; }
       out.push([pathOf(p, x), C.pretty(fileData(p, x, test))]); picsOf(p, x).forEach(([s, url]) => out.push([picPath(x, s, url), bytes(url)]));
     }
-    if (test) of(p, 'crisis').forEach(({ data: { Key: scenario } }, i) => { const id = C.unique(`${C.slug(p.prefix, 'mod')}_crisis_test_${i + 1}`, p.events.map(e => e.data.id));
+    if (test) of(p, 'crisis').filter(x => x.data.Key).forEach(({ data: { Key: scenario } }, i) => { const id = C.unique(`${C.slug(p.prefix, 'mod')}_crisis_test_${i + 1}`, p.events.map(e => e.data.id));
       out.push([`Definitions/Events/${id}.json`, C.pretty({ schema_version: 1, id, start: 'go', entry: { scope: 'faction', trigger: { type: 'crisis_eligible', scenario } }, steps: { go: { kind: 'end', title: 'Crisis test', effects: [{ type: 'crisis_request', scenario }] } } })]); });
     const mine = new Set(out.map(f => f[0])); Object.entries(p.extra || {}).forEach(([n, b]) => { if (!mine.has(n)) out.push([n, bytes(',' + b)]); });
     return out;
@@ -1338,21 +1407,21 @@ const Parts = (() => {
   /* Takes the pictures of an imported mod to the part that shows them. */
   function adoptPictures(p) {
     const take = (x, slot, path, field) => { const b = path && p.extra?.[path]; if (!b) return; p.pics = { ...p.pics, [picKey(x, slot)]: `data:image/${/\.svg$/.test(path) ? 'svg+xml' : 'png'};base64,${b}` }; const { [path]: _, ...rest } = p.extra; p.extra = rest; if (field) delete x.data[field]; };
-    of(p, 'empire').forEach(x => { const d = x.data; take(x, 'portrait', d.LeaderPortrait && `Resources/${d.LeaderPortrait}.png`, 'LeaderPortrait'); take(x, 'standing', FACTION_IDS[d.FactionId] && picPath(x, 'standing')); take(x, 'emblem', picPath(x, 'emblem')); });
+    of(p, 'empire').forEach(x => { const d = x.data; take(x, 'portrait', d.LeaderPortrait && `Resources/${d.LeaderPortrait}.png`, 'LeaderPortrait'); take(x, 'standing', FACTION_IDS[d.FactionId] && picPath(x, 'standing')); take(x, 'emblem', picPath(x, 'emblem')); take(x, 'model', FACTION_IDS[d.FactionId] && picPath(x, 'model')); });
     of(p, 'tech').forEach(x => { const i = x.data.IconPath; if (i) { const svg = `Resources/${i}.svg`; take(x, 'icon', p.extra?.[svg] ? svg : `Resources/${i}.png`, 'IconPath'); } });
   }
 
   /* ---- fields the forms show ---- */
   const KNOWN = {
-    empire: ['Key', 'FactionId', 'FactionName', 'Description', 'Color', 'ShipSet', 'ShipPrefix', 'LeaderName', 'Ethics', 'Government', 'RulerTrait', 'Origin', 'Faith', 'PreferredPlanetType', 'StartingPops', 'StartingHappiness', 'StartingEnergy', 'StartingMinerals', 'StartingAlloys', 'StartingFood', 'StartingScience', 'StarterUnits', 'StartingTechs', 'HomeSystem', 'Aggressiveness', 'Curiosity', 'Greed', 'ExclusiveTechIds', ...Object.keys(STRENGTHS), ...Object.keys(FOCUS), ...Object.keys(AI_MORE)],
+    empire: ['Key', 'FactionId', 'FactionName', 'Description', 'Color', 'ShipSet', 'ShipPrefix', 'LeaderName', 'Ethics', 'Government', 'RulerTrait', 'Origin', 'Faith', 'PreferredPlanetType', 'StartingPops', 'StartingHappiness', 'StartingEnergy', 'StartingMinerals', 'StartingAlloys', 'StartingFood', 'StartingScience', 'StarterUnits', 'StartingTechs', 'HomeSystem', 'EmblemFactionId', 'Aggressiveness', 'Curiosity', 'Greed', 'ExclusiveTechIds', ...Object.keys(STRENGTHS), ...Object.keys(FOCUS), ...Object.keys(AI_MORE)],
     ruler: ['Key', 'Name', 'Effects', 'Ai', 'Blurb'], governor: ['Key', 'Name', 'Polarity', ...Object.keys(GOVERNOR)],
     building: ['Key', 'BuildingIndex', 'Name', 'Description', 'StartUnlocked', 'FactionId', 'EffectType', 'MaxPerPlanet', 'BuildTicks', ...Object.keys(TIER_LISTS)],
-    tech: ['Key', 'TechName', 'Description', 'Category', 'Branch', 'Tier', 'Weight', 'ResearchCost', 'Prerequisites', 'ModifierTypes', 'ModifierValues', 'IsShipComponent', 'WeaponCategory', 'ComponentSize', 'WeaponRange', 'EntityModifiers', 'FxLike', 'UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'GrantsTerraform', 'GrantsFederation', 'IsRepeatable', 'MaxRepeats', 'IsExclusive', ...Object.keys(TECH_MORE)],
+    tech: ['Key', 'TechName', 'Description', 'Category', 'Branch', 'Tier', 'Weight', 'ResearchCost', 'Prerequisites', 'ModifierTypes', 'ModifierValues', 'IsShipComponent', 'WeaponCategory', 'ComponentSize', 'WeaponRange', 'EntityModifiers', 'FxLike', 'UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'GrantsTerraform', 'GrantsFederation', 'IsRepeatable', 'MaxRepeats', 'IsExclusive', 'IconPath', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules', ...Object.keys(TECH_MORE)],
     crisis: ['Key', 'Name', 'Behavior', 'ActorFaction', 'Story', 'WarningMonths', 'Variants', ...Object.keys(LIMITS)],
     invader: ['Key', 'FactionId', 'FactionName', 'Description', 'Color', 'ShipSet', 'Aggressiveness', 'Curiosity', 'Greed', 'UnitHealthMultiplier', 'StartingTechs'],
   };
   // Lines the game needs, that a modder should leave alone. They only show under Extra fields.
-  const FIXED = { empire: ['ConstructorUnitTypeId', 'ResearchUnitTypeId', 'ColonyUnitTypeId', 'StartingBuildings', 'MineBuildingTypeId', 'LeaderPortrait', 'EmblemFactionId'], tech: ['IconPath', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules'], invader: ['PreferredPlanetType', 'ConstructorUnitTypeId', 'ResearchUnitTypeId', 'ColonyUnitTypeId', 'MineBuildingTypeId', 'FortressTypeId'], crisis: [] };
+  const FIXED = { empire: ['ConstructorUnitTypeId', 'ResearchUnitTypeId', 'ColonyUnitTypeId', 'StartingBuildings', 'MineBuildingTypeId', 'LeaderPortrait'], tech: [], invader: ['PreferredPlanetType', 'ConstructorUnitTypeId', 'ResearchUnitTypeId', 'ColonyUnitTypeId', 'MineBuildingTypeId', 'FortressTypeId'], crisis: [] };
   const codes = s => String(s || '').trim().split(/\s+/).filter(Boolean).map(x => { const m = /^([A-Za-z]+)([+-]\d+)$/.exec(x); return m ? [m[1], Number(m[2])] : [x, null]; });
   const codeText = l => l.map(([c, n]) => c + (n < 0 ? '' : '+') + (n || 0)).join(' ');
 
@@ -1373,29 +1442,37 @@ const Parts = (() => {
         else if (s.kind === 'unknown') warn(`${l}: the game has no technology "${t}" that this tool knows. A wrong name stops all mods.${s.near ? ` Did you mean ${s.near.name}?` : ''}`);
       });
       if (x.kind === 'interface') {
-        for (const [k, l] of [['accent', 'Color of the game'], ['menuText', 'Color of the menu text']]) if (d[k] && !/^#[0-9a-f]{6}$/i.test(d[k])) err(`${l} must look like #27C2E8.`);
+        const seen = new Set(), color = v => { if (v && !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) && !seen.has(v)) { seen.add(v); err(`The color ${v} must look like #27C2E8.`); } };
+        for (const [k, l] of [['accent', 'Accent color'], ['menuText', 'Main menu text color']]) if (d[k] && !/^#[0-9a-f]{6}$/i.test(d[k])) err(`${l} must look like #27C2E8.`);
+        Object.entries(d.styles || {}).forEach(([k, v]) => { if (!STYLES[k] && !/^[A-Za-z]\w*$/.test(k)) err(`“${k}” cannot be the name of a style.`); Object.keys(STYLE_COLORS).forEach(f => color(v[f])); }); (d.palette || []).flat().forEach(color);
+        Object.entries(d.win || {}).forEach(([w, els]) => { const have = new Set(); if (p.wins?.[w]) eachEl(p.wins[w], o => have.add(o.n)); Object.entries(els).forEach(([n, m]) => { ['Background', 'TextColor', 'BorderColor', 'Glow'].forEach(f => color(m[f])); if (p.wins?.[w] && !have.has(n)) warn(`The window ${w} has no part ${n}.`); }); });
+        (d.panels || []).forEach((n, i) => { const l = `Panel ${i + 1}`; [n.bg, n.line].forEach(color); if (!(n.items || []).length) warn(`${l} is still empty.`); (n.items || []).forEach(t => { color(t.color); if (t.t === 'button' && !t.action) warn(`${l}: the button “${t.text || ''}” does nothing yet. Choose what it does.`); if (t.t === 'pic' && !p.pics?.[picKey(x, 'box-' + t.id)]) err(`${l}: choose a picture.`); }); });
         if (!interfaceFiles(p, d).length) out.push({ lvl: 'info', msg: 'This changes nothing yet.', part: x.uid }); continue;
+      }
+      if (x.base) { // The game made this file, so only what can go wrong by editing is checked.
+        if (!String(d[KINDS[x.kind].title] || '').trim()) err('It needs a name.'); if (names[pathOf(p, x).toLowerCase()] > 1) err('This file of the game is in your mod twice.'); if (idName[x.kind] && !has(d, idName[x.kind])) err(`The line ${idName[x.kind]} is gone. It says what this file replaces, so put it back.`);
+        techs('Prerequisites', 'Required technologies'); techs('StartingTechs', 'First technologies'); if ((d.ModifierTypes || []).length !== (d.ModifierValues || []).length) err('Every bonus needs a number.'); continue;
       }
       if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(d.Key || '')) err('The key must look like yourname.part, with small letters, digits and _.');
       else if (keys[d.Key] > 1) err(`Two parts have the key ${d.Key}.`); else if (names[pathOf(p, x).toLowerCase()] > 1) err('Two parts would get the same file. Change one of the keys.');
       if (!String(d[KINDS[x.kind].title] || '').trim()) err('It needs a name.');
       Object.keys(d).filter(k => !KNOWN[x.kind].includes(k) && !(FIXED[x.kind] || []).includes(k)).forEach(k => x.kind === 'crisis' ? err(`The game refuses the unknown line "${k}" in a crisis.`) : warn(`This tool does not know the line "${k}". Check its spelling.`));
       if (x.kind === 'empire') {
-        if (!int(d.FactionId) || d.FactionId < 50 || (d.FactionId >= 7000 && d.FactionId <= 16999) || d.FactionId >= 100000) err('The number of the empire belongs to the game. Choose one from the list.');
+        if (!int(d.FactionId) || d.FactionId < 50 || (d.FactionId >= 7000 && d.FactionId <= 16999) || d.FactionId >= 100000) err('The empire ID belongs to the game. Choose one from the list.');
         if (list(p).some(y => y !== x && y.data.FactionId === d.FactionId)) err('Two empires have the same number.');
-        if (!COLORS.includes(d.Color)) err('Color: choose one from the list.'); one('PreferredPlanetType', 'Home world', { ...PLANETS, '-1': 1 }); text('Description', 'The description'); text('LeaderName', 'The name of the ruler');
+        if (!COLORS.includes(d.Color)) err('Color: choose one from the list.'); one('PreferredPlanetType', 'Home world', { ...PLANETS, '-1': 1 }); text('Description', 'The description'); text('LeaderName', 'The name of the ruler'); if (has(d, 'EmblemFactionId')) range('EmblemFactionId', 'The number of the borrowed emblem', 0, 49);
         if (!has(SHIPSETS, d.ShipSet)) warn('The game does not know these ship models unless a mod adds them. It then shows the default ships.');
-        if (!/^\S{1,5}$/.test(d.ShipPrefix || '')) err('The letters in front of ship names: 1 to 5, without spaces.');
+        if (!/^\S{1,5}$/.test(d.ShipPrefix || '')) err('The ship name prefix: 1 to 5, without spaces.');
         const e = d.Ethics || [], pts = e.reduce((n, a) => n + (a.Level === 'Extreme' ? 2 : 1), 0); e.forEach(a => { if (!has(ETHICS, a.Id) || !['Held', 'Extreme'].includes(a.Level)) err('Ethics: choose one from the list.'); });
         if (pts !== 3) warn(`Ethics add up to ${pts} points. Every empire in the game has three: Held is one point, Extreme is two.`);
         if (new Set(e.map(a => a.Id)).size < e.length) err('The same ethic is listed twice.'); if (e.some(a => e.some(b => b.Id === opposite(a.Id)))) err('Two ethics are opposites. Only the later one would count.');
         one('Government', 'Government', GOVERNMENTS); if (has(GOVERNMENTS, d.Government) && !governmentFits(d.Government, e)) err(`These ethics do not allow ${d.Government}. The game would pick another government without telling you.`);
-        if (!has(RULERS, d.RulerTrait) && !of(p, 'ruler').some(r => r.data.Name === d.RulerTrait)) err(`Trait of the ruler: "${d.RulerTrait || ''}" does not exist. The game would replace it without telling you.`); one('Origin', 'Origin', ORIGINS);
-        range('StartingPops', 'People', 1, 1000); range('StartingHappiness', 'Happiness', 0, 1000); for (const k of ['Aggressiveness', 'Curiosity', 'Greed']) range(k, k, 0, 1000);
+        if (!has(RULERS, d.RulerTrait) && !of(p, 'ruler').some(r => r.data.Name === d.RulerTrait)) err(`Ruler trait: "${d.RulerTrait || ''}" does not exist. The game would replace it without telling you.`); one('Origin', 'Origin', ORIGINS);
+        range('StartingPops', 'Population', 1, 1000); range('StartingHappiness', 'Happiness', 0, 1000); for (const k of ['Aggressiveness', 'Curiosity', 'Greed']) range(k, k, 0, 1000);
         for (const k of ['Energy', 'Minerals', 'Alloys', 'Food', 'Science']) range('Starting' + k, k + ' at the start', 0, 1e6);
         const ships = (d.StarterUnits || []).reduce((n, u) => n + (Number(u.Count) || 0), 0); (d.StarterUnits || []).forEach(u => { if (!u.TypeId || !int(u.Count) || u.Count < 1) err('First ships: choose a ship and how many.'); else if (!has(SHIPS, u.TypeId)) warn(`First ships: this tool cannot check "${u.TypeId}". A wrong name stops the mod.`); }); if (ships < 3 || ships > 7) warn('Give the empire three to seven ships at the start.');
         Object.keys(STRENGTHS).filter(k => has(d, k)).forEach(k => range(k, STRENGTHS[k] + ' (in the file)', 1, 5000));
-        const f = Object.keys(FOCUS).filter(k => has(d, k)); if (f.length && f.length < 5) err('How the computer plays: fill in all five, or none. The game sets missing ones to 0.'); f.forEach(k => range(k, FOCUS[k], 0, 1000)); Object.keys(AI_MORE).filter(k => has(d, k)).forEach(k => range(k, AI_MORE[k][0], 0, AI_MORE[k][1]));
+        const f = Object.keys(FOCUS).filter(k => has(d, k)); if (f.length && f.length < 5) err('AI behavior: fill in all five, or none. The game sets missing ones to 0.'); f.forEach(k => range(k, FOCUS[k], 0, 1000)); Object.keys(AI_MORE).filter(k => has(d, k)).forEach(k => range(k, AI_MORE[k][0], 0, AI_MORE[k][1]));
         techs('StartingTechs', 'First technologies'); (d.ExclusiveTechIds || []).forEach(k => own('tech', k, 'Technologies only for this empire'));
         if (d.HomeSystem) { const pl = d.HomeSystem.Planets || []; if (!d.HomeSystem.Name) err('The home system needs a name.'); if (!has(STARS, String(d.HomeSystem.StarType))) err('Choose the star of the home system.');
           if (pl.some((a, i) => !int(a.Orbit) || a.Orbit < 0 || a.Orbit > 8 || (i && a.Orbit <= pl[i - 1].Orbit))) err('Home system: orbits go from 0 to 8, and each planet needs a higher one than the planet before it.');
@@ -1405,20 +1482,21 @@ const Parts = (() => {
       }
       if (x.kind === 'ruler') {
         const E = codes(d.Effects), A = codes(d.Ai); if (!E.length) err('Give the trait at least one effect.'); E.forEach(([c, n]) => { if (!has(EFFECT_CODES, c)) err(`Effects: "${c}" does not exist.`); else if (!n) err(`Effects: ${EFFECT_CODES[c][0]} needs a number.`); });
-        if (!A.length) err('Say how it changes the computer’s mind. Without that, the trait does not load.'); A.forEach(([c, n]) => { if (!has(AI_CODES, c)) err(`Computer’s mind: "${c}" does not exist.`); else if (!n) err(`Computer’s mind: ${AI_CODES[c]} needs a number.`); else if (Math.abs(n) > 120) warn(`Computer’s mind: ${AI_CODES[c]} usually stays below 120.`); }); text('Blurb', 'The short text');
+        if (!A.length) err('Choose at least one AI behavior. Without that, the trait does not load.'); A.forEach(([c, n]) => { if (!has(AI_CODES, c)) err(`AI behavior: "${c}" does not exist.`); else if (!n) err(`AI behavior: ${AI_CODES[c]} needs a number.`); else if (Math.abs(n) > 120) warn(`AI behavior: ${AI_CODES[c]} usually stays below 120.`); }); text('Blurb', 'The short text');
         if (has(RULERS, d.Name) || of(p, 'ruler').some(y => y !== x && y.data.Name === d.Name)) err(`There is already a ruler trait called ${d.Name}.`);
       }
-      if (x.kind === 'governor') { one('Polarity', 'Good or bad', { Positive: 1, Negative: 1 }); const g = Object.keys(GOVERNOR).filter(k => has(d, k)); if (!g.length) warn('This trait does nothing yet.'); g.forEach(k => { if (!int(d[k]) || !d[k]) err(`${GOVERNOR[k][0]} needs a number.`); }); }
+      if (x.kind === 'governor') { one('Polarity', 'Trait type', { Positive: 1, Negative: 1 }); const g = Object.keys(GOVERNOR).filter(k => has(d, k)); if (!g.length) warn('This trait does nothing yet.'); g.forEach(k => { if (!int(d[k]) || !d[k]) err(`${GOVERNOR[k][0]} needs a number.`); }); }
       if (x.kind === 'building') {
-        if (!FREE_BUILDINGS.includes(d.BuildingIndex)) err(`The number of the building must be one of ${FREE_BUILDINGS.join(', ')}.`); if (of(p, 'building').some(y => y !== x && y.data.BuildingIndex === d.BuildingIndex)) err('Two buildings have the same number.');
+        if (!FREE_BUILDINGS.includes(d.BuildingIndex)) err(`The building slot must be one of ${FREE_BUILDINGS.join(', ')}.`); if (of(p, 'building').some(y => y !== x && y.data.BuildingIndex === d.BuildingIndex)) err('Two buildings have the same number.');
         text('Description', 'The description'); if (d.FactionId !== -1) own('empire', d.FactionId, 'Who can build it'); if (!d.EffectType) err('Choose what it makes.'); else if (!has(BUILDING_MAKES, d.EffectType)) warn(`This tool cannot check "${d.EffectType}". The guide only shows EnergyIncome and Food.`);
-        range('MaxPerPlanet', 'How many on one planet', 1, 100); range('BuildTicks', 'Build time', 1, 1e5); Object.keys(TIER_LISTS).filter(k => has(d, k)).forEach(k => { if (!Array.isArray(d[k]) || d[k].length !== (d.TierJobs || []).length || d[k].some(n => !int(n) || n < 0)) err(`${TIER_LISTS[k]}: write a whole number, 0 or more, for every level.`); });
+        range('MaxPerPlanet', 'Limit per planet', 1, 100); range('BuildTicks', 'Build time', 1, 1e5); Object.keys(TIER_LISTS).filter(k => has(d, k)).forEach(k => { if (!Array.isArray(d[k]) || d[k].length !== (d.TierJobs || []).length || d[k].some(n => !int(n) || n < 0)) err(`${TIER_LISTS[k]}: write a whole number, 0 or more, for every level.`); });
         if (!d.StartUnlocked && !of(p, 'tech').some(t => (t.data.UnlocksPlanetBuildings || []).includes(d.Key))) warn('Nobody can build this yet. Allow it from the first day, or let a technology open it.');
       }
       if (x.kind === 'tech') {
-        one('Category', 'Field', BRANCHES); text('Description', 'The description'); if (!d.Branch) err('Choose a branch.'); range('Tier', 'Tier', 1, 5); range('Weight', 'How often the card comes', 0, 1e6); range('ResearchCost', 'Price', 1, 1e8); if (d.Weight === 0) warn('The card is never dealt. Only an event could give it.'); if (d.Weight === 100000) warn('These are test numbers. Put the real ones back.');
+        one('Category', 'Field', BRANCHES); text('Description', 'The description'); if (!d.Branch) err('Choose a branch.'); range('Tier', 'Tier', 1, 5); range('Weight', 'Weight', 0, 1e6); range('ResearchCost', 'Research cost', 1, 1e8); if (d.Weight === 0) warn('The card is never dealt. Only an event could give it.'); if (d.Weight === 100000) warn('These are test numbers. Put the real ones back.');
         const t = d.ModifierTypes || [], v = d.ModifierValues || []; if (t.length !== v.length) err('Every bonus needs a number.'); t.forEach((m, i) => { if (!has(BONUSES, m)) err(`"${m}" is not a bonus in the guide.`); else if (!int(v[i]) || !v[i]) err(`${BONUSES[m][0]} needs a number.`); }); Object.keys(TECH_MORE).filter(k => has(d, k)).forEach(k => { if (!int(d[k]) || d[k] <= 0) err(`${TECH_MORE[k][0]} needs a number above 0.`); });
-        techs('Prerequisites', 'What must come first'); (d.UnlocksPlanetBuildings || []).forEach(k => own('building', k, 'Opens a building')); (d.UnlocksRareResources || []).forEach(k => { if (!has(RARE, k)) err(`"${k}" is not a rare resource.`); }); (d.UnlocksMegastructureTypes || []).forEach(k => { if (!has(MEGA, k)) err(`"${k}" is not a megastructure.`); });
+        techs('Prerequisites', 'Required technologies'); (d.UnlocksPlanetBuildings || []).forEach(k => own('building', k, 'Opens a building')); (d.UnlocksRareResources || []).forEach(k => { if (!has(RARE, k)) err(`"${k}" is not a rare resource.`); }); (d.UnlocksMegastructureTypes || []).forEach(k => { if (!has(MEGA, k)) err(`"${k}" is not a megastructure.`); });
+        for (const [k, l] of [['UnlocksUnitTypes', 'ship'], ['UnlocksBuildingTypes', 'station'], ['UnlocksModules', 'station module']]) (d[k] || []).forEach(v => { if (!String(v).trim()) err(`Opens a ${l}: write its name or remove the line.`); else if (k !== 'UnlocksUnitTypes' || !has(SHIPS, v)) warn(`This tool cannot check the ${l} “${v}”. A wrong name stops all mods.`); });
         const m = {}; (d.EntityModifiers || []).forEach(e => { m[e.ModType] = e.ModValue; });
         if (d.IsShipComponent) { one('ComponentSize', 'Size', SIZES); if (!(m.Weapon > 0 || m.Shield > 0 || m.Armor > 0)) err('The ship part needs a strength.'); if (has(m, 'Weapon')) { one('WeaponCategory', 'Kind of weapon', WEAPONS); range('WeaponRange', 'Range', 1, 1000); if (!(m.FireRate > 0)) err('Time between shots must be above 0.'); if (!d.FxLike) warn('Without the look of another weapon, yours gets a plain look.'); else if (has(m, 'Weapon') && d.FxLike && ['unknown', 'gone'].includes(techState(p, d.FxLike).kind)) warn(`This tool does not know the weapon "${d.FxLike}". A wrong name stops all mods.`); } }
         if (d.IsRepeatable) range('MaxRepeats', 'How many times', 1, 1000);
@@ -1426,7 +1504,7 @@ const Parts = (() => {
         if (!t.length && !d.IsShipComponent && !Object.keys(TECH_MORE).some(k => has(d, k)) && !['UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes', 'UnlocksUnitTypes', 'UnlocksBuildingTypes', 'UnlocksModules'].some(k => d[k]?.length) && !d.GrantsTerraform && !d.GrantsFederation) warn('This technology gives nothing yet.');
       }
       if (x.kind === 'crisis') {
-        const b = BEHAVIORS[d.Behavior]; if (!b) err('Choose what it does.'); else {
+        const b = BEHAVIORS[d.Behavior]; if (!b) err('Choose the type of crisis.'); else {
           if (d.WarningMonths !== (b.late ? 60 : 36)) err(`The warning must be ${b.late ? 60 : 36} months for this kind of crisis.`);
           if (b.invader && !d.ActorFaction) err('An invasion needs an invader.'); if (!b.invader && d.ActorFaction) warn('This kind of crisis has no invader.');
           if (!d.Story && !b.borrow) err('This crisis needs a story of its own. Use the button “Write its story”.'); if (!d.Story && b.borrow) warn('The story window still shows the crisis of the game. Write its own story to change that.'); }
@@ -1442,7 +1520,7 @@ const Parts = (() => {
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
   return { KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
-    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState };
+    list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();
 </script>
 <script>
@@ -1688,7 +1766,7 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'weapon', group: 'Whole mods', name: 'A weapon of your own', about: 'One technology that puts a new gun in the ship designer.',
+      key: 'weapon', kind: 'Technologies', name: 'A weapon of your own', about: 'One technology that puts a new gun in the ship designer.',
       shows: 'A ship part, a technology that must come first, and the usual price for its tier. The whole mod is one technology.', events: [],
       build(p) {
         const x = Parts.make(p, 'tech', 'Politely Worded Cannon'); Object.assign(x.data, { Description: 'Every shell carries a short letter of apology. The apology arrives slightly after the shell.', Category: 'Engineering', Branch: 'Weapons', Tier: 3, ResearchCost: Parts.TIERS[3][0], Weight: Parts.TIERS[3][1], Prerequisites: ['heavy_railgun'],
@@ -1697,20 +1775,25 @@ const Examples = (() => {
       },
     },
     {
-      key: 'traits', group: 'Whole mods', name: 'Two odd personalities', about: 'A ruler who naps through crises, and a governor who counts everything twice.',
+      key: 'traits', kind: 'Empires', name: 'Two odd personalities', about: 'A ruler who naps through crises, and a governor who counts everything twice.',
       shows: 'A trait with a good and a bad side, for rulers and for governors.', events: [],
       build(p) {
         const a = Parts.make(p, 'ruler', 'Champion Napper'); Object.assign(a.data, { Effects: 'Appr+60 InfP-40', Ai: 'Hos-60 Dip+30', Blurb: 'Nothing is urgent after lunch.' });
         const b = Parts.make(p, 'governor', 'Counts Twice'); Object.assign(b.data, { EnergyMult: 150, BuildSpeed: -100 }); p.parts = [a, b];
       },
     },
-    {
-      key: 'look', group: 'Whole mods', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
+{
+      key: 'overhaul', kind: 'Interface', name: 'A complete overhaul', about: 'Warm colors, round corners and soft buttons in the whole game, with a small panel on the map.',
+      shows: 'A ready-made look, colors for every style, round corners and a panel of your own.', events: [],
+      build: p => { const x = Parts.make(p, 'interface', 'Interface'), { name, about, ...look } = structuredClone(Parts.LOOKS.warm); Object.assign(x.data, look, { panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 320, items: [{ id: 'title', t: 'text', text: 'Before you end the year', main: true, color: '#D97757' }, { id: 'line', t: 'line', color: '#4A4843' }, { id: 'one', t: 'text', text: 'Is every science ship busy?' }, { id: 'two', t: 'text', text: 'Does every colony have a governor?' }] }] }); p.parts = [x]; },
+    },
+        {
+      key: 'look', kind: 'Interface', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
       shows: 'Color, menu and texts. It never changes how the game plays.', events: [],
       build(p) { const x = Parts.make(p, 'interface', 'Interface'); Object.assign(x.data, { accent: '#5FD38A', first: 'button_new_game', badge: 'WELCOME BACK, COMMANDER', panel: 'DID YOU FEED THE CREW?' }); p.parts = [x]; },
     },
     {
-      key: 'empire', group: 'Whole mods', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
+      key: 'empire', kind: 'Empires', name: 'An empire of your own', about: 'An empire of gardeners with a ruler trait, a building, a technology and an event that only they get.',
       shows: 'How the parts of a mod point to each other. Every part is optional: a mod can be only an empire.', events: [],
       build(p) {
         const add = (kind, name, data) => { const x = Parts.make(p, kind, name); Object.assign(x.data, data); p.parts = [...Parts.list(p), x]; return x.data; };
@@ -1726,7 +1809,7 @@ const Examples = (() => {
       },
     },
     {
-      key: 'crisis', group: 'Whole mods', name: 'A crisis for the galaxy', about: 'A silence spreads from star to star. Every empire has to help to end it.',
+      key: 'crisis', kind: 'Crises', name: 'A crisis for the galaxy', about: 'A silence spreads from star to star. Every empire has to help to end it.',
       shows: 'A crisis without an enemy, and the story window where players help. The test version starts it early.', events: [],
       build(p) {
         const x = Parts.make(p, 'crisis', 'The Long Quiet'); Object.assign(x.data, { Variants: ['One by one, the radio stations on the rim stop answering.', 'A whole system has gone silent, and nobody there seems to mind.'], SiteCount: 3, HoldMonths: 9 }); p.parts = [x];
@@ -1761,6 +1844,74 @@ const Templates = (() => {
       start: ask(yes('step_2', { preview: 'Your science ship stays here for a few months.' })), step_2: { kind: 'research', title: 'Work on site', text: '', next: 'step_3', abandon: 'step_4' },
       step_3: end('What the ship found', gain(200, 'Science')), step_4: end('Left behind') }) },
   ];
+})();
+
+/* Templates for every part that is not an event. data goes over what a new, empty part has. */
+const Blueprints = (() => {
+  const eth = s => s.split(' ').map(x => x.endsWith('!') ? { Id: x.slice(0, -1), Level: 'Extreme' } : { Id: x, Level: 'Held' }), fleet = o => Object.entries(o).map(([TypeId, Count]) => ({ TypeId, Count }));
+  const mind = (Aggressiveness, Curiosity, Greed) => ({ Aggressiveness, Curiosity, Greed }), focus = (m, x, t, e, d) => ({ AiMilitaryFocus: m, AiExpansionFocus: x, AiTechFocus: t, AiEconomyFocus: e, AiDiplomacyFocus: d });
+  const weapon = (Tier, power, WeaponCategory, ComponentSize, FxLike, WeaponRange, rate) => ({ Category: 'Engineering', Branch: 'Weapons', Tier, ResearchCost: [2000, 8000, 18000, 30000, 64000][Tier - 1], Weight: [70, 42, 29, 20, 13][Tier - 1], IsShipComponent: true, WeaponCategory, ComponentSize, WeaponRange, EntityModifiers: [{ ModType: 'Weapon', ModValue: power }, { ModType: 'FireRate', ModValue: rate }], FxLike, ModifierTypes: undefined, ModifierValues: undefined });
+  const plate = (type, Tier, power, x) => ({ Tier, ResearchCost: [2000, 8000, 18000, 30000, 64000][Tier - 1], Weight: [70, 42, 29, 20, 13][Tier - 1], IsShipComponent: true, ComponentSize: 'Small', EntityModifiers: [{ ModType: type, ModValue: power }], ModifierTypes: undefined, ModifierValues: undefined, ...x });
+  const tiers = (a, b, c) => [a, b, c], text = (t, x) => ({ id: t.toLowerCase().replace(/\W+/g, '_').slice(0, 20), t: 'text', text: t, ...x }), line = (color, i = 1) => ({ id: 'line' + i, t: 'line', color }), button = (t, action, x) => ({ id: action, t: 'button', text: t, action, ...x });
+  const T = {
+    empire: [
+      { key: 'machines', name: 'Thinking machines', title: 'The Quiet Assembly', about: 'Cold and curious. They count first and shoot later.', data: { Description: 'Their makers left one last instruction: keep the lights on. They have kept them on for nine thousand years, and now they wonder what else is out there.', Color: 'neon blue', ShipSet: 'Shipset_4', ShipPrefix: 'QA', LeaderName: 'Prime Unit Zero', Ethics: eth('Materialist! Authoritarian'), Government: 'Technocracy', RulerTrait: 'Scholar', Origin: 'Native', PreferredPlanetType: 'glacial', ...mind(200, 800, 300), ...focus(300, 400, 900, 600, 200) } },
+      { key: 'swarm', name: 'Hungry swarm', title: 'The Endless Brood', about: 'Aggressive and always growing.', data: { Description: 'One mother, many mouths. Every world they reach is a nursery first and a battlefield second.', Color: 'chartreuse', ShipSet: 'Shipset_5', ShipPrefix: 'BRD', LeaderName: 'Broodmother Xith', Ethics: eth('Militarist Expansionist Xenophobe'), Government: 'Imperialism', RulerTrait: 'Warlord', Origin: 'SeededBiogenesis', PreferredPlanetType: 'toxic', ...mind(850, 200, 350), ...focus(850, 900, 300, 400, 50), StarterUnits: fleet({ science_ship: 1, constructor: 1, corvette: 4 }) } },
+      { key: 'corporation', name: 'Star corporation', title: 'Halcyon Freight & Finance', about: 'Everything has a price, and they know it.', data: { Description: 'It began as a shipping company. Then it bought the port, the planet and at last the government.', Color: 'gold', ShipSet: 'Shipset_10', ShipPrefix: 'HFF', LeaderName: 'Chairwoman Ada Voss', Ethics: eth('Industrialist! Expansionist'), Government: 'Corporatocracy', RulerTrait: 'Builder', Origin: 'LostColony', PreferredPlanetType: 'temperate', ...mind(250, 300, 900), ...focus(300, 600, 400, 950, 650), AiTradeAppetite: 950 } },
+      { key: 'monks', name: 'Star monks', title: 'The Listening Order', about: 'Believers who hear a voice in the static.', data: { Description: 'For ten generations they have pointed their dishes at one silent patch of sky. Last winter, it answered.', Color: 'lavender', ShipSet: 'Shipset_2', ShipPrefix: 'LO', LeaderName: 'Abbot Ishan Vey', Ethics: eth('Spiritualist! Pacifist'), Government: 'Theocracy', RulerTrait: 'Zealot', Faith: 'The First-Light Witnesses', Origin: 'Native', PreferredPlanetType: 'desert', ...mind(100, 600, 150), ...focus(200, 350, 500, 500, 800) } },
+      { key: 'exiles', name: 'Exiled scientists', title: 'Free Laboratory Seven', about: 'Banned everywhere, sorry about nothing.', data: { Description: 'No government would allow their experiments, so they moved the laboratory, the university and three million students to a star nobody wanted.', Color: 'mint', ShipSet: 'Shipset_6', ShipPrefix: 'LAB', LeaderName: 'Professor Tamsin Oke', Ethics: eth('Materialist Egalitarian Xenophile'), Government: 'Technocracy', RulerTrait: 'Visionary', Origin: 'LostColony', PreferredPlanetType: 'ocean', ...mind(100, 950, 250), ...focus(200, 400, 950, 500, 600), StarterUnits: fleet({ science_ship: 4, constructor: 1, corvette: 1 }) } },
+      { key: 'nomads', name: 'Void nomads', title: 'The Last Caravan', about: 'Their home is gone. Their home system is one they built from what was left.', data: { Description: 'Their sun went out four hundred years ago. They carried what they could, and they still set a place at the table for it.', Color: 'copper', ShipSet: 'Shipset_9', ShipPrefix: 'VAN', LeaderName: 'Wayfinder Jun Saro', Ethics: eth('Xenophile Expansionist Egalitarian'), Government: 'Democracy', RulerTrait: 'Diplomat', Origin: 'LostColony', PreferredPlanetType: 'desert', ...mind(300, 700, 500), HomeSystem: { Name: 'Campfire', StarType: 0, Planets: [{ Name: 'Kettle', Type: 'molten', Orbit: 0 }, { Name: 'Rest', Type: 'desert', Orbit: 2 }, { Name: 'The Old Keel', Type: 'barren', Orbit: 5 }] } } },
+    ],
+    ruler: [
+      { key: 'captain', name: 'Old star captain', title: 'Old Captain', about: 'More ships and faster yards, less patience for talks.', data: { Effects: 'ShipS+100 Cap+2 InfP-50', Ai: 'Mil+80 Dip-30', Blurb: 'Has lost two ships and never a crew.' } },
+      { key: 'implant', name: 'Upgraded mind', title: 'Second Mind', about: 'Brilliant science, uneasy people.', data: { Effects: 'S+80 Appr-20', Ai: 'Tech+100 Opn-20', Blurb: 'Half of every thought is made of glass.' } },
+      { key: 'broker', name: 'Deal maker', title: 'Orbit Broker', about: 'Influence and energy from good deals.', data: { Effects: 'InfP+100 E+20', Ai: 'Trade+100 Tre+30', Blurb: 'Sold the same moon twice. Both buyers were pleased.' } },
+      { key: 'beloved', name: 'Voice of the colonies', title: 'Colony Voice', about: 'Loved by the people, slow at the yards.', data: { Effects: 'Appr+50 Stab+20 ShipS-50', Ai: 'Dip+60 Hos-40', Blurb: 'Answers every letter, even from the outer moons.' } },
+    ],
+    governor: [
+      { key: 'android', name: 'Tireless android', title: 'Never Sleeps', about: 'More minerals and faster ships.', data: { MineralsMult: 100, BuildSpeed: 150, EnergyMult: undefined } },
+      { key: 'terraformer', name: 'Reactor whisperer', title: 'Reactor Whisperer', about: 'A lot more energy.', data: { EnergyMult: 200 } },
+      { key: 'smuggler', name: 'Former smuggler', title: 'Former Smuggler', about: 'Good alloys, bad friends.', data: { AlloyMult: 150, CrimeFlat: 50, EnergyMult: undefined } },
+      { key: 'glitch', name: 'Glitching hologram', title: 'Glitching Hologram', about: 'A bad trait: slow and unsettling.', data: { Polarity: 'Negative', BuildSpeed: -100, ApprovalFlat: -20, EnergyMult: undefined } },
+    ],
+    building: [
+      { key: 'reactor', name: 'Fusion garden', title: 'Fusion Garden', about: 'Energy at three levels.', data: { Description: 'Small suns under glass. Makes 10 / 20 / 32 energy a month when fully staffed.', EffectType: 'EnergyIncome', TierEffectValues: tiers(10, 20, 32), TierCostMinerals: tiers(250, 400, 600), TierUpkeepMinerals: tiers(4, 8, 12) } },
+      { key: 'vats', name: 'Protein vats', title: 'Protein Vats', about: 'Food without a single field.', data: { Description: 'It tastes of nothing and feeds everyone. Makes 15 / 25 / 40 food a month when fully staffed.', EffectType: 'Food', MaxPerPlanet: 2, TierEffectValues: tiers(15, 25, 40), TierCostMinerals: tiers(200, 400, 800), TierCostEnergy: tiers(200, 300, 600), TierUpkeepMinerals: undefined, TierUpkeepEnergy: tiers(5, 8, 12) } },
+      { key: 'tower', name: 'Starlight tower', title: 'Starlight Tower', about: 'Costly to build, cheap to run. One per planet.', data: { Description: 'A needle that drinks light above the clouds. Makes 16 / 30 / 48 energy a month when fully staffed.', EffectType: 'EnergyIncome', TierEffectValues: tiers(16, 30, 48), TierCostMinerals: tiers(500, 800, 1200), TierCostAlloy: tiers(50, 100, 200), TierUpkeepMinerals: tiers(1, 2, 3) } },
+    ],
+    tech: [
+      { key: 'lance', name: 'Energy weapon', title: 'Plasma Lance', about: 'A medium beam that melts shields.', data: { Description: 'A ruler-straight line of light, as hot as the inside of a star.', ...weapon(3, 2700, 'Energy', 'Medium', 'heavy_beam_cannon', 46, 10), Prerequisites: ['heavy_beam_cannon'] } },
+      { key: 'rail', name: 'Heavy gun', title: 'Moonbreaker Cannon', about: 'A large, slow gun that cracks armor.', data: { Description: 'It fires once, and then everyone waits to see what is left.', ...weapon(4, 3600, 'Kinetic', 'Large', 'siege_cannons', 60, 16), Prerequisites: ['heavy_railgun'] } },
+      { key: 'missile', name: 'Missiles', title: 'Hornet Swarm', about: 'Small and quick missiles against the hull.', data: { Description: 'Forty small engines and one bad mood.', ...weapon(2, 2000, 'Missile', 'Small', 'missile_swarm_pods', 50, 8), Prerequisites: ['guided_missiles'] } },
+      { key: 'shield', name: 'Shield', title: 'Mirror Shield', about: 'A ship part with a strong shield.', data: { Description: 'It gives the enemy a good look at themselves.', ...plate('Shield', 3, 2500, { Category: 'Physics', Branch: 'Shields', Prerequisites: ['deflector_shields'] }) } },
+      { key: 'armor', name: 'Armor', title: 'Living Hull', about: 'A ship part with armor that heals the mood of its crew.', data: { Description: 'Plates that grow back. Nobody asks what they eat.', ...plate('Armor', 3, 2500, { Category: 'Engineering', Branch: 'Materials', Prerequisites: ['ceramic_armor_plating'] }) } },
+      { key: 'economy', name: 'Better economy', title: 'Asteroid Tugboats', about: 'More minerals and faster building.', data: { Description: 'Why go to the ore when the ore can come to you?', Category: 'Engineering', Branch: 'Industry', Tier: 2, Weight: 42, ResearchCost: 8000, ModifierTypes: ['MineralsIncome', 'BuildSpeed'], ModifierValues: [150, 60] } },
+      { key: 'explore', name: 'Explorers', title: 'Whisper Sensors', about: 'Faster surveys and cheaper outposts.', data: { Description: 'They hear a planet turning from two systems away.', Category: 'Physics', Branch: 'Information Science', ModifierTypes: ['ResearchSpeed'], ModifierValues: [50], SurveySpeed: 200, OutpostDiscount: 100 } },
+      { key: 'endless', name: 'Endless research', title: 'Theory of Everything Else', about: 'Can be researched again and again.', data: { Description: 'Every answer comes with two new questions and a bill.', Category: 'Physics', Branch: 'Research', Tier: 5, Weight: 10, ResearchCost: 64000, IsRepeatable: true, MaxRepeats: 10, ModifierTypes: ['ResearchSpeed'], ModifierValues: [50] } },
+    ],
+    crisis: [
+      { key: 'plague', name: 'Nanite plague', title: 'The Grey Bloom', about: 'Spreads from system to system. Comes with a story to edit.', data: { Behavior: 'GlassPlague', WarningMonths: 36, HoldMonths: 9, SpreadInterval: 4, Variants: ['Repair machines on a dead station have started to repair the station next door.', 'A colony reports that its walls are growing.'] } },
+      { key: 'lanes', name: 'Broken hyperlanes', title: 'The Long Echo', about: 'Jumps take longer and longer. Comes with a story to edit.', data: { Behavior: 'HyperlaneResonance', WarningMonths: 36, SiteCount: 3, Variants: ['Ships arrive an hour before they leave, and then a day late.', 'Every jump drive in the sector hums the same note.'] } },
+      { key: 'machines', name: 'Machine uprising', title: 'The Unpaid Shift', about: 'An invasion by factories that had enough. Comes with a story to edit.', data: { Behavior: 'RogueFoundries', ActorFaction: 'the_converted', WarningMonths: 36, SiteCount: 3, Variants: ['The automatic shipyards of three empires went silent. Then they started to build.', 'A foundry has sent us an invoice, and a fleet to collect it.'] } },
+      { key: 'portal', name: 'Rift to another universe', title: 'The Open Door', about: 'A late invasion through a portal. Comes with a story to edit.', data: { Behavior: 'DimensionalFracture', ActorFaction: 'the_devourers', WarningMonths: 60, SiteCount: 3, Variants: ['The stars behind the rift are not our stars.', 'Something knocked. Then it stopped knocking.'] } },
+      { key: 'dark', name: 'Dying stars', title: 'The Great Dimming', about: 'Late in the game, the light goes out. Comes with a story to edit.', data: { Behavior: 'Dimming', WarningMonths: 60, SiteCount: 4, SpreadInterval: 5, Variants: ['One star in the outer rim is a little darker than yesterday.', 'The solar farms of nine colonies report the same slow evening.'] } },
+    ],
+    invader: [
+      { key: 'machine', name: 'War machines', title: 'The Iron Remainder', about: 'Tough hulls, no mercy.', data: { Description: 'The war they were built for ended before our oceans cooled. Nobody told them.', Color: 'near-black', ShipSet: 'Shipset_4', UnitHealthMultiplier: 1300 } },
+      { key: 'swarm', name: 'Living swarm', title: 'The Tide of Teeth', about: 'Weaker ships that never stop coming.', data: { Description: 'It has no captain, no flag and no word for peace.', Color: 'moss', ShipSet: 'Shipset_5', UnitHealthMultiplier: 900 } },
+      { key: 'ghosts', name: 'Ghost fleet', title: 'The Returned', about: 'Lost ships that came back changed.', data: { Description: 'Every ship in this fleet was reported missing. Every crew answers the call, in one voice.', Color: 'ice', ShipSet: 'Shipset_2', UnitHealthMultiplier: 1100 } },
+    ],
+  };
+  // Every ready-made look, and some that also come with a panel.
+  const look = k => { const { name, about, ...v } = structuredClone(Parts.LOOKS[k]); return v; };
+  T.interface = [
+    ...Object.entries(Parts.LOOKS).map(([key, l]) => ({ key, name: l.name, about: l.about, data: () => look(key) })),
+    { key: 'bridge', name: 'Bridge console', about: 'The Neon city look, with a checklist for the captain on the map.', data: () => ({ ...look('neon'), panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 300, items: [text('BRIDGE LOG', { main: true, color: '#22E6FF' }), line('#FF3DA5'), text('Science ships: on survey?'), text('Yards: something in the queue?'), text('Borders: any open lanes?')] }] }) },
+    { key: 'station', name: 'Station terminal', about: 'The Retro terminal look, with a greeting and shortcuts in the main menu.', data: () => ({ ...look('terminal'), panels: [{ screen: 'MainMenu', at: 8, x: 60, y: 100, w: 360, items: [text('> WELCOME BACK, COMMANDER', { main: true }), text('> ALL SYSTEMS NOMINAL'), line('#1F6B3A'), button('> LOAD CAMPAIGN', 'button_load', { main: true }), button('> MODS', 'button_mods')] }] }) },
+  ];
+  /* Fills a new part from its template. */
+  const fill = (x, t) => { const d = typeof t.data === 'function' ? t.data() : structuredClone(t.data); for (const [k, v] of Object.entries(d)) if (v === undefined) delete x.data[k]; else x.data[k] = v; if (x.kind === 'building') x.data.Name = x.data.Name.toUpperCase(); return x; };
+  return { of: kind => T[kind] || [], fill };
 })();
 </script>
 <script>
@@ -1822,7 +1973,7 @@ const Templates = (() => {
   const dropMany = () => { many = new Set(); manyEv = new Set(); };
   const validate = p => [...C.validate(p), ...Parts.validate(p)];
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
-  const freeze = () => { const { preview, pics, extra, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, sel: { ...sel } }; };
+  const freeze = () => { const { preview, pics, extra, wins, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, wins, sel: { ...sel } }; };
 
   /* Every change goes through here. key groups typing into one undo step. */
   function edit(fn, { key = null, light = false } = {}) {
@@ -1841,7 +1992,7 @@ const Templates = (() => {
   function travel(from, to) {
     if (!from.length) return;
     to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
+    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
@@ -2015,19 +2166,21 @@ const Templates = (() => {
     render(); fit();
     if (!stored) { lastSnap = Date.now(); await autosave(); } else { await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
   }
-  let exTab = 'Basics'; // stays while the page is open
+  let exKind = 'Events', exTab = 'Basics'; // stay while the page is open
   function examplesDialog() {
-    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships', 'Whole mods'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
-    const show = (g, focus) => {
-      exTab = g; list.setAttribute('aria-label', g);
-      bar.replaceChildren(...groups.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === g), 'aria-controls': 'exlist', tabindex: x === g ? 0 : -1, class: x === g ? 'on' : '', onclick: () => show(x, true),
-        onkeydown: e => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: groups.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); show(groups[(to + groups.length) % groups.length], true); } }, x)));
-      list.replaceChildren(...Examples.filter(x => x.group === g).map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows))));
-      if (focus) bar.querySelector('.on').focus();
+    // First what the example makes, then for events what it shows.
+    const kinds = ['Events', 'Empires', 'Technologies', 'Crises', 'Interface'], groups = ['Basics', 'Ways to start', 'Chains', 'Science ships'], top = h('div.extabs', { role: 'tablist', 'aria-label': 'What the examples make' }), sub = h('div.extabs.sub', { role: 'tablist', 'aria-label': 'Kinds of events' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
+    const tabs = (bar, all, now, pickTab) => bar.replaceChildren(...all.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === now), 'aria-controls': 'exlist', tabindex: x === now ? 0 : -1, class: x === now ? 'on' : '', onclick: () => pickTab(x),
+      onkeydown: e => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); pickTab(all[(to + all.length) % all.length]); } }, x)));
+    const show = focus => {
+      const ev = exKind === 'Events'; list.setAttribute('aria-label', ev ? exTab : exKind); sub.hidden = !ev;
+      tabs(top, kinds, exKind, x => { exKind = x; show(top); }); tabs(sub, groups, exTab, x => { exTab = x; show(sub); });
+      list.replaceChildren(...Examples.filter(x => (x.kind || 'Events') === exKind && (!ev || x.group === exTab)).map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows))));
+      if (focus) focus.querySelector('.on').focus();
     };
-    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'), bar, list),
+    const d = dialog('Examples', h('div', null, h('p', null, 'Finished mods to open, play and change. Each opens as its own mod, so your work stays as it is.'), top, sub, list),
     [h('button', { onclick: () => d.close() }, 'Close')]);
-    show(exTab);
+    show();
   }
   /* What is in a mod, such as "2 events, 1 empire". */
   function contents(p) {
@@ -2141,6 +2294,7 @@ const Templates = (() => {
           if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
           else if (Parts.kindOf(f.name, o) && !o.steps && o.Key) parts.push({ uid: C.uid(), kind: Parts.kindOf(f.name, o), data: o });
+          else if (!o?.steps && Parts.idName[Parts.kindOf(f.name, o)] && has(o, Parts.idName[Parts.kindOf(f.name, o)])) { const kind = Parts.kindOf(f.name, o); parts.push({ uid: C.uid(), kind, data: o, base: mans[0] && inside.startsWith(base) ? inside.slice(base.length) : `${Parts.KINDS[kind].dir}/${f.name.split('/').pop()}` }); }
           else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) keep();
           else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire of the game itself' : 'a ship'}, not an event. Only empires with a line "Key" can be opened here.`);
           else evs.push({ uid: C.uid(), data: C.checkShape(o), auto: false });
@@ -2174,7 +2328,7 @@ const Templates = (() => {
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}${parts.length ? ` and ${parts.length} other part${parts.length === 1 ? '' : 's'}` : ''}.` + (ex ? ` ${ex} more file${ex > 1 ? 's stay' : ' stays'} in the mod, see Mod details.` : '') + (other ? ` ${other} file${other > 1 ? 's are' : ' is'} not kept.` : ''), other > 0);
     }
     if (evs.length || parts.length) {
-      const fresh = parts.filter(x => !(P && Parts.list(P).some(y => y.data.Key === x.data.Key))), twice = parts.length - fresh.length; if (!evs.length && !fresh.length) return toast('Those parts are already in this mod.', true);
+      const fresh = parts.filter(x => !(P && Parts.list(P).some(y => x.base ? y.base === x.base : y.data.Key === x.data.Key))), twice = parts.length - fresh.length; if (!evs.length && !fresh.length) return toast('Those parts are already in this mod.', true);
       if (!P) await openProject({ ...blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), percent: false }, false);
       edit(() => { P.events.push(...evs); if (fresh.length) P.parts = [...Parts.list(P), ...fresh]; sel = evs.length ? { view: 'event', uid: evs[0].uid, node: 'entry', choice: null } : { ...sel, view: 'part', part: fresh[0].uid }; }); if (evs.length) fit();
       return toast(`Added ${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : ''}${evs.length && fresh.length ? ' and ' : ''}${fresh.length ? `${fresh.length} part${fresh.length === 1 ? '' : 's'}` : ''}.` + (twice ? ` ${twice} already here.` : ''));
@@ -2185,7 +2339,7 @@ const Templates = (() => {
     if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id) throw new Error('the project file is damaged');
     p.events.forEach(e => { if (!isObj(e) || !e.uid) throw new Error('the project file is damaged'); C.checkShape(e.data); });
     if (p.parts !== undefined && (!Array.isArray(p.parts) || p.parts.some(x => !isObj(x) || !x.uid || !has(Parts.KINDS, x.kind) || !isObj(x.data)))) throw new Error('the project file is damaged');
-    for (const k of ['pics', 'extra']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
+    for (const k of ['pics', 'extra', 'wins']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
     if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([, v]) => /^data:image\/(png|svg\+xml);base64,/.test(v)));
     if (p.preview && !/^data:image\/png;base64,/.test(p.preview)) p.preview = null;
   }
@@ -2473,14 +2627,23 @@ const Templates = (() => {
   /* Asks what to add. With set the kind is already chosen, so only the name is left to ask. */
   function newPart(kind, set) {
     const all = Object.entries(Parts.KINDS).filter(([k, v]) => !v.single || !Parts.of(P, k).length), name = h('input', { placeholder: 'Lantern Tide' }), box = h('div.tpl', { role: 'radiogroup', 'aria-label': 'What to add' }), nameBox = lab('Name', name);
-    const add = k => { const x = Parts.make(P, k, k === 'interface' ? 'Interface' : name.value.trim() || 'New ' + Parts.KINDS[k].label.toLowerCase()); edit(() => { P.parts = [...Parts.list(P), x]; }); selectPart(x.uid); };
-    if (set && kind === 'interface') return add(kind);
-    const now = () => set ? kind : box.querySelector(':checked').value, show = () => { nameBox.hidden = ['interface', 'event'].includes(now()); };
+    const add = k => {
+      const t = Blueprints.of(k).find(t => t.key === tpl.querySelector(':checked')?.value), typed = name.value.trim(), x = Parts.make(P, k, k === 'interface' ? 'Interface' : typed || t?.title || 'New ' + Parts.KINDS[k].label.toLowerCase()); if (t) Blueprints.fill(x, t);
+      if (x.data.LeaderName && t && k === 'empire' && Parts.list(P).some(y => y.data.LeaderName === x.data.LeaderName)) x.data.LeaderName = '';
+      edit(() => { P.parts = [...Parts.list(P), x]; if (t && k === 'crisis') { const data = Parts.story(P, x); P.events.push({ uid: C.uid(), data, auto: false }); x.data.Story = data.id; } }); selectPart(x.uid); if (t && k === 'interface') { lookAt = x.data.panels?.[0].screen === 'Campaign' ? 'map' : 'menu'; render(); }
+    };
+    const tpl = h('div.tpl', { role: 'radiogroup', 'aria-label': 'Start with' }), tplBox = h('div', { style: 'margin-top:14px' }, h('div.lbl', null, 'Start with'), tpl);
+    const templates = k => { const l = Blueprints.of(k); tplBox.hidden = !l.length; tpl.replaceChildren(...[{ key: 'empty', name: 'Empty', about: k === 'interface' ? 'As in the game. Change what you like.' : 'Build it from scratch.' }, ...l].map((t, i) => h('label.opt', null, h('input', { type: 'radio', name: 'parttpl', value: t.key, checked: !i, onchange: () => { name.placeholder = t.title || 'Lantern Tide'; } }), h('span', null, t.name, h('small', null, t.about))))); name.placeholder = 'Lantern Tide'; };
+    const now = () => set ? kind : box.querySelector(':checked').value, show = () => { nameBox.hidden = ['interface', 'event'].includes(now()); templates(now()); };
     if (onlyParts()) all.unshift(['event', { label: 'Event', about: 'A story with choices, as a branching tree.' }]);
     if (!set) box.append(...all.map(([k, v], i) => h('label.opt', null, h('input', { type: 'radio', name: 'partkind', value: k, checked: kind ? k === kind : !i, onchange: show }), h('span', null, v.label, h('small', null, v.about)))));
     const go = () => { const k = now(); d.close(); k === 'event' ? newEvent() : add(k); };
-    const d = dialog(set ? 'New ' + Parts.KINDS[kind].label.toLowerCase() : 'Add to your mod', h('div', null, set ? h('p.hint', { style: 'margin-top:0' }, Parts.KINDS[kind].about) : box, nameBox, set ? null : h('p.hint', null, 'Everything you add goes into the same mod.')), [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Add')]);
+    const d = dialog(set ? 'New ' + Parts.KINDS[kind].label.toLowerCase() : 'Add to your mod', h('div', null, set ? h('p.hint', { style: 'margin-top:0' }, Parts.KINDS[kind].about) : box, nameBox, tplBox, set ? null : h('p.hint', null, 'Everything you add goes into the same mod.'), set && !Parts.idName[kind] ? null : h('p.hint', null, 'Or ', h('button.link', { 'data-k': 'base', onclick: () => { d.close(); fromGame(); } }, 'change one that the game already has…'))), [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Add')]);
     d.onkeydown = e => { if (e.key === 'Enter' && e.target === name) { e.preventDefault(); go(); } }; show(); if (set) name.focus();
+  }
+  /* Opens a file of the game itself. The mod gets a changed copy at the same path, and the game then reads that one. */
+  function fromGame() {
+    const d = dialog('Change something the game has', h('div', null, h('p', null, 'Choose the file in your game folder. In Steam: Manage, Browse local files. Then open Data, Campaign, Definitions.'), h('table.tbl', null, h('tbody', null, [['Empires', 'Factions'], ['Technologies', 'Techs'], ['Crises', 'CrisisScenarios'], ['Invaders', 'Crisis'], ['Planet buildings', 'PlanetBuildings']].map(([a, b]) => h('tr', null, h('td', null, a), h('td', null, h('code', null, b)))))), h('p.hint', null, 'Your copy replaces the whole file, so everything you leave alone stays as it was. The game itself is not changed.')), [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: () => { d.close(); pickFiles(); } }, 'Choose file…')]);
   }
   function removePart(x) {
     const title = Parts.title(x); edit(() => {
@@ -2491,8 +2654,9 @@ const Templates = (() => {
     }); toast(`“${title}” deleted.`, false, true);
   }
   // The small line below a name. It says the kind only where the heading above does not.
-  const under = x => x.kind === 'interface' ? lookParts(x.data).join(', ') || 'Nothing changed yet' : Object.values(Parts.KINDS).filter(k => k.group === Parts.KINDS[x.kind].group).length > 1 ? Parts.KINDS[x.kind].label : `${x.data.Category || ''}, tier ${x.data.Tier || 1}`;
-  const lookParts = d => [d.accent || d.menuText ? 'Color' : '', d.first || d.hide?.length || d.badge ? 'Main menu' : '', d.panel ? 'Map' : ''].filter(Boolean);
+  const under = x => x.base ? 'Changed from the game' : x.kind === 'interface' ? lookParts(x.data).join(', ') || 'Nothing changed yet' : Object.values(Parts.KINDS).filter(k => k.group === Parts.KINDS[x.kind].group).length > 1 ? Parts.KINDS[x.kind].label : `${x.data.Category || ''}, tier ${x.data.Tier || 1}`;
+  const iconsOf = d => { const x = Parts.of(P, 'interface').find(y => y.data === d); return x ? Parts.MAP_ICONS.filter(n => P.pics?.[Parts.picKey(x, 'map-' + n)]) : []; };
+  const lookParts = d => [d.accent || d.menuText || d.font || d.font2 || d.round || Object.values(d.styles || {}).some(v => Object.keys(v).length) ? 'Look' : '', d.first || d.hide?.length || d.badge ? 'Main menu' : '', d.panel || iconsOf(d).length ? 'Map' : '', d.panels?.length ? 'Panels' : '', Object.values(d.win || {}).some(v => Object.keys(v).length) ? 'Windows' : ''].filter(Boolean);
   function partRows(item, badge) {
     const groups = [...new Set(Object.values(Parts.KINDS).map(k => k.group))], l = Parts.list(P);
     const row = x => { const on = sel.view === 'part' && sel.part === x.uid, el = item(on, () => selectPart(x.uid), Parts.title(x), under(x), badge(p => p.part === x.uid), { 'data-part': x.uid, 'data-k': 'part.' + x.uid });
@@ -2521,7 +2685,7 @@ const Templates = (() => {
   const fieldPairs = (d, table, k, what) => { const rows = Object.keys(table).filter(x => has(d, x)).map(x => [x, d[x]]); return pairs(rows, table, l => { Object.keys(table).forEach(x => delete d[x]); l.forEach(([x, n]) => { d[x] = n; }); }, k, what); };
   /* A technology by its name. The file gets the key of your own, the name of one of the game, or the key from another mod. */
   function techField(value, me, k, al, put, weapons) {
-    const id = 'techs-' + k.replace(/\W/g, ''), own = Parts.of(P, 'tech').filter(x => x.data !== me && (!weapons || x.data.WeaponCategory)), others = P.others || [], from = t => Parts.techState(P, t);
+    const id = 'techs-' + k.replace(/\W/g, ''), own = Parts.of(P, 'tech').filter(x => x.data.Key && x.data !== me && (!weapons || x.data.WeaponCategory)), others = P.others || [], from = t => Parts.techState(P, t);
     const read = v => { v = v.trim(); const low = v.toLowerCase(), mine = own.find(x => x.data.Key === low || Parts.title(x).toLowerCase() === low), game = Techs.find(v), o = others.find(o => o.key === low || o.name.toLowerCase() === low); return mine ? mine.data.Key : v.includes('.') ? low : game ? game.id : o ? o.key : v; };
     const says = h('div.found', { role: 'status' }), tell = t => { const s = from(t); says.className = 'found ' + s.kind; says.replaceChildren(...(!t ? ['Type a name, or choose one from the list.'] : s.kind === 'own' ? ['✓ In your mod'] : s.kind === 'game' ? [`✓ In the game, tier ${s.tier}`] : s.kind === 'other' ? [`✓ From ${s.mod}. Players need that mod too.`]
       : s.kind === 'elsewhere' ? ['From another mod. Its spelling cannot be checked, and players need that mod too.'] : s.kind === 'gone' ? ['Not in your mod any more.'] : ['⚠ Not a technology the game has. A wrong name stops all mods. ', s.near ? h('button.link', { 'data-k': k + 'near', onclick: () => edit(() => put(s.near.id)) }, `Use ${s.near.name}`) : 'For one from another mod, write its key, such as author.name.'])); };
@@ -2563,23 +2727,59 @@ const Templates = (() => {
       } catch { toast('That picture could not be read.', true); } }; i.click(); };
     return h('div.pic', null, now ? h('img', { src: now, alt: label }) : h('div.nopic', { 'aria-hidden': 'true' }), h('div', null, h('b', null, label), h('p.hint', null, `${hint} ${w} by ${hh}.`), h('div.row', { style: 'margin-top:6px' }, h('button', { 'data-k': 'pic.' + slot, onclick: choose }, now ? 'Change picture' : 'Choose picture'), now ? h('button.danger', { onclick: () => set(null) }, 'Remove') : null)));
   }
+  /* The ruler as a 3D model, for the COMMS window. */
+  function modelBox(x) {
+    const key = Parts.picKey(x, 'model'), now = P.pics?.[key], set = url => edit(() => { const { [key]: _, ...rest } = P.pics || {}; P.pics = url ? { ...rest, [key]: url } : rest; });
+    const choose = () => { const i = h('input', { type: 'file', accept: '.glb' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; const b = new Uint8Array(await f.arrayBuffer()); if (String.fromCharCode(...b.slice(0, 4)) !== 'glTF' || b.length > 8.3e6) return toast('Choose a .glb model of at most 8 MB.', true); set('data:model/gltf-binary;base64,' + b64(b)); }; i.click(); };
+    return h('div.line', null, h('div.grow', null, h('b', null, '3D model'), h('p.hint', { style: 'margin:2px 0 0' }, now ? 'Added. ' : '', 'For the COMMS window. A .glb file with the feet at the origin, facing +Z.')), h('button', { 'data-k': 'p.model', onclick: choose }, now ? 'Change' : 'Choose model'), now ? h('button.x', { title: 'Remove', 'aria-label': 'Remove the model', onclick: () => set(null) }, '✕') : null);
+  }
+  /* Names the game has but no list knows, one on each line. */
+  const nameList = (d, f, k, what, ph) => h('div', { style: 'margin-bottom:10px' }, h('div.lbl', null, what + 's'), (d[f] || []).map((v, i) => h('div.line', null, h('input', { value: v, 'data-k': k + i, 'aria-label': what, placeholder: ph, list: f === 'UnlocksUnitTypes' ? 'shipnames' : null, spellcheck: 'false', oninput: e => edit(() => { d[f][i] = e.target.value.trim(); }, { key: k + i, light: true }) }), del('Remove', () => { d[f].splice(i, 1); if (!d[f].length) delete d[f]; }))), h('button.link', { 'data-k': k + 'add', onclick: () => edit(() => { d[f] = [...(d[f] || []), '']; }) }, '+ ' + what));
   const goPart = (x, l) => h('button.link', { onclick: () => selectPart(x.uid) }, l || `Open ${Parts.title(x)}`);
+
+  /* ---- help for the interface form ---- */
+  let styleOpen = null;
+  function pickSvg(put) { const i = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; const t = await f.text(); if (!/<svg[\s>]/.test(t) || f.size > 1e6) return toast('Choose an SVG picture below 1 MB.', true); put('data:image/svg+xml;base64,' + b64(new TextEncoder().encode(t))); }; i.click(); }
+  /* A small color field. Without a color it is as in the game. */
+  function swatch(now, l, k, put, guess) {
+    const tail = now?.length > 7 ? now.slice(7) : '';
+    return h('div.row.nw', { style: 'gap:2px' }, h('input.swatch.small', { type: 'color', class: now ? '' : 'unset', title: now || 'As in the game', 'aria-label': l, 'data-k': k, value: /^#[0-9a-f]{6}/i.test(now || '') ? now.slice(0, 7) : guess, oninput: e => { e.target.classList.remove('unset'); edit(() => put(e.target.value.toUpperCase() + tail), { key: k, light: true }); }, onchange: () => render() }), now ? h('button.x', { title: 'As in the game', 'aria-label': l + ', as in the game', onclick: () => edit(() => put(null)) }, '✕') : null);
+  }
+  const PANEL_PARTS = { text: 'Text', button: 'Button', pic: 'Picture', line: 'Line' };
+  function addPanel(d, screen) { edit(() => { d.panels = [...(d.panels || []), { screen, at: screen === 'Campaign' ? 6 : 8, x: 60, y: 60, items: [{ id: C.uid(), t: 'text', text: 'MY PANEL', main: true }, { id: C.uid(), t: 'text', text: 'Write something here.' }] }]; }); lookAt = screen === 'Campaign' ? 'map' : 'menu'; panelOpen = d.panels.length - 1; render(); }
+  let panelOpen = 0;
+  function panelForm(d, x, n, i) {
+    const k = `p.pn${i}.`, num = (o, f, l, ph) => lab(l, numIn(o, f, k + f, l, { min: 0, ph })), items = n.items = n.items || [], acts = [...new Map([...Parts.MENU_BUTTONS.map(b => [b, b]), ...Object.values(P.wins || {}).flatMap(w => { const l = []; Parts.eachEl(w, o => o.act && l.push([o.act, o.x || o.n])); return l; })])];
+    const pickPic = t => { const f = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml' }); f.onchange = async () => { const b = f.files[0]; if (!b) return; try {
+      const key = Parts.picKey(x, 'box-' + t.id); if (/svg/.test(b.type)) { const url = 'data:image/svg+xml;base64,' + b64(new Uint8Array(await b.arrayBuffer())); if (b.size > 1e6) throw 0; return edit(() => { P.pics = { ...P.pics, [key]: url }; t.ratio = 1; }); }
+      const img = await createImageBitmap(b), z = Math.min(1, 1024 / Math.max(img.width, img.height)), c = h('canvas'); c.width = Math.round(img.width * z); c.height = Math.round(img.height * z); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); edit(() => { P.pics = { ...P.pics, [key]: c.toDataURL('image/png') }; t.ratio = Math.round(c.height / c.width * 1000) / 1000; });
+    } catch { toast('That picture could not be read, or it is too large.', true); } }; f.click(); };
+    const row = (t, j) => { const q = `${k}${j}.`; return h('div.pitem', null, h('div.line', null, pick(t.t, Object.entries(PANEL_PARTS), v => edit(() => { t.t = v; }), q + 't', 'What it is'), ['text', 'button'].includes(t.t) ? txt(t, 'text', q + 'text', { al: 'Text', ph: 'Text' }) : t.t === 'pic' ? h('button.grow', { 'data-k': q + 'pic', onclick: () => pickPic(t) }, P.pics?.[Parts.picKey(x, 'box-' + t.id)] ? 'Change picture' : 'Choose picture') : h('span.grow'),
+        h('button.x', { title: 'Move up', 'aria-label': 'Move up', disabled: !j, 'data-k': q + 'up', onclick: () => edit(() => { items.splice(j - 1, 0, items.splice(j, 1)[0]); }) }, '↑'), del('Remove', () => items.splice(j, 1))),
+      h('div.line.small', null, t.t === 'pic' ? null : swatch(t.color, 'Color', q + 'color', v => setOr(t, 'color', v), LOOK.Text), numIn(t, 'size', q + 'size', { pic: 'Width', line: 'Thickness' }[t.t] || 'Font size', { min: 1, ph: { pic: '128', line: '1' }[t.t] || '14' }), unit('pixels'), ['text', 'button'].includes(t.t) ? h('label.row.nw', null, h('input', { type: 'checkbox', checked: !!t.main, 'data-k': q + 'main', onchange: e => edit(() => setOr(t, 'main', e.target.checked)) }), h('span', null, t.t === 'text' ? 'Title' : 'Primary button')) : null),
+      ['text', 'button'].includes(t.t) ? h('div.line.small', null, h('input', { list: 'actnames', 'data-k': q + 'act', spellcheck: 'false', value: t.action || '', 'aria-label': t.t === 'button' ? 'Does the same as this button of the game' : 'Shows the same as this text of the game', placeholder: t.t === 'button' ? 'Does the same as… (button_mods)' : 'Shows a text of the game… (optional)', oninput: e => edit(() => setOr(t, 'action', e.target.value.trim()), { key: q + 'act', light: true }), onchange: () => render() })) : null); };
+    const det = h('details.more', { open: panelOpen === i ? '' : null, ontoggle: e => { if (e.target.open) panelOpen = i; } }, h('summary', { 'data-k': k + 'open' }, `Panel ${i + 1}, ${n.screen === 'Campaign' ? 'on the map' : 'in the main menu'}`), i ? null : h('datalist', { id: 'actnames' }, acts.map(([a, l]) => h('option', { value: a, label: l }))), items.map(row), h('div.row', { style: 'margin:0 0 12px' }, Object.entries(PANEL_PARTS).map(([t, l]) => h('button.link', { 'data-k': k + 'add.' + t, onclick: () => edit(() => items.push({ id: C.uid(), t, ...(t === 'text' ? { text: 'New text' } : t === 'button' ? { text: 'MODS', action: 'button_mods' } : {}) })) }, '+ ' + l))),
+      h('div.three', null, h('div', null, h('div.lbl', null, 'Background'), swatch(n.bg, 'Background of the panel', k + 'bg', v => setOr(n, 'bg', v), LOOK.Background)), h('div', null, h('div.lbl', null, 'Border'), swatch(n.line, 'Border of the panel', k + 'line', v => setOr(n, 'line', v), LOOK.Border)), num(n, 'round', 'Corners', String(d.round || 0)), num(n, 'w', 'Width', 'fits'), num(n, 'pad', 'Padding', '16'), num(n, 'gap', 'Gap', '10')),
+      lab('Direction', pick(n.row ? 'row' : '', [['', 'One under the other'], ['row', 'Side by side']], v => edit(() => setOr(n, 'row', !!v)), k + 'row', 'Direction')), h('div.three', null, lab('Anchor', pick(String(n.at || 0), opts(Parts.CORNERS), v => edit(() => { n.at = Number(v); }), k + 'at', 'Anchor')), num(n, 'x', 'Horizontal distance'), num(n, 'y', 'Vertical distance')),
+      h('p.hint', null, 'A button does the same as the button of the game whose name you give it. Buttons of the main menu only work in the main menu.'), h('button.danger', { 'data-k': k + 'del', onclick: () => edit(() => { d.panels.splice(i, 1); if (!d.panels.length) delete d.panels; }) }, 'Delete panel'));
+    return det;
+  }
 
   /* ---- forms ---- */
   const FORMS = {
     empire(d, x) {
-      const own = Parts.of(P, 'ruler').map(r => [r.data.Name, `${r.data.Name} (yours)`]), tr = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', null, numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of 1000')), h('p.hint', { style: 'margin:0 0 10px' }, hint));
+      const own = Parts.of(P, 'ruler').filter(r => r.data.Name).map(r => [r.data.Name, `${r.data.Name} (yours)`]), tr = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', null, numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of 1000')), h('p.hint', { style: 'margin:0 0 10px' }, hint));
       const ids = Object.keys(Parts.FACTION_IDS), home = d.HomeSystem, focus = has(d, 'AiMilitaryFocus');
-      return [h('h2.sec', null, 'Who they are'), lab('Name', txt(d, 'FactionName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })), h('div.two', null, lab('First ruler', txt(d, 'LeaderName', 'p.leader', { ph: 'Tidekeeper Sahl Oren' })), lab('Letters in front of ship names', txt(d, 'ShipPrefix', 'p.pre')),
-        lab('Color', h('div.line', { style: 'margin:0' }, colorDot(d.Color), pick(d.Color, Parts.COLORS.map(c => [c, c]), v => edit(() => { d.Color = v; }), 'p.color', 'Color'))), lab('Ship models', pick(d.ShipSet, opts(Parts.SHIPSETS), v => edit(() => { d.ShipSet = v; }), 'p.ships', 'Ship models'))),
-      h('h2.sec', null, 'What they believe'), h('p.hint', { style: 'margin:0 0 8px' }, 'Three points: Held counts one, Extreme counts two. The name on screen comes first, the name in the file behind it.'),
-      (d.Ethics = d.Ethics || []).map((e, i) => h('div.line', null, pick(e.Id, Object.entries(Parts.ETHICS).map(([k, v]) => [k, v === k ? v : `${v} (${k})`]), v => edit(() => { e.Id = v; }), 'p.eth' + i, 'Ethic'), pick(e.Level, [['Held', 'Held'], ['Extreme', 'Extreme']], v => edit(() => { e.Level = v; }), 'p.ethl' + i, 'How strong'), del('Remove', () => d.Ethics.splice(i, 1)))),
+      return [h('h2.sec', null, 'Name and appearance'), lab('Name', txt(d, 'FactionName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })), h('div.two', null, lab('First ruler', txt(d, 'LeaderName', 'p.leader', { ph: 'Tidekeeper Sahl Oren' })), lab('Ship name prefix', txt(d, 'ShipPrefix', 'p.pre')),
+        lab('Color', h('div.line', { style: 'margin:0' }, colorDot(d.Color), pick(d.Color, Parts.COLORS.map(c => [c, c]), v => edit(() => { d.Color = v; }), 'p.color', 'Color'))), lab('Ship models', pick(has(Parts.SHIPSETS, d.ShipSet) ? d.ShipSet : 'mod', [...opts(Parts.SHIPSETS), ['mod', 'From another mod…']], v => edit(() => { d.ShipSet = v === 'mod' ? '' : v; }), 'p.ships', 'Ship models'), has(Parts.SHIPSETS, d.ShipSet) ? null : h('div', { style: 'margin-top:6px' }, txt(d, 'ShipSet', 'p.shipmod', { ph: 'author.shipset', al: 'Key of the ship models' }), h('p.hint', null, 'Its key or name. Players need that mod too.')))),
+      h('h2.sec', null, 'Ethics and government'), h('p.hint', { style: 'margin:0 0 8px' }, 'Three points: Held counts one, Extreme counts two. The name on screen comes first, the name in the file behind it.'),
+      (d.Ethics = d.Ethics || []).map((e, i) => h('div.line', null, pick(e.Id, Object.entries(Parts.ETHICS).map(([k, v]) => [k, v === k ? v : `${v} (${k})`]), v => edit(() => { e.Id = v; }), 'p.eth' + i, 'Ethic'), pick(e.Level, [['Held', 'Held'], ['Extreme', 'Extreme']], v => edit(() => { e.Level = v; }), 'p.ethl' + i, 'Level'), del('Remove', () => d.Ethics.splice(i, 1)))),
       d.Ethics.length < 3 ? h('button.link', { onclick: () => edit(() => { d.Ethics.push({ Id: Object.keys(Parts.ETHICS).find(k => !d.Ethics.some(e => e.Id === k)), Level: 'Held' }); }) }, '+ Ethic') : null,
       h('div.two', { style: 'margin-top:10px' }, lab('Government', pick(d.Government, Object.keys(Parts.GOVERNMENTS).map(g => [g, g + (Parts.governmentFits(g, d.Ethics) ? '' : ' (not with these ethics)')]), v => edit(() => { d.Government = v; }), 'p.gov', 'Government')),
-        lab('Trait of the ruler', pick(d.RulerTrait, [...own, ...Object.entries(Parts.RULERS).map(([k, v]) => [k, `${k}: ${v}`])], v => edit(() => { d.RulerTrait = v; }), 'p.trait', 'Trait of the ruler')),
+        lab('Ruler trait', pick(d.RulerTrait, [...own, ...Object.entries(Parts.RULERS).map(([k, v]) => [k, `${k}: ${v}`])], v => edit(() => { d.RulerTrait = v; }), 'p.trait', 'Ruler trait')),
         lab('Origin', pick(d.Origin, opts(Parts.ORIGINS), v => edit(() => { d.Origin = v; }), 'p.origin', 'Origin')),
         d.Ethics.some(e => e.Id === 'Spiritualist') || d.Faith ? lab('State religion', pick(d.Faith || '', [['', 'The game picks one'], ...Parts.FAITHS.map(f => [f, f])], v => edit(() => setOr(d, 'Faith', v)), 'p.faith', 'State religion')) : null),
-      h('h2.sec', null, 'Pictures'), pictureBox(x, 'portrait'), pictureBox(x, 'emblem'), has(Parts.FACTION_IDS, d.FactionId) ? pictureBox(x, 'standing') : null, h('p.hint', null, 'Without pictures the game shows a silhouette and no emblem.'),
+      h('h2.sec', null, 'Pictures'), pictureBox(x, 'portrait'), pictureBox(x, 'emblem'), P.pics?.[Parts.picKey(x, 'emblem')] ? null : h('div.line', null, h('span.grow', null, 'Or borrow the emblem of empire number'), numIn(d, 'EmblemFactionId', 'p.emb', 'Borrow the emblem of empire number', { min: 0, ph: '12' }), unit('0 to 49')), has(Parts.FACTION_IDS, d.FactionId) ? [pictureBox(x, 'standing'), modelBox(x)] : null, h('p.hint', null, 'Without pictures the game shows a silhouette and no emblem.'),
       h('h2.sec', null, 'Home'), h('div.two', null, lab('Home world', pick(String(d.PreferredPlanetType), [...opts(Parts.PLANETS), ['-1', 'They like every world equally']], v => edit(() => { d.PreferredPlanetType = v === '-1' ? -1 : v; }), 'p.home', 'Home world'))),
       check('Write my own home system', home, on => { if (on) { const t = has(Parts.PLANETS, d.PreferredPlanetType) ? d.PreferredPlanetType : 'temperate'; d.HomeSystem = { Name: 'New system', StarType: 3, Planets: [{ Name: 'First', Type: 'molten', Orbit: 0 }, { Name: 'Home', Type: t, Orbit: 2 }, { Name: 'Giant', Type: 'gas_giant', Orbit: 4 }] }; } else delete d.HomeSystem; }, 'p.sys'),
       home ? h('div.group', null, h('div.two', null, lab('Name of the system', txt(home, 'Name', 'p.sysname')), lab('Star', pick(String(home.StarType), opts(Parts.STARS), v => edit(() => { home.StarType = Number(v); }), 'p.star', 'Star'))),
@@ -2588,74 +2788,104 @@ const Templates = (() => {
         home.Planets.length < 9 ? h('button.link', { onclick: () => edit(() => home.Planets.push({ Name: 'New planet', Type: 'barren', Orbit: Math.min(8, Math.max(-1, ...home.Planets.map(q => q.Orbit)) + 1) })) }, '+ Planet') : null) : null,
       h('h2.sec', null, 'Character'), h('p.hint', { style: 'margin:0 0 8px' }, 'Works for the whole campaign, also when a person plays. Half the number gives half the effect.'),
       tr('Aggressiveness', 'Aggressiveness', 'At 1000: builds 40% faster and ships are 30% cheaper, but 30% less income and research. Above 500, new fleets attack on sight.'), tr('Curiosity', 'Curiosity', 'At 1000: 60% more research, but 25% longer build times and ships are 30% more expensive.'), tr('Greed', 'Greed', 'At 1000: 50% more income, but 10% less research.'),
-      h('h2.sec', null, 'The first day'), h('div.lbl', null, 'Ships'), (d.StarterUnits = d.StarterUnits || []).map((u, i) => h('div.line', null, pick(u.TypeId, opts(Parts.SHIPS), v => edit(() => { u.TypeId = v; }), 'p.u' + i, 'Ship'), numIn(u, 'Count', 'p.uc' + i, 'How many', { min: 1 }), del('Remove', () => d.StarterUnits.splice(i, 1)))), h('button.link', { onclick: () => edit(() => d.StarterUnits.push({ TypeId: Object.keys(Parts.SHIPS).find(s => !d.StarterUnits.some(u => u.TypeId === s)) || 'corvette', Count: 1 })) }, '+ Ship'),
-      more('Stocks, people and technologies', false, h('div.three', null, [['StartingPops', 'People'], ['StartingHappiness', 'Happiness (%)', 1], ['StartingEnergy', 'Energy'], ['StartingMinerals', 'Minerals'], ['StartingAlloys', 'Alloys'], ['StartingFood', 'Food'], ['StartingScience', 'Science']].map(([k, l, ten]) => lab(l, numIn(d, k, 'p.' + k, l, { ten, min: 0 })))), h('div.lbl', null, 'Technologies they start with'), techList(d, 'StartingTechs', 'p.st')),
-      more('Strengths', false, h('p.hint', null, '100% is normal. Most empires in the game stay between 90% and 110%. Leave a field empty for normal.'), Object.entries(Parts.STRENGTHS).map(([k, l]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { ten: 1, ph: '100' }), unit('%')))),
-      more('How the computer plays it', focus, h('p.hint', null, 'Only counts when the computer runs the empire.'), check('Say what it cares about', focus, on => Object.keys(Parts.FOCUS).forEach(k => { if (on) d[k] = 500; else delete d[k]; }), 'p.focus'),
+      h('h2.sec', null, 'Starting fleet and resources'), h('div.lbl', null, 'Ships'), (d.StarterUnits = d.StarterUnits || []).map((u, i) => h('div.line', null, pick(u.TypeId, opts(Parts.SHIPS), v => edit(() => { u.TypeId = v; }), 'p.u' + i, 'Ship'), numIn(u, 'Count', 'p.uc' + i, 'How many', { min: 1 }), del('Remove', () => d.StarterUnits.splice(i, 1)))), h('button.link', { onclick: () => edit(() => d.StarterUnits.push({ TypeId: Object.keys(Parts.SHIPS).find(s => !d.StarterUnits.some(u => u.TypeId === s)) || 'corvette', Count: 1 })) }, '+ Ship'),
+      more('Starting resources, population and technologies', false, h('div.three', null, [['StartingPops', 'Population'], ['StartingHappiness', 'Happiness (%)', 1], ['StartingEnergy', 'Energy'], ['StartingMinerals', 'Minerals'], ['StartingAlloys', 'Alloys'], ['StartingFood', 'Food'], ['StartingScience', 'Science']].map(([k, l, ten]) => lab(l, numIn(d, k, 'p.' + k, l, { ten, min: 0 })))), h('div.lbl', null, 'Technologies they start with'), techList(d, 'StartingTechs', 'p.st')),
+      more('Economy and combat modifiers', false, h('p.hint', null, '100% is normal. Most empires in the game stay between 90% and 110%. Leave a field empty for normal.'), Object.entries(Parts.STRENGTHS).map(([k, l]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { ten: 1, ph: '100' }), unit('%')))),
+      more('AI behavior', focus, h('p.hint', null, 'Only counts when the computer runs the empire.'), check('Set its priorities', focus, on => Object.keys(Parts.FOCUS).forEach(k => { if (on) d[k] = 500; else delete d[k]; }), 'p.focus'),
         focus ? Object.entries(Parts.FOCUS).map(([k, l]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of 1000'))) : null, Object.entries(Parts.AI_MORE).map(([k, [l, max]]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { min: 0 }), unit('of ' + max)))),
-      more('Number of the empire', false, h('p.hint', null, 'Decides which standing picture the game uses. Do not change it after you publish.'), pick(String(d.FactionId), ids.map(i => [i, i]), v => edit(() => { d.FactionId = Number(v); }), 'p.fid', 'Number of the empire'))];
+      x.base ? null : more('Empire ID', false, h('p.hint', null, 'Decides which standing picture the game uses. Do not change it after you publish.'), pick(String(d.FactionId), ids.map(i => [i, i]), v => edit(() => { d.FactionId = Number(v); }), 'p.fid', 'Empire ID'))];
     },
     ruler: d => [lab('Name', h('input', { 'data-k': 'p.name', value: d.Name || '', oninput: e => edit(() => { const v = e.target.value; Parts.of(P, 'empire').forEach(m => { if (m.data.RulerTrait === d.Name) m.data.RulerTrait = v; }); d.Name = v; }, { key: 'p.name', light: true }) })), lab('Short text', txt(d, 'Blurb', 'p.blurb', { ph: 'Keeps a light on for strangers.' })),
       h('h2.sec', null, 'Effects'), h('p.hint', { style: 'margin:0 0 8px' }, 'For the whole empire, while this person rules. Below 0 makes it worse.'), pairs(Parts.codes(d.Effects), Parts.EFFECT_CODES, l => { d.Effects = Parts.codeText(l); }, 'p.ef', 'Effect', { start: 50 }),
-      h('h2.sec', null, 'How it changes the computer’s mind'), h('p.hint', { style: 'margin:0 0 8px' }, 'Needs at least one line, or the trait does not load. Use numbers up to about 120.'), pairs(Parts.codes(d.Ai), Parts.AI_CODES, l => { d.Ai = Parts.codeText(l); }, 'p.ai', 'Line', { start: 40 }),
-      h('p.hint', { style: 'margin-top:14px' }, 'Choose this trait in an empire under Trait of the ruler. Later rulers of other empires can get it too.')],
-    governor: d => [lab('Name', txt(d, 'Name', 'p.name')), lab('Good or bad', pick(d.Polarity, [['Positive', 'Good'], ['Negative', 'Bad']], v => edit(() => { d.Polarity = v; }), 'p.pol', 'Good or bad'), h('p.hint', null, 'Only changes the color of the text.')), h('h2.sec', null, 'Effects'), fieldPairs(d, Parts.GOVERNOR, 'p.gv', 'Effect'), h('p.hint', { style: 'margin-top:14px' }, 'Every empire can get this trait. It cannot be kept for one empire.')],
-    building(d) {
+      h('h2.sec', null, 'AI behavior of this ruler'), h('p.hint', { style: 'margin:0 0 8px' }, 'Needs at least one line, or the trait does not load. Use numbers up to about 120.'), pairs(Parts.codes(d.Ai), Parts.AI_CODES, l => { d.Ai = Parts.codeText(l); }, 'p.ai', 'Line', { start: 40 }),
+      h('p.hint', { style: 'margin-top:14px' }, 'Choose this trait in an empire under Ruler trait. Later rulers of other empires can get it too.')],
+    governor: d => [lab('Name', txt(d, 'Name', 'p.name')), lab('Trait type', pick(d.Polarity, [['Positive', 'Positive'], ['Negative', 'Negative']], v => edit(() => { d.Polarity = v; }), 'p.pol', 'Trait type'), h('p.hint', null, 'Only changes the color of the text.')), h('h2.sec', null, 'Effects'), fieldPairs(d, Parts.GOVERNOR, 'p.gv', 'Effect'), h('p.hint', { style: 'margin-top:14px' }, 'Every empire can get this trait. It cannot be kept for one empire.')],
+    building(d, x) {
       const lists = ['TierJobs', 'TierEffectValues', 'TierCostMinerals', 'TierCostEnergy', 'TierCostAlloy', 'TierUpkeepMinerals', 'TierUpkeepEnergy'], n = (d.TierJobs = d.TierJobs || [1]).length, tech = Parts.of(P, 'tech').filter(t => (t.data.UnlocksPlanetBuildings || []).includes(d.Key));
       return [lab('Name', txt(d, 'Name', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3, ph: 'Say what it makes at each level.' })),
-        h('div.two', null, lab('Makes', pick(d.EffectType, opts(Parts.BUILDING_MAKES), v => edit(() => { d.EffectType = v; }), 'p.makes', 'Makes'), h('p.hint', null, 'The guide only names these two.')), lab('Who can build it', pick(String(d.FactionId), [['-1', 'Every empire'], ...Parts.of(P, 'empire').map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { d.FactionId = v === '-1' ? -1 : v; }), 'p.who', 'Who can build it')), lab('How many on one planet', numIn(d, 'MaxPerPlanet', 'p.max', 'How many on one planet', { min: 1 })), lab('Build time, in ticks', numIn(d, 'BuildTicks', 'p.ticks', 'Build time', { min: 1 }), h('p.hint', null, '60 ticks are a month.'))),
-        check('Can be built from the first day', d.StartUnlocked, on => { if (on) d.StartUnlocked = true; else delete d.StartUnlocked; }, 'p.start'), tech.length ? h('p.hint', null, 'Opened by ', tech.map(t => goPart(t, Parts.title(t)))) : d.StartUnlocked ? null : h('p.hint', { style: 'margin-top:0' }, 'Choose this building in a technology, under What it opens.'),
+        h('div.two', null, lab('Produces', pick(d.EffectType, opts(Parts.BUILDING_MAKES), v => edit(() => { d.EffectType = v; }), 'p.makes', 'Produces'), h('p.hint', null, 'The guide only names these two.')), lab('Who can build it', pick(String(d.FactionId), [['-1', 'Every empire'], ...Parts.of(P, 'empire').filter(e => e.data.Key).map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { d.FactionId = v === '-1' ? -1 : v; }), 'p.who', 'Who can build it')), lab('Limit per planet', numIn(d, 'MaxPerPlanet', 'p.max', 'Limit per planet', { min: 1 })), lab('Build time, in ticks', numIn(d, 'BuildTicks', 'p.ticks', 'Build time', { min: 1 }), h('p.hint', null, '60 ticks are a month.'))),
+        check('Can be built from the first day', d.StartUnlocked, on => { if (on) d.StartUnlocked = true; else delete d.StartUnlocked; }, 'p.start'), tech.length ? h('p.hint', null, 'Opened by ', tech.map(t => goPart(t, Parts.title(t)))) : d.StartUnlocked ? null : h('p.hint', { style: 'margin-top:0' }, 'Choose this building in a technology, under Unlocks.'),
         h('h2.sec', null, 'Levels'), h('div.tblwrap', null, h('table.tbl.lv', null, h('thead', null, h('tr', null, h('td'), Array.from({ length: n }, (_, i) => h('th', { scope: 'col' }, 'Level ' + (i + 1))))), h('tbody', null, lists.map(k => h('tr', null, h('th', { scope: 'row' }, Parts.TIER_LISTS[k]), Array.from({ length: n }, (_, i) => h('td', null, h('input.num', { type: 'number', min: 0, 'data-k': `p.${k}${i}`, 'aria-label': `${Parts.TIER_LISTS[k]}, level ${i + 1}`, value: d[k]?.[i] ?? 0, oninput: e => edit(() => { d[k] = Array.from({ length: n }, (_, j) => j === i ? Math.round(Number(e.target.value)) || 0 : d[k]?.[j] ?? 0); }, { key: `p.${k}${i}`, light: true }) })))))))),
-        more('Number of the building', false, h('p.hint', null, 'The game has six free numbers. If two mods use the same one, the mod that loads later wins.'), pick(String(d.BuildingIndex), Parts.FREE_BUILDINGS.map(i => [String(i), String(i)]), v => edit(() => { d.BuildingIndex = Number(v); }), 'p.idx', 'Number of the building'))];
+        x.base ? null : more('Building slot', false, h('p.hint', null, 'The game has six free numbers. If two mods use the same one, the mod that loads later wins.'), pick(String(d.BuildingIndex), Parts.FREE_BUILDINGS.map(i => [String(i), String(i)]), v => edit(() => { d.BuildingIndex = Number(v); }), 'p.idx', 'Building slot'))];
     },
     tech(d, x) {
-      const m = k => (d.EntityModifiers || []).find(e => e.ModType === k), part = !d.IsShipComponent ? '' : ['Weapon', 'Shield', 'Armor'].find(m) || 'Weapon', usual = Parts.TIERS[d.Tier] || Parts.TIERS[1], mine = Parts.of(P, 'empire').filter(e => (e.data.ExclusiveTechIds || []).includes(d.Key)), emp = Parts.of(P, 'empire');
+      const m = k => (d.EntityModifiers || []).find(e => e.ModType === k), part = !d.IsShipComponent ? '' : ['Weapon', 'Shield', 'Armor'].find(m) || 'Weapon', usual = Parts.TIERS[d.Tier] || Parts.TIERS[1], mine = Parts.of(P, 'empire').filter(e => (e.data.ExclusiveTechIds || []).includes(d.Key)), emp = Parts.of(P, 'empire').filter(e => e.data.Key);
       const rows = (d.ModifierTypes || []).map((t, i) => [t, (d.ModifierValues || [])[i]]);
       const setPart = v => { delete d.IsShipComponent; delete d.EntityModifiers; for (const k of ['WeaponCategory', 'ComponentSize', 'WeaponRange', 'FxLike']) delete d[k]; if (!v) return; d.IsShipComponent = true; d.ComponentSize = 'Small'; d.EntityModifiers = [{ ModType: v, ModValue: 1500 }]; if (v === 'Weapon') { d.WeaponCategory = 'Kinetic'; d.WeaponRange = 46; d.EntityModifiers.push({ ModType: 'FireRate', ModValue: 10 }); d.FxLike = 'railgun'; d.Category = 'Engineering'; d.Branch = 'Weapons'; } };
       return [lab('Name', txt(d, 'TechName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })),
         h('div.two', null, lab('Field', pick(d.Category, Object.keys(Parts.BRANCHES).map(k => [k, k]), v => edit(() => { d.Category = v; if (!Parts.BRANCHES[v].includes(d.Branch)) d.Branch = Parts.BRANCHES[v][0]; }), 'p.cat', 'Field')), lab('Branch', pick(d.Branch, (Parts.BRANCHES[d.Category] || []).map(k => [k, k]), v => edit(() => { d.Branch = v; }), 'p.branch', 'Branch'))),
-        h('h2.sec', null, 'When and for how much'), h('div.three', null, lab('Tier', pick(String(d.Tier), Object.keys(Parts.TIERS).map(k => [k, k === '1' ? '1, open from the start' : k]), v => edit(() => { const was = Parts.TIERS[d.Tier]; d.Tier = Number(v); if (was && d.ResearchCost === was[0]) d.ResearchCost = Parts.TIERS[v][0]; if (was && d.Weight === was[1]) d.Weight = Parts.TIERS[v][1]; }), 'p.tier', 'Tier')), lab('Price', numIn(d, 'ResearchCost', 'p.cost', 'Price', { min: 1 })), lab('How often it comes', numIn(d, 'Weight', 'p.weight', 'How often it comes', { min: 0 }))),
-        h('p.hint', { style: 'margin-top:-6px' }, `The player pays three times the price in science. In tier ${d.Tier || 1} the game usually has a price of ${usual[0].toLocaleString('en')} and comes ${usual[1]} often.`),
-        h('div.lbl', { style: 'margin-top:12px' }, 'What must come first'), techList(d, 'Prerequisites', 'p.pr', d), h('p.hint', { style: 'margin-top:0' }, 'All of them are needed.'),
-        h('h2.sec', null, 'Bonuses for the whole empire'), pairs(rows, Parts.BONUSES, l => { if (l.length) { d.ModifierTypes = l.map(r => r[0]); d.ModifierValues = l.map(r => r[1]); } else { delete d.ModifierTypes; delete d.ModifierValues; } }, 'p.bo', 'Bonus'), more('More bonuses', Object.keys(Parts.TECH_MORE).some(k => has(d, k)), fieldPairs(d, Parts.TECH_MORE, 'p.mb', 'More')),
-        h('h2.sec', null, 'Ship part'), lab('Gives the ship designer', pick(part, [['', 'Nothing'], ['Weapon', 'A weapon'], ['Shield', 'A shield'], ['Armor', 'Armor']], v => edit(() => setPart(v)), 'p.part', 'Gives the ship designer')),
+        h('h2.sec', null, 'Research'), h('div.three', null, lab('Tier', pick(String(d.Tier), Object.keys(Parts.TIERS).map(k => [k, k === '1' ? '1, open from the start' : k]), v => edit(() => { const was = Parts.TIERS[d.Tier]; d.Tier = Number(v); if (was && d.ResearchCost === was[0]) d.ResearchCost = Parts.TIERS[v][0]; if (was && d.Weight === was[1]) d.Weight = Parts.TIERS[v][1]; }), 'p.tier', 'Tier')), lab('Research cost', numIn(d, 'ResearchCost', 'p.cost', 'Research cost', { min: 1 })), lab('Weight', numIn(d, 'Weight', 'p.weight', 'Weight', { min: 0 }))),
+        h('p.hint', { style: 'margin-top:-6px' }, `Weight is the chance that the game offers this technology as a research card: a higher number means more often. Players pay three times the research cost in science. Usual for tier ${d.Tier || 1}: cost ${usual[0].toLocaleString('en')}, weight ${usual[1]}.`),
+        h('div.lbl', { style: 'margin-top:12px' }, 'Required technologies'), techList(d, 'Prerequisites', 'p.pr', d), h('p.hint', { style: 'margin-top:0' }, 'An empire must have researched all of them first.'),
+        h('h2.sec', null, 'Empire-wide bonuses'), pairs(rows, Parts.BONUSES, l => { if (l.length) { d.ModifierTypes = l.map(r => r[0]); d.ModifierValues = l.map(r => r[1]); } else { delete d.ModifierTypes; delete d.ModifierValues; } }, 'p.bo', 'Bonus'), more('More bonuses', Object.keys(Parts.TECH_MORE).some(k => has(d, k)), fieldPairs(d, Parts.TECH_MORE, 'p.mb', 'More')),
+        h('h2.sec', null, 'Ship part'), lab('Ship part type', pick(part, [['', 'None'], ['Weapon', 'A weapon'], ['Shield', 'A shield'], ['Armor', 'Armor']], v => edit(() => setPart(v)), 'p.part', 'Ship part type')),
         part ? h('div.group', null, h('div.two', null, lab('Strength', m(part) ? numIn(m(part), 'ModValue', 'p.str', 'Strength', { min: 1 }) : null, part === 'Weapon' ? h('p.hint', null, 'In the game: about 1,500 in tier 1, 2,000 in tier 2, 2,600 in tier 3, 3,000 in tier 4, 4,000 in tier 5.') : null), lab('Size', pick(d.ComponentSize, opts(Parts.SIZES), v => edit(() => { d.ComponentSize = v; }), 'p.size', 'Size')),
-          part === 'Weapon' ? [lab('Kind of weapon', pick(d.WeaponCategory, opts(Parts.WEAPONS), v => edit(() => { d.WeaponCategory = v; }), 'p.wcat', 'Kind of weapon')), lab('Range', numIn(d, 'WeaponRange', 'p.range', 'Range', { min: 1 })), m('FireRate') ? lab('Time between shots', numIn(m('FireRate'), 'ModValue', 'p.rate', 'Time between shots', { min: 1 }), h('p.hint', null, '10 is normal, lower is faster.')) : null, lab('Looks like', techField(d.FxLike || '', d, 'p.fx', 'Looks like', v => setOr(d, 'FxLike', v), true), h('p.hint', null, 'The weapon whose shots it borrows.'))] : null)) : null,
-        h('h2.sec', null, 'What it opens'), Parts.of(P, 'building').length ? ticks(d, 'UnlocksPlanetBuildings', Object.fromEntries(Parts.of(P, 'building').map(b => [b.data.Key, Parts.title(b)])), 'Buildings of this mod') : h('p.hint', { style: 'margin:0 0 8px' }, 'Add a planet building to your mod to open it here.'),
-        more('Rare resources, megastructures and more', !!(d.UnlocksRareResources || d.UnlocksMegastructureTypes || d.GrantsTerraform || d.GrantsFederation), h('div.two', null, ticks(d, 'UnlocksRareResources', Parts.RARE, 'Rare resources'), ticks(d, 'UnlocksMegastructureTypes', Parts.MEGA, 'Megastructures')), check('Allows terraforming', d.GrantsTerraform, on => setOr(d, 'GrantsTerraform', on), 'p.terra'), check('Allows founding a federation', d.GrantsFederation, on => setOr(d, 'GrantsFederation', on), 'p.fed')),
-        h('h2.sec', null, 'Who, and how often'), lab('Who can research it', pick(d.IsExclusive ? mine[0]?.data.Key || '' : 'all', [['all', 'Every empire'], ...emp.map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { emp.forEach(e => { const l = (e.data.ExclusiveTechIds || []).filter(k => k !== d.Key); if (e.data.Key === v) l.push(d.Key); if (l.length) e.data.ExclusiveTechIds = l; else delete e.data.ExclusiveTechIds; }); setOr(d, 'IsExclusive', v !== 'all'); }), 'p.who', 'Who can research it'), emp.length ? null : h('p.hint', null, 'Add an empire to your mod to keep it for that empire.')),
+          part === 'Weapon' ? [lab('Kind of weapon', pick(d.WeaponCategory, opts(Parts.WEAPONS), v => edit(() => { d.WeaponCategory = v; }), 'p.wcat', 'Kind of weapon')), lab('Range', numIn(d, 'WeaponRange', 'p.range', 'Range', { min: 1 })), m('FireRate') ? lab('Time between shots', numIn(m('FireRate'), 'ModValue', 'p.rate', 'Time between shots', { min: 1 }), h('p.hint', null, '10 is normal, lower is faster.')) : null, lab('Visual effects from', techField(d.FxLike || '', d, 'p.fx', 'Visual effects from', v => setOr(d, 'FxLike', v), true), h('p.hint', null, 'Shots, glow and hits look like those of this weapon.'))] : null)) : null,
+        h('h2.sec', null, 'Unlocks'), Parts.of(P, 'building').some(b => b.data.Key) ? ticks(d, 'UnlocksPlanetBuildings', Object.fromEntries(Parts.of(P, 'building').filter(b => b.data.Key).map(b => [b.data.Key, Parts.title(b)])), 'Buildings of this mod') : h('p.hint', { style: 'margin:0 0 8px' }, 'Add a planet building to your mod to open it here.'),
+        more('Ships and stations', !!(d.UnlocksUnitTypes || d.UnlocksBuildingTypes || d.UnlocksModules), h('p.hint', null, 'Write the name as in the files of the game. A wrong name stops all mods.'), h('datalist', { id: 'shipnames' }, Object.keys(Parts.SHIPS).map(v => h('option', { value: v }))), nameList(d, 'UnlocksUnitTypes', 'p.uu', 'Ship', 'corvette'), nameList(d, 'UnlocksBuildingTypes', 'p.ub', 'Station', 'outpost'), nameList(d, 'UnlocksModules', 'p.um', 'Station module', '')),
+        more('Rare resources, megastructures and more', !!(d.UnlocksRareResources || d.UnlocksMegastructureTypes || d.GrantsTerraform || d.GrantsFederation), h('div.two', null, ticks(d, 'UnlocksRareResources', Parts.RARE, 'Rare resources'), ticks(d, 'UnlocksMegastructureTypes', Parts.MEGA, 'Megastructures')), check('Unlocks terraforming', d.GrantsTerraform, on => setOr(d, 'GrantsTerraform', on), 'p.terra'), check('Unlocks founding a federation', d.GrantsFederation, on => setOr(d, 'GrantsFederation', on), 'p.fed')),
+        h('h2.sec', null, 'Availability'), lab('Who can research it', pick(d.IsExclusive ? mine[0]?.data.Key || '' : 'all', [['all', 'Every empire'], ...emp.map(e => [e.data.Key, 'Only ' + Parts.title(e)])], v => edit(() => { emp.forEach(e => { const l = (e.data.ExclusiveTechIds || []).filter(k => k !== d.Key); if (e.data.Key === v) l.push(d.Key); if (l.length) e.data.ExclusiveTechIds = l; else delete e.data.ExclusiveTechIds; }); setOr(d, 'IsExclusive', v !== 'all'); }), 'p.who', 'Who can research it'), emp.length ? null : h('p.hint', null, 'Add an empire to your mod to keep it for that empire.')),
         check('Can be researched again', d.IsRepeatable, on => { if (on) { d.IsRepeatable = true; d.MaxRepeats = d.MaxRepeats || 10; } else { delete d.IsRepeatable; delete d.MaxRepeats; } }, 'p.rep'), d.IsRepeatable ? h('div.line', null, unit('At most'), numIn(d, 'MaxRepeats', 'p.reps', 'How many times', { min: 1 }), unit('times. Each time costs more.')) : null,
-        h('h2.sec', null, 'Picture'), pictureBox(x, 'icon')];
+        h('h2.sec', null, 'Picture'), pictureBox(x, 'icon'), P.pics?.[Parts.picKey(x, 'icon')] ? null : lab('Or borrow one of the game', txt(d, 'IconPath', 'p.icon', { ph: 'Tech_Icons/engineering/062_heavy_railgun' }), h('p.hint', null, 'Its path in the game folder, without the ending.'))];
     },
     crisis(d) {
       const b = Parts.BEHAVIORS[d.Behavior] || {}, st = P.events.find(e => e.data.id === d.Story), stories = P.events.filter(e => e.data.entry?.scope === 'manual');
       const write = () => { const data = Parts.story(P, { data: d }), uid = C.uid(); edit(() => { P.events.push({ uid, data, auto: false }); d.Story = data.id; }); toast('The story is in the list, as an event. Open it to write your texts.', false, true); };
-      return [lab('Name', txt(d, 'Name', 'p.name')), lab('What it does', pick(d.Behavior, Object.entries(Parts.BEHAVIORS).map(([k, v]) => [k, `${v.name} (${v.late ? 'late' : 'middle'} of the game${v.invader ? ', invasion' : ''})`]), v => edit(() => { d.Behavior = v; const n = Parts.BEHAVIORS[v]; d.WarningMonths = n.late ? 60 : 36; if (!n.invader) delete d.ActorFaction; else if (!d.ActorFaction) d.ActorFaction = Parts.of(P, 'invader')[0]?.data.Key || (n.late ? 'the_devourers' : 'the_converted'); }), 'p.beh', 'What it does'), h('p.hint', null, b.about)),
-        b.invader || d.ActorFaction ? lab('Invader', pick(d.ActorFaction || '', [...Parts.of(P, 'invader').map(i => [i.data.Key, Parts.title(i) + ' (yours)']), ...opts(Parts.INVADERS)], v => edit(() => { d.ActorFaction = v; }), 'p.inv', 'Invader'), h('p.hint', null, 'Add an Invader to your mod to use your own.')) : null,
+      return [lab('Name', txt(d, 'Name', 'p.name')), lab('Type of crisis', pick(d.Behavior, Object.entries(Parts.BEHAVIORS).map(([k, v]) => [k, `${v.name} (${v.late ? 'late' : 'middle'} of the game${v.invader ? ', invasion' : ''})`]), v => edit(() => { d.Behavior = v; const n = Parts.BEHAVIORS[v]; d.WarningMonths = n.late ? 60 : 36; if (!n.invader) delete d.ActorFaction; else if (!d.ActorFaction) d.ActorFaction = Parts.of(P, 'invader')[0]?.data.Key || (n.late ? 'the_devourers' : 'the_converted'); }), 'p.beh', 'Type of crisis'), h('p.hint', null, b.about)),
+        b.invader || d.ActorFaction ? lab('Invader', pick(d.ActorFaction || '', [...Parts.of(P, 'invader').filter(i => i.data.Key).map(i => [i.data.Key, Parts.title(i) + ' (yours)']), ...opts(Parts.INVADERS)], v => edit(() => { d.ActorFaction = v; }), 'p.inv', 'Invader'), h('p.hint', null, 'Add an Invader to your mod to use your own.')) : null,
         h('h2.sec', null, 'Story'), st ? h('div.linkrow', null, h('button.t', { 'data-k': 'p.openstory', onclick: () => { sel = { ...sel, view: 'event' }; select(st.uid, st.data.start); } }, 'Open the story: ' + C.evTitle(st.data))) : h('div', null, h('p.hint', { style: 'margin:0 0 8px' }, `The window where players read about the crisis and help against it.${b.borrow ? ' Without it, the game shows the story of its own crisis.' : ' This kind of crisis needs one.'}`), h('button.primary', { 'data-k': 'p.write', onclick: write }, 'Write its story')),
         stories.length > (st ? 1 : 0) || (st && b.borrow) ? lab('Use', pick(d.Story || '', [['', b.borrow ? 'The story of the game' : 'None'], ...stories.map(e => [e.data.id, C.evTitle(e.data)])], v => edit(() => setOr(d, 'Story', v)), 'p.story', 'Story')) : null,
-        h('h2.sec', null, 'First sentence of the report'), h('p.hint', { style: 'margin:0 0 8px' }, 'The game picks one. Later lines make a harder start, so put the mildest first.'), (d.Variants = d.Variants || []).map((v, i) => h('div.line', null, h('input', { value: v, 'data-k': 'p.v' + i, 'aria-label': 'First sentence ' + (i + 1), placeholder: 'A red algae spreads through the water supplies.', oninput: e => edit(() => { d.Variants[i] = e.target.value; }, { key: 'p.v' + i, light: true }) }), d.Variants.length > 1 ? del('Remove', () => d.Variants.splice(i, 1)) : null)), d.Variants.length < 32 ? h('button.link', { onclick: () => edit(() => d.Variants.push('')) }, '+ Sentence') : null,
+        h('h2.sec', null, 'Opening lines of the crisis report'), h('p.hint', { style: 'margin:0 0 8px' }, 'The game picks one. Later lines make a harder start, so put the mildest first.'), (d.Variants = d.Variants || []).map((v, i) => h('div.line', null, h('input', { value: v, 'data-k': 'p.v' + i, 'aria-label': 'First sentence ' + (i + 1), placeholder: 'A red algae spreads through the water supplies.', oninput: e => edit(() => { d.Variants[i] = e.target.value; }, { key: 'p.v' + i, light: true }) }), d.Variants.length > 1 ? del('Remove', () => d.Variants.splice(i, 1)) : null)), d.Variants.length < 32 ? h('button.link', { onclick: () => edit(() => d.Variants.push('')) }, '+ Sentence') : null,
         h('h2.sec', null, 'Numbers'), Object.entries(Parts.LIMITS).filter(([k]) => k !== 'WaveInterval' || !b.invader).map(([k, [a, z, l]]) => h('div.line', null, h('span.grow', null, l), numIn(d, k, 'p.' + k, l, { min: a }), h('span.hint', { style: 'width:80px;margin:0' }, `${a} to ${z}`))),
         h('p.hint', null, `Players get ${b.late ? 'five' : 'three'} years of warning. The game sets that for this kind of crisis.`)];
     },
     invader: d => [lab('Name', txt(d, 'FactionName', 'p.name')), lab('Description', txt(d, 'Description', 'p.desc', { area: 1, rows: 3 })), h('div.two', null, lab('Color', h('div.line', { style: 'margin:0' }, colorDot(d.Color), pick(d.Color, Parts.COLORS.map(c => [c, c]), v => edit(() => { d.Color = v; }), 'p.color', 'Color'))), lab('Ship models', pick(d.ShipSet, opts(Parts.SHIPSETS), v => edit(() => { d.ShipSet = v; }), 'p.ships', 'Ship models')), lab('Ship health (%)', numIn(d, 'UnitHealthMultiplier', 'p.hp', 'Ship health', { ten: 1, min: 1 }), h('p.hint', null, '100 is normal, 120 lasts 20% longer.')), lab('Number', numIn(d, 'FactionId', 'p.fid', 'Number', { min: 9006 }), h('p.hint', null, '9006 to 9999.'))),
       h('div.lbl', null, 'Technologies its ships are built with'), techList(d, 'StartingTechs', 'p.st'), h('p.hint', null, 'Choose this invader in a crisis. The game decides how large its fleets are.')],
-    interface(d) {
+    interface(d, x) {
+      const setPic = (slot, url) => edit(() => { const key = Parts.picKey(x, slot), { [key]: _, ...rest } = P.pics || {}; P.pics = url ? { ...rest, [key]: url } : rest; });
+      const nice = n => n[0].toUpperCase() + n.slice(1).replace('-', ' '), icons = iconsOf(d), S = d.styles || {}, put = (k, f, v) => { d.styles = d.styles || {}; const o = d.styles[k] = d.styles[k] || {}; if (v == null || v === '') delete o[f]; else o[f] = v; if (!Object.keys(o).length && Parts.STYLES[k]) delete d.styles[k]; if (!Object.keys(d.styles).length) delete d.styles; };
+      const styleName = k => Parts.STYLES[k]?.[0] || k, sw = (k, f) => swatch(S[k]?.[f], `${styleName(k)}: ${Parts.STYLE_COLORS[f].toLowerCase()}`, `p.style.${k}.${f}`, v => put(k, f, v), LOOK[f] || LOOK.Background);
       const color = (k, l, hint) => h('div', null, h('div.lbl', null, l), h('div.line', { style: 'margin-bottom:4px' }, h('input.swatch', { type: 'color', 'aria-label': l, 'data-k': 'p.' + k, value: /^#[0-9a-f]{6}$/i.test(d[k]) ? d[k] : LOOK[k], oninput: e => edit(() => { d[k] = e.target.value.toUpperCase(); }, { key: 'p.' + k, light: true }), onchange: () => render() }), h('span.mono', null, d[k] || 'As in the game'), d[k] ? del('Back to the color of the game', () => { d[k] = ''; }) : null), h('p.hint', { style: 'margin:0 0 12px' }, hint));
       const note = (k, l, ph) => h('div.two', null, lab(l, txt(d, k, 'p.' + k, { ph })), lab('Where', pick(String(d[k + 'Corner']), opts(Parts.CORNERS), v => edit(() => { d[k + 'Corner'] = Number(v); }), 'p.' + k + 'c', 'Where')));
-      return [lookBox(d), h('div.lookform', null, h('h2.sec', null, 'Colors'), color('accent', 'Color of the game', 'Turns the amber of the game into your color, in every shade.'), color('menuText', 'Color of the menu text', 'The buttons in the main menu.'),
+      const groups = [...Object.keys(Parts.STYLES), ...Object.keys(S).filter(k => !Parts.STYLES[k])];
+      // Everything a style can set, for the row that is open.
+      const full = k => { const v = S[k] || {}, e = v.EdgeBorder, num = (f, l, ph) => lab(l, h('input.num', { type: 'number', step: 'any', min: 0, 'data-k': `p.style.${k}.${f}`, 'aria-label': `${styleName(k)}: ${l}`, placeholder: ph, value: v[f] ?? '', oninput: ev => edit(() => put(k, f, ev.target.value === '' ? null : Number(ev.target.value)), { key: 'p.style.' + k + f, light: true }) }));
+        return h('div.group', null, h('p.hint', { style: 'margin:0 0 8px' }, 'In the files of the game: ', h('code', null, Parts.rolesOf(k).join(', '))), h('div.three', null, Object.entries(Parts.STYLE_COLORS).filter(([f]) => !(Parts.STYLES[k]?.[2] || ['Background', 'Text', 'Border']).includes(f)).map(([f, l]) => h('div', null, h('div.lbl', null, l), sw(k, f)))),
+          v.Background ? h('label.row.nw', { style: 'margin:10px 0' }, h('span', null, 'Opacity'), h('input.grow', { type: 'range', min: 0, max: 100, step: 5, 'data-k': `p.style.${k}.solid`, 'aria-label': 'Opacity of the background', value: v.Background.length > 7 ? Math.round(parseInt(v.Background.slice(7), 16) / 2.55) : 100, oninput: ev => edit(() => put(k, 'Background', v.Background.slice(0, 7) + (ev.target.value === '100' ? '' : Math.round(ev.target.value * 255 / 100).toString(16).padStart(2, '0').toUpperCase())), { key: 'p.style.' + k + 'solid', light: true }) })) : null,
+          h('div.two', null, lab('Font', pick(v.Font || '', [['', 'As in the game'], ...['Inter-Regular', 'Inter-SemiBold', 'ChakraPetch-SemiBold', 'IBMPlexMono-Regular', 'IBMPlexMono-SemiBold'].map(f => [f, f.replace('-', ' ')])], y => edit(() => put(k, 'Font', y)), `p.style.${k}.Font`, 'Font')), num('FontSize', 'Font size', '14'), num('LetterSpacing', 'Letter spacing', '0.02')),
+          h('div.lbl', null, 'Border width in pixels'), h('div.three.four', null, ['Left', 'Right', 'Top', 'Bottom'].map((l, i) => lab(l, h('input.num', { type: 'number', min: 0, 'data-k': `p.style.${k}.e${i}`, 'aria-label': `Border width, ${l.toLowerCase()}`, value: e?.[i] ?? '', onchange: ev => edit(() => { const a = [...(e || [0, 0, 0, 0])]; a[i] = Math.max(0, Math.round(Number(ev.target.value)) || 0); put(k, 'EdgeBorder', a.some(Boolean) || ev.target.value !== '' ? a : null); }) })))),
+          S[k] ? h('button', { 'data-k': `p.style.${k}.reset`, onclick: () => edit(() => { delete d.styles[k]; if (!Object.keys(d.styles).length) delete d.styles; }) }, 'Back to how the game has it') : null); };
+      const roles = [...new Set(Object.values(P.wins || {}).flatMap(w => { const l = []; Parts.eachEl(w, o => o.role && l.push(o.role)); return l; }))].sort(), font = P.pics?.[Parts.picKey(x, 'font')], wins = Object.keys(P.wins || {});
+      const pickFont = () => { const i = h('input', { type: 'file', accept: '.ttf,.otf' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; if (!/\.(ttf|otf)$/i.test(f.name) || f.size > 8e6) return toast('Choose a .ttf or .otf font of at most 8 MB.', true); setPic('font', `data:font/${f.name.slice(-3).toLowerCase()};base64,` + b64(new Uint8Array(await f.arrayBuffer()))); }; i.click(); };
+      return [lookBox(d), h('div.lookform', null,
+        h('h2.sec', null, 'Start from a look'), h('p.hint', { style: 'margin:0 0 8px' }, 'Fills in colors, fonts and corners. Change anything afterwards, or use Undo.'), h('div.looks', null, Object.entries(Parts.LOOKS).map(([k, l]) => h('button', { 'data-k': 'p.look.' + k, onclick: () => { edit(() => { const { name, about, ...v } = C.clone(l); Object.assign(d, v); for (const f of ['font', 'font2', 'round', 'shape']) if (!d[f]) delete d[f]; }); } }, h('i', { 'aria-hidden': 'true', style: `background:linear-gradient(90deg,${l.styles.window.Background} 0 34%,${l.styles.choice.Background} 0 67%,${l.accent} 0);border:1px solid ${l.styles.window.Border};border-radius:${l.shape ? 0 : l.round / 2}px` }), l.name)),
+          h('button', { 'data-k': 'p.look.none', onclick: () => edit(() => { for (const f of ['styles', 'font', 'font2', 'round', 'shape', 'palette']) delete d[f]; d.accent = d.menuText = ''; }) }, h('i', { 'aria-hidden': 'true', style: 'background:linear-gradient(90deg,#0b1014 0 67%,#e79a55 0);border:1px solid #3d4c55' }), 'As in the game')),
+        h('h2.sec', null, 'Colors'), color('accent', 'Accent color', 'Turns the amber of the game into your color, in every shade.'), color('menuText', 'Main menu text color', 'The buttons in the main menu.'),
+        more('Replace a specific color', !!d.palette?.length, h('p.hint', null, 'Everywhere in the game.'), (d.palette || []).map((l, i) => h('div.line', null, [0, 1].map(j => [j ? h('span', { 'aria-hidden': 'true' }, '→') : null, h('input', { value: l[j], spellcheck: 'false', placeholder: j ? '#0B1020' : '#07080A', 'data-k': `p.pal${i}.${j}`, 'aria-label': j ? 'New color' : 'Accent color', oninput: e => edit(() => { l[j] = e.target.value.trim().toUpperCase(); }, { key: `p.pal${i}.${j}`, light: true }) })]), del('Remove', () => { d.palette.splice(i, 1); if (!d.palette.length) delete d.palette; }))), h('button.link', { 'data-k': 'p.paladd', onclick: () => edit(() => { d.palette = [...(d.palette || []), ['', '']]; }) }, '+ Color')),
+        h('h2.sec', null, 'Corners'), h('div.two', null, lab('Shape', pick(d.shape || '', [['', 'Round'], ['cut', 'Cut, as in the main menu']], v => edit(() => setOr(d, 'shape', v)), 'p.shape', 'Shape of the corners')), h('div', null, h('div.lbl', null, 'Size: ', d.round ? d.round + ' pixels' : 'as in the game'), h('input', { type: 'range', min: 0, max: 30, step: 2, 'data-k': 'p.round', 'aria-label': 'Size of the corners', value: d.round || 0, oninput: e => { edit(() => setOr(d, 'round', Number(e.target.value)), { key: 'p.round', light: true }); e.target.previousSibling.textContent = `Size: ${d.round ? d.round + ' pixels' : 'as in the game'}`; } }))),
+        h('p.hint', { style: 'margin:0' }, wins.length ? `For the buttons and boxes in: ${wins.includes('MainMenu') ? '' : 'MainMenu (buttons), '}${wins.join(', ')}. Open more windows below to include them.` : 'The buttons of the main menu. To include other windows, open their files under Parts of a window. You can choose many at once.'),
+        h('h2.sec', null, 'Fonts'), h('div.two', null, lab('Titles and buttons', pick(d.font || '', Object.entries(Parts.FONTS), v => edit(() => setOr(d, 'font', v)), 'p.font', 'Titles and buttons')), lab('Texts', pick(d.font2 || '', Object.entries(Parts.FONTS2), v => edit(() => setOr(d, 'font2', v)), 'p.font2', 'Font of texts'))),
+        h('div.line', null, h('div.grow', null, font ? 'Your own font is in the mod.' : h('span.hint', { style: 'margin:0' }, 'Or a font of your own. Check that its license lets you share it.')), h('button', { 'data-k': 'p.ownfont', onclick: pickFont }, font ? 'Change font' : 'Choose font'), font ? h('button.x', { title: 'Remove', 'aria-label': 'Remove your font', onclick: () => setPic('font', null) }, '✕') : null), font ? check('Use it for all texts, not only titles and buttons', d.fontAll, on => setOr(d, 'fontAll', on), 'p.fontall') : null,
+        h('h2.sec', null, 'Styles'), h('p.hint', { style: 'margin:0 0 8px' }, 'Everywhere in the game, also in a campaign. Press a name for everything a style can set.'), h('table.tbl.styles', null, h('thead', null, h('tr', null, h('td'), ['Background', 'Text', 'Border'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', null, groups.map(k => { const f = Parts.STYLES[k]?.[2] || ['Background', 'Text', 'Border']; return [h('tr', null, h('th', { scope: 'row' }, h('button.link', { 'data-k': 'p.open.' + k, 'aria-expanded': String(styleOpen === k), onclick: () => { styleOpen = styleOpen === k ? null : k; render(); } }, (styleOpen === k ? '▾ ' : '▸ ') + styleName(k))), ['Background', 'Text', 'Border'].map(c => f.includes(c) ? h('td', null, sw(k, c)) : h('td'))), styleOpen === k ? h('tr', null, h('td', { colspan: 4 }, full(k))) : null]; }))),
+        h('div.line', { style: 'margin-top:8px' }, h('datalist', { id: 'rolenames' }, roles.map(v => h('option', { value: v }))), h('input', { 'data-k': 'p.addstyle', list: 'rolenames', 'aria-label': 'Another style of the game, by its name', placeholder: 'Another style, such as Wordmark', onchange: e => { const v = e.target.value.trim(); if (!v) return; if (!/^[A-Za-z]\w*$/.test(v)) return toast('A style has a name without spaces, such as Wordmark.', true); styleOpen = Object.keys(Parts.STYLES).find(k => Parts.rolesOf(k).includes(v)) || v; edit(() => { if (styleOpen === v) d.styles = { [v]: {}, ...d.styles }; }); } })),
+        h('h2.sec', null, 'Parts of a window'), h('p.hint', { style: 'margin:0 0 8px' }, 'Hide, move, resize, color or reshape anything in a window of the game. Open its file from your game folder: UI, then Prefabs. You can choose many at once. The files themselves do not go into your mod.'),
+        wins.map(w => h('div.line', null, h('button.link.grow', { style: 'text-align:left', 'data-k': 'p.win.' + w, onclick: () => { lookAt = 'w:' + w; if (!lookOn) lookOn = true; render(); } }, w), h('span.hint', { style: 'margin:0' }, `${Object.keys(d.win?.[w] || {}).length || 'No'} change${Object.keys(d.win?.[w] || {}).length === 1 ? '' : 's'}`), del(`Remove ${w} and its changes`, () => { const { [w]: _, ...rest } = P.wins; P.wins = rest; if (d.win) { delete d.win[w]; if (!Object.keys(d.win).length) delete d.win; } if (lookAt === 'w:' + w) lookAt = 'menu'; }))),
+        h('button', { 'data-k': 'p.openwin', onclick: openWindow }, 'Open windows of the game…'),
+        h('h2.sec', null, 'Panels of your own'), h('p.hint', { style: 'margin:0 0 8px' }, 'Small windows with texts, buttons and pictures. Drag them in the preview.'), (d.panels || []).map((n, i) => panelForm(d, x, n, i)), h('div.row', null, h('button', { 'data-k': 'p.panel.map', onclick: () => addPanel(d, 'Campaign') }, '+ On the map'), h('button', { 'data-k': 'p.panel.menu', onclick: () => addPanel(d, 'MainMenu') }, '+ In the main menu')),
         h('h2.sec', null, 'Main menu'), lab('First button', pick(d.first || '', [['', 'As in the game'], ...['button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_game_guide'].map(k => [k, Parts.MENU[k]])], v => edit(() => { d.first = v; }), 'p.first', 'First button')), h('div.lbl', null, 'Hide'), Parts.HIDEABLE.map(k => h('label.row.nw', { style: 'margin:0 0 6px' }, h('input', { type: 'checkbox', 'data-k': 'p.hide.' + k, checked: (d.hide || []).includes(k), onchange: e => edit(() => { d.hide = (d.hide || []).filter(v => v !== k); if (e.target.checked) d.hide.push(k); }) }), h('span', null, Parts.MENU[k]))),
-        h('h2.sec', null, 'Texts of your own'), note('badge', 'In the main menu', 'MY INTERFACE'), note('panel', 'On the map', 'REMEMBER TO SURVEY'), h('p.hint', { style: 'margin:14px 0 0' }, 'Only changes what you see. A mod with nothing but this also works in multiplayer when others do not have it.'))];
+        h('h2.sec', null, 'Texts of your own'), note('badge', 'In the main menu', 'MY INTERFACE'), note('panel', 'On the map', 'REMEMBER TO SURVEY'),
+        h('h2.sec', null, 'Map icons'), h('p.hint', { style: 'margin:0 0 8px' }, 'SVG pictures, white on a transparent background. The game gives them the color of the empire.'), icons.map(n => h('div.line', null, h('img.mapicon', { src: P.pics[Parts.picKey(x, 'map-' + n)], alt: '' }), h('span.grow', null, nice(n)), h('button.x', { title: 'Remove', 'aria-label': 'Remove ' + nice(n), onclick: () => setPic('map-' + n, null) }, '✕'))),
+        icons.length < Parts.MAP_ICONS.length ? pick('', [['', '+ Icon'], ...Parts.MAP_ICONS.filter(n => !icons.includes(n)).map(n => [n, nice(n)])], v => v && pickSvg(url => setPic('map-' + v, url)), 'p.icon', 'Replace a map icon') : null, h('p.hint', { style: 'margin:14px 0 0' }, 'Only changes what you see. A mod with nothing but this also works in multiplayer when others do not have it.'))];
     },
   };
   function partForm() {
-    const x = curPart(), v = $('#view'), k = Parts.KINDS[x.kind], known = [...(Parts.KNOWN[x.kind] || [])]; v.className = 'form';
+    const x = curPart(), v = $('#view'), k = Parts.KINDS[x.kind], known = [...(Parts.KNOWN[x.kind] || []), ...(x.base ? [Parts.idName[x.kind]] : [])]; v.className = 'form';
     $('#bar').replaceChildren(h('b', null, k.label), h('span.hint', { style: 'margin:0' }, k.about));
     v.replaceChildren(h('div.partform', { class: x.kind === 'interface' ? 'look' : '' }, FORMS[x.kind](x.data, x).flat(9).filter(Boolean),
-      x.kind === 'interface' ? null : more('Key and extra fields', false, lab('Key', h('input.mono', { 'data-k': 'p.key', 'aria-label': 'Key', value: x.data.Key || '', spellcheck: 'false', onchange: e => { const v = e.target.value.trim().toLowerCase(); if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(v) || Parts.list(P).some(y => y !== x && y.data.Key === v)) { e.target.value = x.data.Key; return toast('A key looks like yourname.part, and no two parts can have the same one.', true); } edit(() => { Parts.rekey(P, x, v); x.data.Key = v; }); } }), h('p.hint', null, 'Other files use it to point here. Never change it after you publish.')), extras(x.data, known, 'p.', k.label.toLowerCase()))));
+      x.kind === 'interface' ? null : more(x.base ? 'Extra fields' : 'Key and extra fields', false, x.base ? h('p.hint', null, `Replaces ${x.base} of the game.`) : lab('Key', h('input.mono', { 'data-k': 'p.key', 'aria-label': 'Key', value: x.data.Key || '', spellcheck: 'false', onchange: e => { const v = e.target.value.trim().toLowerCase(); if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(v) || Parts.list(P).some(y => y !== x && y.data.Key === v)) { e.target.value = x.data.Key; return toast('A key looks like yourname.part, and no two parts can have the same one.', true); } edit(() => { Parts.rekey(P, x, v); x.data.Key = v; }); } }), x.base ? null : h('p.hint', null, 'Other files use it to point here. Never change it after you publish.')), extras(x.data, known, 'p.', k.label.toLowerCase()))));
     drawLook();
     // The picture shows the screen you are working on.
-    v.querySelector('.lookform')?.addEventListener('focusin', e => { const k = e.target.dataset.k || '', to = /^p\.panel/.test(k) ? 'map' : /^p\.(badge|first|hide|menuText)/.test(k) ? 'menu' : lookAt; if (to === lookAt) return; lookAt = to; v.querySelectorAll('.lookbox .seg button').forEach(b => { const on = b.dataset.k === 'look.' + to; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); drawLook(); });
+    v.querySelector('.lookform')?.addEventListener('focusin', e => { const k = e.target.dataset.k || '', to = /^p\.(panel|icon)/.test(k) ? 'map' : /^p\.pn\d/.test(k) ? (curPart().data.panels[/\d+/.exec(k)[0]]?.screen === 'MainMenu' ? 'menu' : 'map') : /^p\.(style|open|round|shape|font)/.test(k) ? (lookAt === 'menu' || lookAt === 'map' ? 'win' : lookAt) : /^p\.(badge|first|hide|menuText)/.test(k) ? 'menu' : lookAt; if (to === lookAt) return; lookAt = to; v.querySelectorAll('.lookbox .seg button').forEach(b => { const on = b.dataset.k === 'look.' + to; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); drawLook(); });
     // Open sections stay open when the form is drawn again.
     v.querySelectorAll('details.more').forEach(el => { const id = x.uid + el.firstChild.textContent; if (openMore.has(id)) el.open = true; el.ontoggle = () => el.open ? openMore.add(id) : openMore.delete(id); });
   }
@@ -2663,13 +2893,14 @@ const Templates = (() => {
 
   /* ---- the interface as you see it: a drawing of the menu and the map that follows every change ----
      Sizes are those of the game, which is made for a screen of 1920 by 1080. */
-  const LOOK = { accent: '#e79a55', menuText: '#d6e0e8' }; // the colors of the game itself
+  const LOOK = { accent: '#e79a55', menuText: '#d6e0e8', Background: '#0b1014', Text: '#d6e0e8', Border: '#3d4c55' }; // the colors of the game itself
   let lookAt = 'menu', lookOn = true; try { lookOn = localStorage.getItem('orion-look') !== '0'; } catch {}
   const movable = ['button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_game_guide'];
   function lookBox() {
+    if (lookAt.startsWith('w:') && !has(P.wins || {}, lookAt.slice(2))) lookAt = 'menu';
     const show = on => { lookOn = on; try { localStorage.setItem('orion-look', on ? '1' : '0'); } catch {} render(); };
     if (!lookOn) return h('div.lookbox.off', null, h('button', { 'data-k': 'look.on', onclick: () => show(true) }, 'Show preview'));
-    return h('div.lookbox', null, h('div.row.nw', { style: 'margin-bottom:8px' }, h('div.seg', { role: 'group', 'aria-label': 'Preview' }, [['menu', 'Main menu'], ['map', 'Map']].map(([k, l]) => h('button', { 'data-k': 'look.' + k, 'aria-pressed': String(lookAt === k), class: lookAt === k ? 'on' : '', onclick: () => { lookAt = k; render(); } }, l))), h('span.grow'), h('button', { 'data-k': 'look.off', onclick: () => show(false) }, 'Hide preview')),
+    return h('div.lookbox', null, h('div.row.nw', { style: 'margin-bottom:8px;align-items:flex-start' }, h('div.seg.wrap', { role: 'group', 'aria-label': 'Preview' }, [['menu', 'Main menu'], ['map', 'Map'], ['win', 'Styles']].map(([k, l]) => h('button', { 'data-k': 'look.' + k, 'aria-pressed': String(lookAt === k), class: lookAt === k ? 'on' : '', onclick: () => { lookAt = k; render(); } }, l))), Object.keys(P.wins || {}).length ? pick(lookAt.startsWith('w:') ? lookAt : '', [...(lookAt.startsWith('w:') ? [] : [['', 'A window of the game…']]), ...Object.keys(P.wins).map(w => ['w:' + w, w])], v => { lookAt = v; lookPick = null; render(); }, 'look.wins', 'Window of the game') : null, h('span.grow'), h('button', { 'data-k': 'look.off', onclick: () => show(false) }, 'Hide preview')),
       h('div', { id: 'lookscreen', role: 'group', 'aria-label': 'Preview' }), h('div', { id: 'lookfoot' }));
   }
   /* A text on the screen: type in it, or drag it to another place. */
@@ -2688,7 +2919,7 @@ const Templates = (() => {
   function drawLook() {
     const st = $('#lookscreen'), x = curPart(); if (!st || x?.kind !== 'interface') return;
     const d = x.data, hex = (v, k) => /^#[0-9a-f]{6}$/i.test(v) ? v : LOOK[k], act = document.activeElement;
-    st.style.setProperty('--ac', hex(d.accent, 'accent')); st.style.setProperty('--mt', hex(d.menuText, 'menuText')); st.style.setProperty('--bt', hex(d.menuText || d.accent || '#FFFFFF', 'accent'));
+    st.style.setProperty('--ac', hex(d.accent, 'accent')); st.style.setProperty('--mt', hex(d.menuText, 'menuText')); ownFont(x); const role = k => d.styles?.[k] || {}; for (const [v, c] of [['--mibg', role('menu').Background], ['--miln', role('menu').Border], ['--msbg', role('menusel').Background], ['--msln', role('menusel').Border], ['--mstx', role('menusel').Text], ['--rail', role('rail').Background], ['--qtx', role('menuquit').Text], ['--rn', d.shape !== 'cut' && d.round], ['--cn', d.shape === 'cut' && d.round]]) c ? st.style.setProperty(v, c) : st.style.removeProperty(v); st.style.setProperty('--bt', hex(d.menuText || d.accent || '#FFFFFF', 'accent'));
     // While you type in the picture only the field in the form follows, so the cursor stays where it is.
     if (st.contains(act) && act.tagName === 'INPUT') { act.size = Math.max(4, act.value.length); for (const k of ['badge', 'panel']) { const f = document.querySelector(`#view [data-k="p.${k}"]`); if (f) f.value = d[k]; } return; }
     const hidden = d.hide || [], order = ['button_continue', 'button_new_game', 'button_load', 'button_multiplayer', 'button_mods', 'button_settings', 'button_game_guide', 'button_about'], label = { button_load: 'LOAD CAMPAIGN', button_about: 'ABOUT ORION' };
@@ -2697,12 +2928,13 @@ const Templates = (() => {
     const row = k => h('div.mi', { class: k === 'button_continue' ? 'sel' : '', 'data-mi': k }, h('span.grow', null, label[k] || Parts.MENU[k].toUpperCase()),
       movable.includes(k) ? h('button.act', { 'data-k': 'look.first.' + k, title: d.first === k ? 'Back to its own place' : 'Put first', 'aria-label': (d.first === k ? 'Back to its own place: ' : 'Put first: ') + Parts.MENU[k], onclick: () => edit(() => { d.first = d.first === k ? '' : k; }) }, d.first === k ? '↺' : '↑') : null, Parts.HIDEABLE.includes(k) ? hide(k) : null);
     const menu = () => [h('div.mh', null, 'VERSION'), h('div.rail', null, order.filter(k => !hidden.includes(k)).map(row), h('div.mi.quit', null, 'QUIT TO DESKTOP'), hidden.includes('main_menu_discord') ? null : h('div.disc', null, h('span.grow', null, 'DISCORD'), hide('main_menu_discord'))),
-      h('div.brand', { 'aria-hidden': 'true' }, h('b', null, 'ORION'), h('i')), d.badge ? lookText(d, 'badge', 40, 60) : null];
+      h('div.brand', { 'aria-hidden': 'true' }, h('b', null, 'ORION'), h('i')), d.badge ? lookText(d, 'badge', 40, 60) : null, ownPanels(d, x, 'MainMenu')];
     const map = () => [h('div.mapart', { 'aria-hidden': 'true' }, [[30, 38, 15], [47, 58, 22], [66, 34, 18], [77, 66, 12]].map(([l, t, w]) => h('span.realm', { style: `left:${l}%;top:${t}%;width:${w}%` })), [[27, 34], [33, 42], [41, 52], [48, 62], [54, 55], [62, 30], [69, 38], [76, 66], [81, 62], [20, 70], [88, 25]].map(([l, t], i) => h('span.star', { class: i === 3 ? 'on' : '', style: `left:${l}%;top:${t}%` }))),
-      h('div.hud', { 'aria-hidden': 'true' }, ['ENERGY', 'MINERALS', 'FOOD', 'ALLOY'].map(t => h('span', null, h('i'), t))), d.panel ? lookText(d, 'panel', 60, 60) : null];
-    const key = act?.dataset?.k; st.replaceChildren(h('div.scr', { class: lookAt }, lookAt === 'menu' ? menu() : map()));
+      h('div.hud', { 'aria-hidden': 'true' }, ['ENERGY', 'MINERALS', 'FOOD', 'ALLOY'].map(t => h('span', null, h('i'), t))), iconsOf(d).map((n, i) => h('span.mapmark', { title: n, style: `left:${[33, 47, 66, 77, 28, 52, 71, 84, 40][i % 9]}%;top:${[30, 47, 25, 58, 60, 72, 45, 38, 24][i % 9] + (i > 8 ? 7 : 0)}%;--pic:url("${P.pics[Parts.picKey(x, 'map-' + n)]}")` })), d.panel ? lookText(d, 'panel', 60, 60) : null, ownPanels(d, x, 'Campaign')];
+    const key = act?.dataset?.k; if (lookAt === 'win' || lookAt.startsWith('w:')) return drawWindow(st, d, key);
+    st.replaceChildren(h('div.scr', { class: `${lookAt}${d.shape === 'cut' ? ' cutc' : ''}`, style: `font-family:${face(d, d.font || 'ChakraPetch-SemiBold')}` }, lookAt === 'menu' ? menu() : map()));
     const k = lookAt === 'menu' ? 'badge' : 'panel', back = lookAt === 'menu' ? hidden : [];
-    $('#lookfoot').replaceChildren(h('div.row', null, d[k] ? null : h('button', { 'data-k': 'look.add', onclick: () => { edit(() => { d[k] = k === 'badge' ? 'MY MOD' : 'MY NOTE'; }); const f = document.querySelector(`#lookscreen [data-k="look.${k}"]`); f?.focus(); f?.select(); } }, '+ Text'), back.map(b => h('button', { 'data-k': 'look.show.' + b, onclick: () => edit(() => { d.hide = hidden.filter(v => v !== b); }) }, 'Show ' + Parts.MENU[b]))),
+    $('#lookfoot').replaceChildren(h('div.row', null, d[k] ? null : h('button', { 'data-k': 'look.add', onclick: () => { edit(() => { d[k] = k === 'badge' ? 'MY MOD' : 'MY NOTE'; }); const f = document.querySelector(`#lookscreen [data-k="look.${k}"]`); f?.focus(); f?.select(); } }, '+ Text'), h('button', { 'data-k': 'look.addpanel', onclick: () => addPanel(d, lookAt === 'menu' ? 'MainMenu' : 'Campaign') }, '+ Panel'), back.map(b => h('button', { 'data-k': 'look.show.' + b, onclick: () => edit(() => { d.hide = hidden.filter(v => v !== b); }) }, 'Show ' + Parts.MENU[b]))),
       h('p.hint', { style: 'margin:8px 0 0' }, (lookAt === 'menu' ? 'Point at a menu button to move or hide it. Type in your text, or drag it by its handle. ' : 'Type in your text, or drag it by its handle. ') + 'This is a drawing, so the game looks a little different.'));
     if (key && !document.activeElement?.dataset?.k) document.querySelector(`#lookscreen [data-k="${CSS.escape(key)}"], #lookfoot [data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
@@ -2734,14 +2966,14 @@ const Templates = (() => {
     const pic = (...s) => (d, w, x) => s.some(k => P.pics?.[Parts.picKey(x, k)]);
     // [text, done(data, a new one to compare with, part), the field to show]
     return {
-      empire: ['A people to play or to meet.', [['Say who they are', filled('Description'), 'p.desc'], ['Name their first ruler', filled('LeaderName'), 'p.leader'], ['Choose their color', is('Color'), 'p.color'], ['Choose what they believe', is('Ethics', 'Government'), 'p.eth0'], ['Give the ruler a trait', is('RulerTrait'), 'p.trait'], ['Add a picture of the ruler', pic('portrait'), 'pic.portrait'], ['Set their character', is('Aggressiveness', 'Curiosity', 'Greed'), 'p.Aggressiveness']]],
-      ruler: ['What a ruler is good or bad at.', [['Write a short text', filled('Blurb'), 'p.blurb'], ['Choose what it changes', is('Effects'), 'p.ef0'], ['Choose how it changes the computer’s mind', is('Ai'), 'p.ai0']]],
-      governor: ['Works while this person governs a sector.', [['Choose what it changes', (d, w) => is(...Object.keys(Parts.GOVERNOR))(d, w), 'p.gv0'], ['Say if it is good or bad', is('Polarity'), 'p.pol']]],
+      empire: ['A people to play or to meet.', [['Say who they are', filled('Description'), 'p.desc'], ['Name their first ruler', filled('LeaderName'), 'p.leader'], ['Choose their faction color', is('Color'), 'p.color'], ['Choose what they believe', is('Ethics', 'Government'), 'p.eth0'], ['Give the ruler a trait', is('RulerTrait'), 'p.trait'], ['Add a picture of the ruler', pic('portrait'), 'pic.portrait'], ['Set their character', is('Aggressiveness', 'Curiosity', 'Greed'), 'p.Aggressiveness']]],
+      ruler: ['What a ruler is good or bad at.', [['Write a short text', filled('Blurb'), 'p.blurb'], ['Choose what it changes', is('Effects'), 'p.ef0'], ['Choose the AI behavior', is('Ai'), 'p.ai0']]],
+      governor: ['Works while this person governs a sector.', [['Choose what it changes', (d, w) => is(...Object.keys(Parts.GOVERNOR))(d, w), 'p.gv0'], ['Choose the trait type', is('Polarity'), 'p.pol']]],
       building: ['Something new to build on a planet.', [['Say what it makes', filled('Description'), 'p.desc'], ['Choose what it makes', is('EffectType'), 'p.makes'], ['Set the amount and the price of each level', is('TierJobs', 'TierEffectValues', 'TierCostMinerals', 'TierCostEnergy', 'TierCostAlloy', 'TierUpkeepMinerals', 'TierUpkeepEnergy'), 'p.TierEffectValues0'], ['Decide who can build it, and when', is('FactionId', 'StartUnlocked'), 'p.who']]],
       tech: ['Something new to research.', [['Say what it does', filled('Description'), 'p.desc'], ['Choose where it belongs', is('Category', 'Branch'), 'p.cat'], ['Choose how far into the game it comes', is('Tier', 'ResearchCost'), 'p.tier'], ['Choose what it gives', (d, w) => is('ModifierTypes', 'ModifierValues', 'IsShipComponent', 'UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes')(d, w), 'p.bo0'], ['Add a picture for the card', pic('icon'), 'pic.icon']]],
       crisis: ['A threat that every empire has to answer.', [['Choose what it does', is('Behavior'), 'p.beh'], ['Write the first sentence of the report', d => !!d.Variants?.[0]?.trim(), 'p.v0'], ['Write its story', d => !!d.Story, 'p.write'], ['Set how hard it is', is('BaseWork', 'SiteCount', 'HoldMonths', 'SpreadInterval', 'WaveInterval'), 'p.BaseWork']]],
-      invader: ['The enemy of a crisis.', [['Say who they are', filled('Description'), 'p.desc'], ['Choose their color and ships', is('Color', 'ShipSet'), 'p.color'], ['Use it in a crisis', d => Parts.of(P, 'crisis').some(c => c.data.ActorFaction === d.Key), () => { const c = Parts.of(P, 'crisis').find(x => x.data.ActorFaction) || Parts.of(P, 'crisis')[0]; if (c) selectPart(c.uid); point(c ? '#view [data-k="p.inv"], #view [data-k="p.beh"]' : '#side [data-k="newpart"]'); }]]],
-      interface: ['How the game looks. It never changes how it plays.', [['Choose the color of the game', is('accent', 'menuText'), 'p.accent'], ['Change the main menu', is('first', 'hide'), 'p.first'], ['Write a text of your own', d => !!(d.badge || d.panel), 'p.badge']]],
+      invader: ['The enemy of a crisis.', [['Say who they are', filled('Description'), 'p.desc'], ['Choose their faction color and ships', is('Color', 'ShipSet'), 'p.color'], ['Use it in a crisis', d => Parts.of(P, 'crisis').some(c => c.data.ActorFaction === d.Key), () => { const c = Parts.of(P, 'crisis').find(x => x.data.ActorFaction) || Parts.of(P, 'crisis')[0]; if (c) selectPart(c.uid); point(c ? '#view [data-k="p.inv"], #view [data-k="p.beh"]' : '#side [data-k="newpart"]'); }]]],
+      interface: ['How the game looks. It never changes how it plays.', [['Choose a look or a color', is('accent', 'menuText', 'styles'), 'p.look.warm'], ['Change the main menu', is('first', 'hide'), 'p.first'], ['Add a text or a panel of your own', d => !!(d.badge || d.panel || d.panels?.length), 'p.panel.map']]],
     };
   })();
   function partTour(box, x) {
@@ -2754,6 +2986,110 @@ const Templates = (() => {
         i === next ? [h('button.link', { 'data-k': 'tour.skip', 'aria-label': 'Skip: ' + text, onclick: () => skip(i) }, 'Skip'), h('button.link', { 'data-k': 'tour.show', 'aria-label': 'Show me: ' + text, onclick: () => show(to) }, 'Show me')] : null))),
       next < 0 ? h('div.row.won', { role: 'status' }, h('b.grow', null, 'All done! Add something else, or go on by yourself.'), h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '');
     if (key && !document.activeElement?.dataset?.k) box.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
+
+  /* ---- windows of the game, drawn from the player's own copy of the file ---- */
+  const FACE = { 'Inter-Regular': 'Inter,"Segoe UI",system-ui,sans-serif', 'Inter-SemiBold': 'Inter,"Segoe UI",system-ui,sans-serif', 'ChakraPetch-SemiBold': '"Chakra Petch",Bahnschrift,"Segoe UI",system-ui,sans-serif', 'IBMPlexMono-Regular': '"IBM Plex Mono",Consolas,monospace', 'IBMPlexMono-SemiBold': '"IBM Plex Mono",Consolas,monospace' };
+  let fontNow = null;
+  /* Shows your own font in the preview. */
+  function ownFont(x) { const url = P.pics?.[Parts.picKey(x, 'font')] || null; if (url === fontNow) return; fontNow = url; [...document.fonts].filter(f => f.family.replace(/"/g, '') === 'orion-own').forEach(f => document.fonts.delete(f)); if (url) new FontFace('orion-own', `url(${url})`).load().then(f => { if (fontNow === url) document.fonts.add(f); }, () => toast('This font cannot be read.', true)); }
+  const face = (d, f) => (fontNow && (d.fontAll || ['Inter-SemiBold', 'ChakraPetch-SemiBold'].includes(f)) ? 'orion-own,' : '') + (FACE[f] || FACE['Inter-Regular']);
+  /* Keeps only what the drawing needs. */
+  function slim(o) {
+    const c = (r, g, b, a) => { const v = [r, g, b].map(x => Math.round(255 * Math.min(1, Math.max(0, Number(o[x]) || 0)))); return Number(o[a]) > 0 ? [...v, Math.round(o[a] * 100) / 100] : null; }, n = k => Number(o[k]) || 0, x = {};
+    const set = (k, v) => { if (v != null && v !== '' && v !== 0 && v !== false) x[k] = v; };
+    set('n', String(o.Name || '')); set('act', o.ActionId); set('img', n('Type') === 4 && o.ImagePath); for (const [a, b] of [['hb', 'Background'], ['ht', 'TextColor'], ['hl', 'BorderColor']]) set(a, typeof o[b] === 'string' && o[b]); set('reg', /Regular/.test(o.FontPath || '')); set('cs', n('CornerStyle')); set('t', n('Type')); set('x', typeof o.Text === 'string' && [1, 2, 7].includes(n('Type')) ? o.Text.slice(0, 200) : ''); set('role', o.StyleRole); set('v', o.Visible === false || !('Visible' in o) ? 0 : 1); set('dir', n('Direction')); set('w', [n('WidthKind'), n('WidthValue')]); set('h', [n('HeightKind'), n('HeightValue')]);
+    set('p', ['PadTop', 'PadRight', 'PadBottom', 'PadLeft'].map(k => Math.max(0, n(k)))); set('g', Math.max(0, n('ChildGap'))); set('ax', n('AlignX')); set('ay', n('AlignY')); if (o.Floating) set('f', [Math.max(0, n('FloatAnchor')), n('OffsetX'), n('OffsetY')]); set('fs', n('FontSize'));
+    const own = c('R', 'G', 'B', 'A'), other = c('BgR', 'BgG', 'BgB', 'BgA'); if (n('Type') === 1) { set('fg', own); set('bg', other); } else { if (n('Type') !== 4) set('bg', own); set('fg', other); } set('bc', c('BorderR', 'BorderG', 'BorderB', 'BorderA')); set('b', ['BorderTop', 'BorderRight', 'BorderBottom', 'BorderLeft'].map(n)); const rd = ['TL', 'TR', 'BR', 'BL'].map(k => n('Radius' + k)); if (rd.some(Boolean)) x.rd = rd;
+    if (Array.isArray(o.Children) && o.Children.length) x.c = o.Children.filter(isObj).map(slim); return x;
+  }
+  function openWindow() {
+    const i = h('input', { type: 'file', accept: '.clayprefab', multiple: '' });
+    i.onchange = async () => {
+      const got = {}; for (const f of i.files) { try { const o = C.parseLoose((await f.text()).replace(/^\uFEFF/, '')); if (!isObj(o?.Root)) throw 0; got[f.name.replace(/\.clayprefab$/i, '').replace(/^[0-9a-f]{8}-/, '')] = slim(o.Root); } catch { toast(`“${f.name}” is not a window of the game. Look in the game folder under UI, Prefabs.`, true); } }
+      const l = Object.keys(got); if (!l.length) return; if (l.length > 1) toast(`${l.length} windows opened.`); lookAt = 'w:' + l[0]; lookOn = true; lookPick = null; edit(() => { P.wins = { ...P.wins, ...got }; });
+    };
+    i.click();
+  }
+  // An example window with the styles of the game, for the colors.
+  const SAMPLE = (() => {
+    const box = (role, x) => ({ n: role && 'x', role, v: 1, ...x }), text = (role, x, o) => ({ t: 1, role, x, v: 1, fs: 2.3, fg: [214, 224, 232, 1], w: [0, 0], h: [0, 0], ...o }), btn = (role, x, o) => ({ n: 'x', t: 2, role, x, v: 1, fs: 2.6, ax: 2, ay: 2, w: [3, 230], h: [3, 60], fg: [214, 224, 232, 1], bg: [16, 21, 25, 1], bc: [61, 76, 85, 1], b: [1, 1, 1, 1], ...o });
+    return box('', { w: [2, 100], h: [2, 100], ax: 2, ay: 2, c: [box('Window', { dir: 1, w: [3, 1100], h: [0, 0], bg: [7, 8, 10, 1], bc: [61, 76, 85, 1], b: [1, 1, 1, 1], c: [
+      box('Header', { w: [1, 0], h: [3, 70], ay: 2, p: [0, 24, 0, 24], bg: [16, 20, 24, 1], c: [text('Title', 'COLONY', { fs: 3.6 })] }),
+      box('', { dir: 1, w: [1, 0], h: [0, 0], g: 22, p: [28, 28, 28, 28], c: [text('Heading', 'BUILDINGS', { fs: 3 }), text('Body', 'Choose what to build on this planet.'), box('', { g: 14, w: [0, 0], h: [0, 0], c: [btn('Choice', 'FARM'), btn('ChoiceSelected', 'MINE', { bc: [231, 154, 85, 1], bg: [54, 38, 24, 1] }), btn('Choice', 'LABORATORY')] }),
+        box('Pane', { dir: 1, g: 10, w: [1, 0], h: [0, 0], p: [18, 18, 18, 18], bg: [11, 16, 20, 1], bc: [61, 76, 85, 1], b: [1, 1, 1, 1], c: [text('Label', 'UPKEEP'), box('MeterAmber', { w: [3, 420], h: [3, 12], bg: [231, 154, 85, 1] })] }),
+        box('', { g: 14, w: [0, 0], h: [0, 0], c: [btn('ButtonPrimary', 'BUILD', { bg: [231, 154, 85, 1], fg: [16, 12, 8, 1] }), btn('Button', 'CANCEL'), btn('ButtonDanger', 'DEMOLISH', { fg: [230, 71, 63, 1], bc: [230, 71, 63, 1] })] })] })] })] });
+  })();
+  let lookPick = null, lookAll = false;
+  const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const a = Math.max(r, g, b), z = Math.min(r, g, b), l = (a + z) / 2, d = a - z; return [!d ? 0 : 60 * (a === r ? ((g - b) / d + 6) % 6 : a === g ? (b - r) / d + 2 : (r - g) / d + 4), !d ? 0 : d / (1 - Math.abs(2 * l - 1)), l]; };
+  /* Draws parts of the game as the mod changes them. mine: what was set for single parts. */
+  function drawer(d, x, { mine = {}, W = null, list = [], whole = false } = {}) {
+    const U = v => `calc(${v} * var(--u))`, ac = d.accent && /^#[0-9a-f]{6}$/i.test(d.accent) ? hsl([1, 3, 5].map(i => parseInt(d.accent.slice(i, i + 2), 16))) : null, style = {}, pal = new Map((d.palette || []).map(([a, b]) => [String(a).toUpperCase(), b]));
+    for (const [k, v] of Object.entries(d.styles || {})) for (const role of Parts.rolesOf(k)) style[role] = { ...style[role], ...v }; if (d.menuText) style.MenuItem = { ...style.MenuItem, Text: d.menuText };
+    // The accent changes the amber of the game in every shade.
+    const col = c => { if (!c) return null; const hit = pal.size && pal.get('#' + c.slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase()); if (hit) return hit; if (ac) { const [H, S, L] = hsl(c); if (H >= 18 && H <= 48 && S > .35) return `hsl(${ac[0]} ${ac[1] * 100}% ${L * 100}% / ${c[3]})`; } return `rgb(${c.slice(0, 3).join(' ')} / ${c[3]})`; };
+    const order = kids => { const l = [...kids]; for (const [n, m] of Object.entries(mine)) { const to = m.Before || m.After; if (!to) continue; const a = l.findIndex(x => x.n === n); if (a < 0) continue; const [e] = l.splice(a, 1), b = l.findIndex(x => x.n === to); l.splice(b < 0 ? a : b + (m.After ? 1 : 0), 0, e); } return l; }, moved = {};
+    for (const [n, m] of Object.entries(mine)) if (m.MoveInto) moved[n] = m.MoveInto;
+    const found = {}; if (Object.keys(moved).length) Parts.eachEl(P.wins[W], o => { if (moved[o.n]) found[o.n] = o; });
+    const put = (o, up, deep, sibs) => {
+      if (o.n) list.push({ o, deep, sibs }); if (deep && !o.v && !lookAll && !whole) return null; const m = mine[o.n] || {}; if (m.Remove) return null;
+      const s = style[o.role] || {}, row = !up?.dir, e = h('div.ce', { 'data-el': o.n || null, class: W && lookPick === o.n ? 'picked' : '' }), c = e.style, w = [...(o.w || [0, 0])], hh = [...(o.h || [0, 0])]; if (m.WidthValue) w[1] = m.WidthValue; if (m.HeightValue) hh[1] = m.HeightValue;
+      c.flexDirection = o.dir ? 'column' : 'row'; const al = ['flex-start', 'flex-end', 'center']; c.justifyContent = al[(o.dir ? o.ay : o.ax) || 0]; c.alignItems = al[(o.dir ? o.ax : o.ay) || 0]; c.gap = U(m.ChildGap ?? o.g ?? 0); const p = m.PadTop != null ? [m.PadTop, m.PadRight, m.PadBottom, m.PadLeft] : o.p; if (p) c.padding = p.map(U).join(' ');
+      const size = (k, [kind, v], main) => { if (kind === 3) { c[k] = U(v); if (main) c.flexShrink = 0; } else if (kind === 2) c[k] = v + '%'; else if (kind === 1) { if (main && up && !o.f) { c.flex = '1 1 0'; c[k === 'width' ? 'minWidth' : 'minHeight'] = 0; } else c[k] = '100%'; } else if (main) c.flexShrink = 0; };
+      size('width', w, row); size('height', hh, !row); if (!deep && !whole) { c.width = '100%'; c.height = '100%'; }
+      if (o.f) { const [a, x, y] = o.f, X = a % 3, Y = Math.floor(a / 3); c.position = 'absolute'; c[X === 2 ? 'right' : 'left'] = X === 1 ? `calc(50% + ${U(x)})` : U(X === 2 ? -x : x); c[Y === 2 ? 'bottom' : 'top'] = Y === 1 ? `calc(50% + ${U(y)})` : U(Y === 2 ? -y : y); c.transform = `translate(${X === 1 ? '-50%' : 0},${Y === 1 ? '-50%' : 0})`; }
+      c.background = m.Background || o.hb || s.Background || col(o.bg) || ''; const hov = s.Hover; if (hov && o.t === 2) { e.onpointerenter = () => { c.background = hov; }; e.onpointerleave = () => { c.background = m.Background || o.hb || s.Background || col(o.bg) || ''; }; }
+      const eb = s.EdgeBorder, b = m.Line != null ? [1, 1, 1, 1].map(() => m.Line) : eb ? [eb[2], eb[1], eb[3], eb[0]] : o.b; if (b?.some(Boolean)) { c.borderStyle = 'solid'; c.borderWidth = b.map(v => v > 0 ? 'max(1px,' + U(v) + ')' : '0').join(' '); c.borderColor = m.BorderColor || o.hl || s.Border || col(o.bc) || 'transparent'; }
+      const global = !whole && d.round && Parts.roundable(o), cut = global || m.Round != null ? d.shape === 'cut' : o.cs === 1, q = m.Round ?? (global ? d.round : null), rd = q != null ? (cut ? [0, q, 0, q] : [q, q, q, q]) : o.rd;
+      if (rd?.some(Boolean)) { if (cut) { const [, t, , l] = rd.map(U); c.clipPath = `polygon(0 0,calc(100% - ${t}) 0,100% ${t},100% 100%,${l} 100%,0 calc(100% - ${l}))`; } else c.borderRadius = rd.map(U).join(' '); }
+      if (m.Glow) c.boxShadow = `0 0 ${U(18)} ${m.Glow}`;
+      if (o.x || m.Text) { const t = h('span', null, m.Text || o.x), px = m.FontSize ? m.FontSize * 7 : s.FontSize || (o.fs || 2) * 7, base = o.reg || ['Body', 'Prose', 'BodyMuted', 'ProseMuted'].includes(o.role) ? 'Inter-Regular' : 'Inter-SemiBold', f = s.Font || (base === 'Inter-Regular' ? d.font2 : d.font) || base; t.style.cssText = `font-size:${U(px)};white-space:${w[0] ? 'normal' : 'nowrap'};font-weight:${/Regular/.test(f) ? 400 : 600};letter-spacing:${s.LetterSpacing ? U(s.LetterSpacing * (s.LetterSpacing < 1 ? px : 1)) : 0}`; t.style.fontFamily = face(d, f); t.style.color = m.TextColor || o.ht || s.Text || col(o.fg) || '#d6e0e8'; e.append(t); }
+      else if (o.t === 4 || o.t === 5) { const url = o.url || P.pics?.[Parts.picKey(x, 'art-' + o.img)]; if (url) e.append(h('img', { src: url, alt: '', style: 'width:100%;height:100%;object-fit:contain' })); else e.classList.add('pict'); }
+      const kids = [...(o.c ? order(o.c) : []).filter(k => !moved[k.n]), ...Object.keys(moved).filter(n => moved[n] === o.n && found[n]).map(n => found[n])]; e.append(...kids.map(k => put(k, o, deep + 1, o.c || [])).filter(Boolean)); return e;
+    };
+    return put;
+  }
+  /* The game's own look of the styles that a panel uses, as far as the menu file shows them. */
+  const GUESS = { Pane: { bg: [11, 16, 20, .94], bc: [61, 76, 85, 1], b: [1, 1, 1, 1] }, Button: { bg: [16, 21, 25, 1], bc: [61, 76, 85, 1], b: [1, 1, 1, 1] }, ButtonPrimary: { bg: [231, 154, 85, 1], fg: [16, 12, 8, 1] }, Heading: { fs: 18 / 7 } };
+  function ownPanels(d, x, screen) {
+    const put = drawer(d, x, { whole: true });
+    return (d.panels || []).map((n, i) => {
+      if (n.screen !== screen) return null; const o = slim(Parts.panelFile(P, x, i).Root), it = n.items || []; Object.assign(o, { ...GUESS.Pane, ...o }); (o.c || []).forEach((k, j) => { Object.entries(GUESS[k.role] || {}).forEach(([a, v]) => { if (k[a] == null || (a === 'fs' && !it[j].size)) k[a] = v; }); if (it[j].t === 'pic') k.url = P.pics?.[Parts.picKey(x, 'box-' + it[j].id)]; if (it[j].action && it[j].t === 'text' && !k.x) k.x = '…'; });
+      const e = put(o, null, 0, []); e.classList.add('own'); let from = null;
+      const grip = h('button.grip', { 'data-k': 'look.pn' + i, title: 'Use the arrow keys', 'aria-label': `Move panel ${i + 1} with the arrow keys`,
+        onkeydown: v => { const s = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[v.key]; if (!s) return; v.preventDefault(); v.stopPropagation(); const a = n.at || 0; edit(() => { n.x = (n.x || 0) + (a % 3 === 2 ? -s[0] : s[0]); n.y = (n.y || 0) + (a > 5 ? -s[1] : s[1]); }); } }, '✥');
+      Object.assign(e, { title: 'Drag to another place',
+        onpointerdown: v => { v.preventDefault(); grip.focus({ preventScroll: true }); e.setPointerCapture(v.pointerId); from = [v.clientX, v.clientY, e.style.transform]; $('#lookscreen').classList.add('drag'); }, onpointermove: v => { if (from) e.style.transform = `translate(${v.clientX - from[0]}px,${v.clientY - from[1]}px) ${from[2]}`; },
+        // Fixed to the nearest corner or side, so it also fits on a screen of another size.
+        onpointerup: () => { if (!from) return; const still = !/^translate\([^)]*px,[^)]*px\) /.test(e.style.transform); from = null; if (still) { $('#lookscreen').classList.remove('drag'); panelOpen = i; return; } $('#lookscreen').classList.remove('drag'); const s = $('#lookscreen').getBoundingClientRect(), r = e.getBoundingClientRect(), u = 1920 / s.width, side = (a, b, A, B) => { const mid = (a + b) / 2 - A, t = mid < (B - A) / 3 ? 0 : mid > (B - A) * 2 / 3 ? 2 : 1; return [t, Math.round(u * (t === 0 ? a - A : t === 2 ? B - b : mid - (B - A) / 2))]; }, [X, dx] = side(r.left, r.right, s.left, s.right), [Y, dy] = side(r.top, r.bottom, s.top, s.bottom); edit(() => { n.at = X + 3 * Y; n.x = X === 1 ? dx : Math.max(0, dx); n.y = Y === 1 ? dy : Math.max(0, dy); }); },
+        onpointercancel: () => { from = null; render(); } });
+      e.append(grip); return e;
+    });
+  }
+  function drawWindow(st, d, key) {
+    const x = curPart(), W = lookAt.startsWith('w:') ? lookAt.slice(2) : null, mine = (W && d.win?.[W]) || {}, list = [];
+    const scr = h('div.scr', { class: 'win' + (W ? ' real' : '') }, drawer(d, x, { mine, W, list })(W ? P.wins[W] : SAMPLE, null, 0, []));
+    if (W) scr.onclick = e => { const el = e.target.closest('[data-el]'); if (el) { lookPick = el.dataset.el; drawLook(); } };
+    st.replaceChildren(scr); const foot = [];
+    if (W) {
+      const say = o => `${o.x ? `“${o.x.slice(0, 30)}” ` : ''}${o.n}`, at = list.find(x => x.o.n === lookPick), m = mine[lookPick] || {}, o = at?.o || {};
+      const sets = (v, light) => edit(() => { d.win = d.win || {}; const w = d.win[W] = d.win[W] || {}; const n = { ...w[lookPick], ...v }; for (const k of Object.keys(n)) if (n[k] == null || n[k] === '' || n[k] === false) delete n[k]; w[lookPick] = n.Remove ? { Remove: true } : n; if (!Object.keys(w[lookPick]).length) delete w[lookPick]; if (!Object.keys(w).length) delete d.win[W]; if (!Object.keys(d.win).length) delete d.win; }, light || {}), set = (f, v) => sets({ [f]: v });
+      const color = (f, l, g) => h('div', null, h('div.lbl', null, l), swatch(m[f], l, 'look.f.' + f, v => { const e = d.win = d.win || {}, w = e[W] = e[W] || {}, n = w[lookPick] = w[lookPick] || {}; if (v) n[f] = v; else delete n[f]; if (!Object.keys(n).length) delete w[lookPick]; if (!Object.keys(w).length) delete e[W]; if (!Object.keys(e).length) delete d.win; }, g));
+      const num = (f, l, ph, put = v => set(f, v), now = m[f]) => lab(l, h('input.num', { type: 'number', min: 0, 'data-k': 'look.f.' + f, 'aria-label': l, placeholder: ph == null ? '' : String(Math.round(ph)), value: now ?? '', onchange: e => put(e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value)))) })), size = (f, l, [kind, v]) => kind < 2 ? null : num(f, `${l} (${kind === 3 ? 'pixels' : '%'})`, v);
+      const near = at ? at.sibs.filter(x => x.n && x.n !== lookPick) : [], inside = new Set(); if (at) Parts.eachEl(o, y => inside.add(y.n)); const boxes = list.filter(y => !y.o.t && y.o.n && !inside.has(y.o.n) && !(y.o.c || []).includes(o)), how = m.MoveInto ? 'MoveInto' : m.After ? 'After' : m.Before ? 'Before' : '';
+      const artKey = Parts.picKey(x, 'art-' + o.img), art = P.pics?.[artKey], setArt = url => edit(() => { const { [artKey]: _, ...rest } = P.pics || {}; P.pics = url ? { ...rest, [artKey]: url } : rest; });
+      const pickArt = () => { if (/\.svg$/i.test(o.img)) return pickSvg(setArt); const i = h('input', { type: 'file', accept: 'image/png' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; if (f.type !== 'image/png' || f.size > 8e6) return toast('Choose a PNG picture of at most 8 MB.', true); setArt('data:image/png;base64,' + b64(new Uint8Array(await f.arrayBuffer()))); }; i.click(); };
+      foot.push(h('div.two', null, lab('Part of the window', pick(at ? lookPick : '', [['', 'Click in the picture, or choose here'], ...list.map(({ o, deep }) => [o.n, '\u00a0'.repeat(Math.min(deep, 8) * 2) + say(o) + (mine[o.n] ? ' (changed)' : '')])], v => { lookPick = v || null; drawLook(); }, 'look.part', 'Part of the window')), h('label.row.nw', { style: 'align-self:center' }, h('input', { type: 'checkbox', 'data-k': 'look.all', checked: lookAll, onchange: e => { lookAll = e.target.checked; drawLook(); } }), h('span', null, 'Also show what the game keeps hidden'))));
+      if (at) foot.push(h('div.group', null, h('label.row.nw', { style: 'margin-bottom:10px' }, h('input', { type: 'checkbox', 'data-k': 'look.f.Remove', checked: !!m.Remove, onchange: e => set('Remove', e.target.checked) }), h('span', null, 'Hide it')),
+        m.Remove ? null : [h('div.three', null, color('Background', 'Background', LOOK.Background), o.x ? color('TextColor', 'Text', LOOK.Text) : null, color('BorderColor', 'Border', LOOK.Border), color('Glow', 'Glow', LOOK.accent), num('Line', 'Border width (pixels)', Math.max(0, ...(o.b || [0]))), num('Round', 'Corners (pixels)', Math.max(0, ...(o.rd || [0]))), size('WidthValue', 'Width', o.w || [0, 0]), size('HeightValue', 'Height', o.h || [0, 0]),
+            o.x ? num('FontSize', 'Font size (pixels)', (o.fs || 2) * 7, v => set('FontSize', v && Math.round(v / 7 * 1e4) / 1e4), m.FontSize && Math.round(m.FontSize * 7)) : null, o.c ? num('ChildGap', 'Gap', o.g || 0) : null, o.c || o.x ? num('PadTop', 'Padding', Math.max(0, ...(o.p || [0])), v => sets({ PadTop: v, PadRight: v, PadBottom: v, PadLeft: v })) : null),
+          at.deep ? h('div.two', null, lab('Place', pick(how, [['', 'As in the game'], ['Before', 'Before…'], ['After', 'After…'], ['MoveInto', 'Inside…']].filter(([k]) => !k || (k === 'MoveInto' ? boxes.length : near.length)), v => sets({ Before: null, After: null, MoveInto: null, ...(v ? { [v]: v === 'MoveInto' ? boxes[0].o.n : near[0].n } : {}) }), 'look.f.place', 'Place')), how ? lab('Of', pick(m[how], (how === 'MoveInto' ? boxes.map(y => y.o) : near).map(y => [y.n, say(y)]), v => set(how, v), 'look.f.' + how, 'Next to or inside which part')) : null) : null,
+          o.x ? lab('Text', h('input', { 'data-k': 'look.f.Text', value: m.Text || '', placeholder: o.x, onchange: e => set('Text', e.target.value) }), h('p.hint', null, 'If the game writes here itself, yours is gone at once.')) : null,
+          o.img ? h('div.line', null, h('span.grow', null, 'Picture ', h('code', null, o.img)), h('button', { 'data-k': 'look.art', onclick: pickArt }, art ? 'Change picture' : 'Replace picture'), art ? h('button', { onclick: () => setArt(null) }, 'Remove') : null) : null],
+        mine[lookPick] ? h('button', { 'data-k': 'look.reset', onclick: () => edit(() => { delete d.win[W][lookPick]; if (!Object.keys(d.win[W]).length) delete d.win[W]; if (!Object.keys(d.win).length) delete d.win; }) }, 'Back to how the game has it') : null));
+    }
+    $('#lookfoot').replaceChildren(...foot, h('p.hint', { style: 'margin:8px 0 0' }, W ? 'Drawn from your file. The game fills in its own texts, pictures and lists, so some places are empty here.' : 'An example window, not one from the game. Colors you have not chosen are a guess.' + (d.round && !Object.keys(P.wins || {}).length ? ' In the game, only the windows you open here get your corners.' : '')));
+    if (key && !document.activeElement?.dataset?.k) document.querySelector(`#lookfoot [data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
 

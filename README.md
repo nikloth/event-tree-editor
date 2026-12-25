@@ -18,15 +18,17 @@ To work offline, download `index.html` and open it with a double-click. There is
 | Empires | Ruler, ethics, government, colors, pictures, home system, character, first ships |
 | Ruler and governor traits | Effects, and how they change the computer's mind |
 | Planet buildings | What they make, prices and levels, for everyone or only your empire |
-| Technologies | Price, bonuses, weapons, shields and armor, what they open, a picture |
+| Technologies | Research cost, bonuses, weapons, shields and armor, what they unlock, a picture |
 | Crises | One of the eight kinds in the game, an invader of your own, and a story window |
-| Interface | The color of the game, the main menu, a text in the menu or on the map, in a live preview you can edit directly |
+| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, map icons, panels of your own, and any part of a window of the game. All in a live preview you can edit directly |
 
 ## What it does
 
 - **Skeletons:** start a new event empty, or with the steps in place, such as two paths, a risk or a science ship, and write the texts yourself.
 - **New game versions:** when ORION is updated, one button in **Mod details** marks your mod as working with the new version, checks your events and makes a backup first.
-- **Examples:** fifteen finished mini-mods to open, play and take apart, sorted into basics, ways to start, chains, science ships and whole mods.
+- **Examples:** sixteen finished mini-mods to open, play and take apart, sorted into events, empires, technologies, crises and the interface.
+- **Templates:** every new event, empire, trait, building, technology, crisis, invader and interface can start from a template, or from nothing.
+- **Change what the game has:** open a file of the game's own empires, technologies, crises, invaders or planet buildings and edit it in the same forms. Your mod gets a changed copy.
 - **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
 - **Play event:** click through the event as a player would, without start rules and waiting times. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
@@ -57,7 +59,7 @@ The website shows an **Update available** button when there is a new version. It
 ## Limits
 
 - It follows the public guide for ORION 0.3.5 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
-- Ships, stations and changes to the game's own empires, technologies and crises have no form. Fields the tool does not know can be added under **Advanced**, **Key and extra fields** or in the **JSON** tab.
+- Ships and stations have no form. Fields the tool does not know can be added under **Advanced**, **Key and extra fields** or in the **JSON** tab.
 - The tool knows 419 technologies of the game by name. A newer one, or one from another mod, can still be written, with a warning that it cannot be checked. The same goes for ships.
 - Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
 

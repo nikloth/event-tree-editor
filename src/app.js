@@ -56,7 +56,7 @@
   const dropMany = () => { many = new Set(); manyEv = new Set(); };
   const validate = p => [...C.validate(p), ...Parts.validate(p)];
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
-  const freeze = () => { const { preview, pics, extra, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, sel: { ...sel } }; };
+  const freeze = () => { const { preview, pics, extra, wins, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, wins, sel: { ...sel } }; };
 
   /* Every change goes through here. key groups typing into one undo step. */
   function edit(fn, { key = null, light = false } = {}) {
@@ -75,7 +75,7 @@
   function travel(from, to) {
     if (!from.length) return;
     to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
+    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${clock(fileAt)}, newer changes not in it` : ` · file saved ${clock(fileAt)}`) : ' · no project file yet') : '');
@@ -249,19 +249,21 @@
     render(); fit();
     if (!stored) { lastSnap = Date.now(); await autosave(); } else { await snapshot('When opened', true).catch(() => {}); if (P === p) P.events.forEach(followTitle); }
   }
-  let exTab = 'Basics'; // stays while the page is open
+  let exKind = 'Events', exTab = 'Basics'; // stay while the page is open
   function examplesDialog() {
-    const groups = ['Basics', 'Ways to start', 'Chains', 'Science ships', 'Whole mods'], bar = h('div.extabs', { role: 'tablist', 'aria-label': 'Kinds of examples' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
-    const show = (g, focus) => {
-      exTab = g; list.setAttribute('aria-label', g);
-      bar.replaceChildren(...groups.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === g), 'aria-controls': 'exlist', tabindex: x === g ? 0 : -1, class: x === g ? 'on' : '', onclick: () => show(x, true),
-        onkeydown: e => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: groups.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); show(groups[(to + groups.length) % groups.length], true); } }, x)));
-      list.replaceChildren(...Examples.filter(x => x.group === g).map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows))));
-      if (focus) bar.querySelector('.on').focus();
+    // First what the example makes, then for events what it shows.
+    const kinds = ['Events', 'Empires', 'Technologies', 'Crises', 'Interface'], groups = ['Basics', 'Ways to start', 'Chains', 'Science ships'], top = h('div.extabs', { role: 'tablist', 'aria-label': 'What the examples make' }), sub = h('div.extabs.sub', { role: 'tablist', 'aria-label': 'Kinds of events' }), list = h('div.exlist', { role: 'tabpanel', id: 'exlist' });
+    const tabs = (bar, all, now, pickTab) => bar.replaceChildren(...all.map((x, i) => h('button', { role: 'tab', 'aria-selected': String(x === now), 'aria-controls': 'exlist', tabindex: x === now ? 0 : -1, class: x === now ? 'on' : '', onclick: () => pickTab(x),
+      onkeydown: e => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); pickTab(all[(to + all.length) % all.length]); } }, x)));
+    const show = focus => {
+      const ev = exKind === 'Events'; list.setAttribute('aria-label', ev ? exTab : exKind); sub.hidden = !ev;
+      tabs(top, kinds, exKind, x => { exKind = x; show(top); }); tabs(sub, groups, exTab, x => { exTab = x; show(sub); });
+      list.replaceChildren(...Examples.filter(x => (x.kind || 'Events') === exKind && (!ev || x.group === exTab)).map(x => h('button.pick', { onclick: () => { d.close(); openExample(x); } }, h('b', null, x.name), h('small', null, x.about), h('small', null, 'Shows: ' + x.shows))));
+      if (focus) focus.querySelector('.on').focus();
     };
-    const d = dialog('Examples', h('div', null, h('p', null, 'Finished events to open, play and change. Each opens as its own mod, so your work stays as it is.'), bar, list),
+    const d = dialog('Examples', h('div', null, h('p', null, 'Finished mods to open, play and change. Each opens as its own mod, so your work stays as it is.'), top, sub, list),
     [h('button', { onclick: () => d.close() }, 'Close')]);
-    show(exTab);
+    show();
   }
   /* What is in a mod, such as "2 events, 1 empire". */
   function contents(p) {
@@ -375,6 +377,7 @@
           if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
           else if (Parts.kindOf(f.name, o) && !o.steps && o.Key) parts.push({ uid: C.uid(), kind: Parts.kindOf(f.name, o), data: o });
+          else if (!o?.steps && Parts.idName[Parts.kindOf(f.name, o)] && has(o, Parts.idName[Parts.kindOf(f.name, o)])) { const kind = Parts.kindOf(f.name, o); parts.push({ uid: C.uid(), kind, data: o, base: mans[0] && inside.startsWith(base) ? inside.slice(base.length) : `${Parts.KINDS[kind].dir}/${f.name.split('/').pop()}` }); }
           else if (mans[0] && !f.name.includes('Definitions/Events/') && (f.name.includes('/') || !isObj(o?.steps))) keep();
           else if (isObj(o) && !o.steps && (has(o, 'FactionId') || has(o, 'TypeId'))) throw new Error(`this describes ${has(o, 'FactionId') ? 'an empire of the game itself' : 'a ship'}, not an event. Only empires with a line "Key" can be opened here.`);
           else evs.push({ uid: C.uid(), data: C.checkShape(o), auto: false });
@@ -408,7 +411,7 @@
       return toast(`Imported ${evs.length} event${evs.length === 1 ? '' : 's'}${parts.length ? ` and ${parts.length} other part${parts.length === 1 ? '' : 's'}` : ''}.` + (ex ? ` ${ex} more file${ex > 1 ? 's stay' : ' stays'} in the mod, see Mod details.` : '') + (other ? ` ${other} file${other > 1 ? 's are' : ' is'} not kept.` : ''), other > 0);
     }
     if (evs.length || parts.length) {
-      const fresh = parts.filter(x => !(P && Parts.list(P).some(y => y.data.Key === x.data.Key))), twice = parts.length - fresh.length; if (!evs.length && !fresh.length) return toast('Those parts are already in this mod.', true);
+      const fresh = parts.filter(x => !(P && Parts.list(P).some(y => x.base ? y.base === x.base : y.data.Key === x.data.Key))), twice = parts.length - fresh.length; if (!evs.length && !fresh.length) return toast('Those parts are already in this mod.', true);
       if (!P) await openProject({ ...blankProject('Imported events', '', wantsCode() ? C.withCode('modder') : 'modder', 'imported-events'), percent: false }, false);
       edit(() => { P.events.push(...evs); if (fresh.length) P.parts = [...Parts.list(P), ...fresh]; sel = evs.length ? { view: 'event', uid: evs[0].uid, node: 'entry', choice: null } : { ...sel, view: 'part', part: fresh[0].uid }; }); if (evs.length) fit();
       return toast(`Added ${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : ''}${evs.length && fresh.length ? ' and ' : ''}${fresh.length ? `${fresh.length} part${fresh.length === 1 ? '' : 's'}` : ''}.` + (twice ? ` ${twice} already here.` : ''));
@@ -419,7 +422,7 @@
     if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id) throw new Error('the project file is damaged');
     p.events.forEach(e => { if (!isObj(e) || !e.uid) throw new Error('the project file is damaged'); C.checkShape(e.data); });
     if (p.parts !== undefined && (!Array.isArray(p.parts) || p.parts.some(x => !isObj(x) || !x.uid || !has(Parts.KINDS, x.kind) || !isObj(x.data)))) throw new Error('the project file is damaged');
-    for (const k of ['pics', 'extra']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
+    for (const k of ['pics', 'extra', 'wins']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
     if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([, v]) => /^data:image\/(png|svg\+xml);base64,/.test(v)));
     if (p.preview && !/^data:image\/png;base64,/.test(p.preview)) p.preview = null;
   }
