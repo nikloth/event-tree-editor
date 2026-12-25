@@ -149,8 +149,8 @@ const Parts = (() => {
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
   const fxNum = fx => { const n = (k, or, min, max) => Number.isFinite(fx[k]) ? Math.min(max, Math.max(min, fx[k])) : or; return { lap: n('lap', 1 / (FX_SPEED[fx.speed] || FX_SPEED['']), 0.5, 60), width: n('traceWidth', 2, 1, 10), length: n('traceLength', 18, 2, 100), size: n('glowSize', 14, 1, 80), strength: n('glowStrength', 80, 5, 100) }; };
-  // A wave: each button with the light starts a little further along its border than the one above it.
-  const fxOffset = (d, n) => { const l = menuOrder(d).filter(b => fxButtons(d.fx || {}, 'trace').includes(b) && !d.hide?.includes(b)), i = l.indexOf(n); return d.fx?.wave && i > 0 ? Math.round(i / l.length * 1000) / 1000 : 0; };
+  // A wave: each light runs a little faster than the one above it, so they spread. BorderTraceOffset does not move the light along the border (seen in ORION 0.3.2).
+  const fxSpeed = (d, n) => { const l = menuOrder(d).filter(b => fxButtons(d.fx || {}, 'trace').includes(b) && !d.hide?.includes(b)); return Math.round(1000 * (1 + (d.fx?.wave ? 0.04 * Math.max(0, l.indexOf(n)) : 0)) / fxNum(d.fx || {}).lap) / 1000; };
   const FX_READY = { run: ['Running light', { trace: 'one' }], wave: ['Wave', { trace: 'all', wave: true, lap: 4 }], soft: ['Soft glow', { glow: 'one', glowSize: 24, glowStrength: 45 }], neon: ['Neon', { trace: 'one', traceWidth: 3, glow: 'all', glowSize: 10, glowStrength: 60 }], scan: ['Slow scan', { trace: 'all', traceLength: 45, traceWidth: 1, lap: 10 }], alarm: ['Alarm', { trace: 'all', traceWidth: 4, traceLength: 30, lap: 1, traceColor: '#E6473F', glow: 'all', glowColor: '#E6473F' }] };
   const fxButtons = (fx, k) => fx[k] === 'all' ? MENU_BUTTONS : fx[k] === 'one' ? ['button_continue'] : fx[k] === 'some' ? MENU_BUTTONS.filter(n => (fx[k + 'On'] || []).includes(n)) : [];
   /* The boxes under the menu buttons: the last save, the guide and the version. */
@@ -195,7 +195,7 @@ const Parts = (() => {
     if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(all0, cut))); }
     const fx = d.fx || {}, fxColor = c => part4(/^#[0-9a-f]{6}/i.test(c || '') ? c : /^#[0-9a-f]{6}/i.test(d.accent || '') ? d.accent : ACCENT);
     const fxn = fxNum(fx);
-    fxButtons(fx, 'trace').forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: fxn.width, BorderTraceSpeed: Math.round(1000 / fxn.lap) / 1000, BorderTraceLength: fxn.length / 100, ...(fx.wave ? { BorderTraceOffset: fxOffset(d, n) } : {}), BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
+    fxButtons(fx, 'trace').forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: fxn.width, BorderTraceSpeed: fxSpeed(d, n), BorderTraceLength: fxn.length / 100, BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
     fxButtons(fx, 'glow').forEach(n => { const [R, G, B] = fxColor(fx.glowColor); set('MainMenu', n, { GlowSpread: fxn.size, GlowR: R, GlowG: G, GlowB: B, GlowA: fxn.strength / 100 }); });
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
@@ -369,6 +369,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { MENU_BUTTONS, fxButtons, fxNum, fxOffset, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();
