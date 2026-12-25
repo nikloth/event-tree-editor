@@ -143,6 +143,9 @@ const Parts = (() => {
   const part4 = h => [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) / 255 * 1e4) / 1e4);
   /* Cut corners are how the game shapes its own menu buttons: at the top right and the bottom left. */
   const corners = (n, cut) => ({ CornerStyle: cut ? 1 : 0, RadiusTL: cut ? 0 : n, RadiusTR: n, RadiusBR: cut ? 0 : n, RadiusBL: n });
+  /* The styles that get the corners of the whole game. Buttons are low (mostly 28 to 36 pixels), so their corners stop at 14. */
+  const ROUND_BIG = words('Window, Pane, PaneOutline, Box, Card, Tooltip, SetupPanel, SetupCard'), ROUND_SMALL = words('Button, HeaderButton, ButtonPrimary, ButtonDanger, ButtonQuiet, CloseButton, Choice, ChoiceSelected, Tab, TabSelected, Step, Input, Dropdown, CardChoice, SetupChoice, SetupChoiceSelected, SetupTile');
+  const topOnly = c => ({ ...c, RadiusBR: 0, RadiusBL: 0 });
   const elementLines = (m, cut) => { if (m.Remove) return { Remove: true }; const { Round, Glow, Line, ...o } = m; if (Round != null) Object.assign(o, corners(Round, cut)); if (Line != null) for (const k of ['Top', 'Right', 'Bottom', 'Left']) o['Border' + k] = Line; if (Glow) { const [R, G, B] = part4(Glow); Object.assign(o, { GlowSpread: 18, GlowR: R, GlowG: G, GlowB: B, GlowA: 1 }); } return o; };
   const roundable = o => o.n && (o.t === 2 || o.t === 7 || (!o.t && o.b?.every(Boolean))), eachEl = (o, fn) => { fn(o); (o.c || []).forEach(k => eachEl(k, fn)); };
   const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
@@ -184,15 +187,17 @@ const Parts = (() => {
     const place = (a, x, y) => ({ Floating: true, FloatAnchor: a, OffsetX: [x, 0, -x][a % 3], OffsetY: [y, 0, -y][Math.floor(a / 3)] });
     // ---- the style file
     const roles = {}, put = (n, o) => { roles[n] = { ...roles[n], ...o }; };
-    for (const [k, v] of Object.entries(d.styles || {})) rolesOf(k).forEach(n => put(n, v)); if (d.menuText) put('MenuItem', { Text: d.menuText });
+    const all0 = d.shape === 'square' ? 0 : d.round, own = {}; // square takes away the cut corners the game has
+    for (const [k, { Round, ...v }] of Object.entries(d.styles || {})) rolesOf(k).forEach(n => { put(n, v); if (Round != null) { own[n] = Round; put(n, n === 'Header' ? topOnly(corners(Round, cut)) : corners(Round, cut)); } });
+    if (all0 || d.shape === 'square') { const all = (n, c) => { if (own[n] == null) put(n, c); }; ROUND_BIG.forEach(n => all(n, corners(all0, cut))); ROUND_SMALL.forEach(n => all(n, corners(Math.min(14, all0), cut))); all('Header', topOnly(corners(all0, cut))); }
+    if (d.menuText) put('MenuItem', { Text: d.menuText });
     if (d.badge) put(camel + 'Badge', { Font: 'ChakraPetch-SemiBold', FontSize: 18, Text: d.menuText || d.accent || '#FFFFFF' });
     const val = v => Array.isArray(v) ? `[${v.join(', ')}]` : /^#/.test(v) ? q(v) : v, fonts = [d.font && `  Inter-SemiBold: ${d.font}\n`, d.font2 && `  Inter-Regular: ${d.font2}\n`].filter(Boolean), pal = (d.palette || []).filter(([a, b]) => a && b);
     const style = (d.accent ? `Accent: ${q(d.accent)}\n` : '') + (fonts.length ? 'Fonts:\n' + fonts.join('') : '') + (Object.values(roles).some(v => Object.keys(v).length) ? 'Roles:\n' + Object.entries(roles).filter(([, v]) => Object.keys(v).length).map(([n, v]) => `  ${n}:\n` + Object.entries(v).map(([f, c]) => `    ${f}: ${val(c)}\n`).join('')).join('') : '') + (pal.length ? 'Palette:\n' + pal.map(([a, b]) => `  ${q(a)}: ${q(b)}\n`).join('') : '');
     if (style) out.push([`UI/Styles/${pre}_style.claystyle`, style]);
     // ---- the layout files. Later lines win: the shape of everything, then what was set for one part.
     const all = {}, set = (w, n, o) => { all[w] = all[w] || {}; all[w][n] = { ...all[w][n], ...o }; };
-    const all0 = d.shape === 'square' ? 0 : d.round; // square takes away the cut corners the game has
-    if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(all0, cut))); }
+    if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(own[o.role] ?? all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(own[n === 'button_continue' ? 'MenuItemSelected' : n === 'button_quit' ? 'MenuItemDanger' : 'MenuItem'] ?? all0, cut))); }
     const fx = d.fx || {}, fxColor = c => part4(/^#[0-9a-f]{6}/i.test(c || '') ? c : /^#[0-9a-f]{6}/i.test(d.accent || '') ? d.accent : ACCENT);
     const fxn = fxNum(fx);
     fxButtons(fx, 'trace').forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: fxn.width, BorderTraceSpeed: fxSpeed(d, n), BorderTraceLength: fxn.length / 100, BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
