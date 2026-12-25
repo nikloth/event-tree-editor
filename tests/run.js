@@ -277,13 +277,35 @@ const manifest = { id: 'com.test.imported', name: 'Imported Mod', author: 'Test'
     await p.getByText('Simulated empire name in the preview').click(); assert.equal(await p.locator('#panel').getByLabel('Planet').count(), 0); await shot('names'); await p.locator('#panel').getByLabel('Empire').fill('The Long Name League'); await p.keyboard.press('Tab'); assert.match(await p.locator('#panel').innerText(), /The Long Name League/);
     const e = await json(); assert.ok(JSON.stringify(e).includes('{faction_name}') && !JSON.stringify(e).includes('Long Name')); await btn('Edit').click(); await p.locator('[data-node="s:found"]').click(); await p.getByLabel('Text', { exact: true }).fill('No names.'); await btn('Play event').click(); assert.ok(!JSON.stringify(await json()).includes('{faction_name}'), JSON.stringify(await json())); await btn('Play event').click(); assert.equal(await p.getByText('in the preview').count(), 0);
   });
-  await ok('the science expedition plays through to all five endings', async () => {
+  await ok('the science expedition plays through to every ending', async () => {
     await btn('Examples').click(); await shot('examples'); await btn('Science expedition', false).click(); await btn('Open my version').click(); await p.waitForFunction(() => /Science expedition/.test(document.querySelector('.proj').textContent)); await btn('Fit').click(); await shot('expedition'); await btn('Play event').click();
-    for (const [path, end, tot] of [[['full team', 'Study it'], 'Eleven Hours', /Energy −200[^]*Science \+1000/], [['full team', 'Bring the hull'], 'Silence on the Moon', /Alloy \+400/], [['small crew', 'rescue'], 'Everyone Home', /Energy −300[^]*Science \+300/], [['small crew', 'too dangerous'], 'Eleven Names', /−15/], [['Log it'], 'A Line in the Log', /No gain or loss/]]) {
-      for (const [i, a] of path.entries()) { if (i) await p.locator('.ga button').first().click(); await p.locator('.ga button', { hasText: a }).click(); }
+    const dig = ['Stay and dig', 'The work is done'], open = [...dig, 'Open the sealed', 'The work is done'];
+    for (const [path, end, tot] of [[[...dig, 'Copy what'], 'A Good Day of Work', /Science \+400/], [[...open, '65% chance'], 'Eleven Hours', /Science \+900[^]*Approval \+10/], [[...open, '35% chance'], 'The Shaft Falls In', /Science \+100[^]*Approval −15/], [['Stay and dig', 'leaves early'], 'A Line in the Log', /No gain or loss/], [['Log it'], 'A Line in the Log', /No gain or loss/]]) {
+      for (const a of path) { if (a === '65% chance') await shot('chance'); await p.locator('.ga button', { hasText: a }).click(); }
       assert.equal(await p.locator('.gt').innerText(), end); assert.match(await p.locator('#panel').innerText(), tot); await btn('Start over').click();
     }
     await btn('Problems', false).click(); assert.equal(await p.locator('.prob.error, .prob.warn').count(), 0);
+    await btn('Compare').click(); assert.match(await p.locator('#panel').innerText(), /6 ways through[^]*65% chance[^]*after 6 months/);
+  });
+  await ok('build a science ship event by hand, with chance and a second chapter', async () => {
+    await btn('Mods').click(); await p.getByRole('button', { name: /^New( event)? mod/ }).first().click(); await p.getByLabel('Mod name').fill('Survey Mod'); await p.getByLabel('Author').fill('Test'); await btn('Create mod').click(); await p.getByLabel('Event title').fill('Odd Moon'); await btn('Create event').click();
+    await btn('+ Add answer').click(); await p.getByLabel('Then goes to').selectOption('+research'); await p.getByText('The science ship stays').waitFor(); await shot('research');
+    let e = await json(); assert.deepEqual([e.entry.scope, e.entry.repeat, e.entry.unmarked, e.targets], ['survey', 'once_per_site', true, { site: { required: true } }]);
+    const [work, w] = Object.entries(e.steps).find(([, s]) => s.kind === 'research'); assert.deepEqual(e.steps.start.effects, [{ type: 'roll_variable', variable: w.months_from, min: 2, max: 3 }]); assert.ok(e.steps[w.abandon] && !w.next);
+    const at = n => p.locator(`.node[data-node="s:${n}"]`).click();
+    await at(work); await p.getByLabel('Shortest').fill('5'); await p.keyboard.press('Tab'); await p.getByLabel('Title', { exact: true }).fill('Digging'); await p.getByLabel('When the work is done').selectOption('+branch'); await p.getByLabel('What decides').waitFor();
+    await p.getByLabel('Chance of result 1').fill('30'); await p.getByLabel('Chance of result 2').fill('10'); assert.match(await p.locator('#panel').innerText(), /= 75% chance[^]*= 25% chance/); await p.keyboard.press('Tab'); await shot('branch');
+    e = await json(); const roll = e.steps.start.effects[0]; assert.deepEqual([roll.min, roll.max], [5, 5]); const b = Object.values(e.steps).find(s => s.kind === 'branch'); assert.deepEqual([b.weighted, ...b.branches.map(x => x.weight)], [true, 30, 10]); assert.ok(!('title' in b));
+    const good = b.branches[0].next; await at(good); await btn('+ Effect').click(); await p.getByLabel('Effect', { exact: true }).selectOption('add_modifier'); await p.getByLabel('Bonus').selectOption('HappinessMonthly'); await p.getByLabel('Starts event').selectOption('+');
+    // The ending now starts the next chapter, and taking the way there says so.
+    assert.match(await p.locator('.node.entry', { hasText: 'After' }).innerText(), /After “Good Result”/); await p.locator('#side .item', { hasText: 'Odd Moon' }).first().click(); await shot('ending-link');
+    e = await json(); assert.equal(e.steps[good].effects[0].modifier, 'HappinessMonthly'); assert.equal(e.steps[good].effects[1].type, 'set_flag');
+    await btn('Play event').click(); for (const a of ['New answer', 'work is done', '75% chance']) await p.locator('.ga button', { hasText: a }).click(); assert.match(await p.locator('#panel').innerText(), /Continue to chapter 2/);
+    // Conditions instead of chance, and removing the work also removes its months.
+    await btn('Edit').click(); await p.locator('.node.k-branch').click(); await p.getByLabel('What decides').selectOption('c'); await p.getByLabel('Condition', { exact: true }).first().selectOption('has_origin'); e = await json(); const c = Object.values(e.steps).find(s => s.kind === 'branch'); assert.ok(!c.weighted && c.branches[0].condition.origin === 'LostColony' && !('weight' in c.branches[0]));
+    await btn('Edit').click(); await p.locator('.node.k-research').click(); await btn('Message').click(); e = await json(); assert.ok(!e.variables && !e.steps.start.effects); await btn('Undo').click(); e = await json(); assert.ok(e.variables && e.steps.start.effects);
+    await btn('Edit').click(); await btn('Start rules').first().click(); await p.getByLabel('Checked').selectOption('faction'); e = await json(); assert.ok(!e.targets && !e.entry.unmarked && !e.entry.repeat); await btn('Problems', false).click(); await p.getByText('needs a place to work').first().waitFor();
+    await btn('Edit').click(); await btn('Start rules').first().click(); await p.getByLabel('Place').selectOption('galactic_core'); e = await json(); assert.ok(e.targets.site.required && e.entry.site === 'galactic_core');
   });
   await ok('make the ids of an older mod unique, and undo it', async () => {
     const dir = path.join(tmp, 'older'), ev = path.join(dir, 'content/Definitions/Events'); fs.mkdirSync(ev, { recursive: true }); fs.writeFileSync(path.join(dir, 'orion.mod.json'), JSON.stringify({ ...manifest, id: 'com.example.older', name: 'Older Mod', author: 'Example' }));

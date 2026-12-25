@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Event Tree Editor</title>
-<meta name="app-version" content="448b0c208a3d">
+<meta name="app-version" content="cb0b5bd212f9">
 <meta name="description" content="Unofficial event editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -65,7 +65,7 @@ main>*{min-height:0;min-width:0}
 #view.form>div{max-width:720px}
 #world{position:relative;margin:0 auto}#stage{position:absolute;left:0;top:0;transform-origin:0 0}
 #stage svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.k-choice{--k:var(--orange)}.k-action{--k:var(--cyan)}.k-wait{--k:var(--violet)}.k-end{--k:var(--green)}.k-other,.k-entry{--k:#8fa1ad}
+.k-choice{--k:var(--orange)}.k-action{--k:var(--cyan)}.k-wait{--k:var(--violet)}.k-end{--k:var(--green)}.k-research{--k:#6f9ff0}.k-branch{--k:var(--yellow)}.k-other,.k-entry{--k:#8fa1ad}
 .node{position:absolute;width:208px;text-align:left;white-space:normal;overflow:hidden;padding:8px 10px;line-height:1.3;background:var(--panel);border:1px solid var(--line2);display:block}
 .node.step,.node.entry{border-top:3px solid var(--k)}
 .node .kind{color:var(--k);font-size:12px;display:flex;justify-content:space-between;gap:6px}
@@ -150,6 +150,7 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-
 .empty{padding:40px 24px;color:var(--muted)}
 @media(max-width:1150px){main{grid-template-columns:190px minmax(0,1fr) 370px}.legend{display:none}}
 @media(max-width:820px){body{overflow:auto;height:auto}main{grid-template-columns:1fr}#side{border:0;max-height:30vh}#center{height:60vh}#panel{overflow:visible}}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:14px}.kinds .on{background:#17343d;border-color:var(--cyan);color:#fff}
 </style>
 </head>
 <body>
@@ -205,6 +206,18 @@ const Core = (() => {
     set_flag: { label: 'Set flag (remember this)', f: { flag: 'flag' }, def: { flag: '' } },
     clear_flag: { label: 'Remove flag', f: { flag: 'flag' }, def: { flag: '' } },
     notify: { label: 'Send short message', f: { text: 'text' }, def: { text: '' } },
+    // From here on: seen in the game's own event files, not in the public guide.
+    add_modifier: { label: 'Lasting bonus every month', f: { modifier: 'str', value: 'num' }, def: { modifier: 'ScienceIncomeMonthly', value: 2 }, seen: 1 },
+    add_rare_resource: { label: 'Give rare resource', f: { resource: 'str', amount: 'num' }, def: { resource: 'DarkMatter', amount: 50 }, seen: 1 },
+    gain_standing: { label: 'Other empires like you more', f: { opinion: 'str', value: 'num', duration_ticks: 'time' }, def: { opinion: 'GiftReceived', value: 20, duration_ticks: 7200 }, seen: 1 },
+    add_site_marker: { label: 'Leave a marker at the place', f: { marker: 'flag', text: 'text' }, fixed: { on: 'site' }, def: { on: 'site', marker: '', text: '' }, seen: 1 },
+  };
+  /* Values the game's own events use. Others may exist, so a new one is a warning, not an error. */
+  const VALUES = {
+    modifier: { ScienceIncomeMonthly: 'Science each month', InfluenceIncomeMonthly: 'Influence each month', HappinessMonthly: 'Happiness each month' },
+    planet_type: { Barren: 'Barren', Ocean: 'Ocean', Arctic: 'Arctic', gas_giant: 'Gas giant' },
+    origin: { LostColony: 'Lost colony', SeededBiogenesis: 'Seeded biogenesis' },
+    opinion: { GiftReceived: 'Gift received' }, resource: { DarkMatter: 'Dark matter' },
   };
   const CONDS = {
     is_ai_controlled: { label: 'Empire is run by the computer', f: {}, def: {} },
@@ -214,26 +227,34 @@ const Core = (() => {
     planet_count_at_least: { label: 'Planets owned at least', f: { count: 'num' }, def: { count: 3 } },
     at_war: { label: 'Empire is at war', f: {}, def: {} },
     approval_at_least: { label: 'Approval is at least', f: { amount: 'num' }, def: { amount: 50 } },
+    planet_type_is: { label: 'Planet type is', f: { planet_type: 'str' }, def: { planet_type: 'Barren' }, seen: 1 },
+    flags_at_least: { label: 'Empire has several of these flags', f: { count: 'num', flags: 'flags' }, def: { flags: [], count: 2 }, seen: 1 },
+    has_origin: { label: 'Empire has origin', f: { origin: 'str' }, def: { origin: 'LostColony' }, seen: 1 },
   };
   const SCOPES = {
     faction: 'Every month, for each empire',
     planet: "Every month, for each of an empire's planets",
     colony_founded: 'When an empire founds a colony',
     first_contact: 'When an empire meets another',
+    survey: 'When a science ship surveys a planet',
   };
-  const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending' };
+  const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending', research: 'Science ship', branch: 'Chance' };
+  const REPEATS = { once_per_empire: 'Once per empire', repeatable: 'Can happen again', once_per_site: 'Once per planet' };
   const KNOWN = {
-    event: ['schema_version', 'id', 'start', 'entry', 'chain', 'steps'],
-    entry: ['scope', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
+    event: ['schema_version', 'id', 'start', 'entry', 'chain', 'variables', 'targets', 'steps'],
+    entry: ['scope', 'site', 'unmarked', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
     chain: ['id', 'title', 'chapters', 'labels', 'hints'],
     choice: ['id', 'text', 'preview', 'costs', 'effects', 'next'],
-    step: ['kind', 'chapter', 'title', 'text', 'ticks', 'fallback', 'choices', 'next'],
+    step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
+    branch: ['id', 'weight', 'condition', 'next'],
   };
   const STEP_BY_KIND = {
-    choice: ['kind', 'chapter', 'title', 'text', 'fallback', 'choices'],
-    action: ['kind', 'chapter', 'title', 'text', 'next'],
+    choice: ['kind', 'chapter', 'title', 'text', 'fallback', 'choices', 'effects'],
+    action: ['kind', 'chapter', 'tone', 'title', 'text', 'effects', 'next'],
     wait: ['kind', 'chapter', 'title', 'text', 'ticks', 'next'],
-    end: ['kind', 'chapter', 'title', 'text'],
+    end: ['kind', 'chapter', 'tone', 'title', 'text', 'effects'],
+    research: ['kind', 'chapter', 'title', 'text', 'months_from', 'next', 'abandon'],
+    branch: ['kind', 'chapter', 'weighted', 'fallback', 'branches'],
   };
 
   function slug(s, fallback = 'item') {
@@ -270,7 +291,7 @@ const Core = (() => {
     return top && n[top] * 2 >= p.events.length ? top : null;
   }
   const hasCode = (p, id) => { const c = codedPrefix(p); return !!c && String(id).startsWith(c + '_'); };
-  const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); Object.values(o).forEach(x => flagUses(x, cb)); } };
+  const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); if (o.type === 'flags_at_least' && Array.isArray(o.flags)) o.flags.forEach((f, i) => cb({ type: 'has_flag', get flag() { return o.flags[i]; }, set flag(v) { o.flags[i] = v; } })); Object.values(o).forEach(x => flagUses(x, cb)); } };
   /* Which ids would change so that all start with `to`. Flags that nothing here sets belong to the game or another mod and stay, unless they carry this mod's code. */
   function planPrefix(p, to) {
     const code = codedPrefix(p), froms = [...new Set([code, p.prefix].filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -326,9 +347,12 @@ const Core = (() => {
     need(isObj(ev), 'an event must be an object');
     need(isObj(ev.steps), '"steps" is missing or is not an object');
     if (has(ev, 'entry')) { need(isObj(ev.entry), 'entry must be an object'); if (has(ev.entry, 'trigger')) trig(ev.entry.trigger); }
+    for (const k of ['variables', 'targets']) if (has(ev, k)) need(isObj(ev[k]), `${k} must be an object`);
     if (has(ev, 'chain')) need(isObj(ev.chain), 'chain must be an object');
     for (const [n, s] of Object.entries(ev.steps)) {
       need(isObj(s), `step ${n} must be an object`);
+      if (has(s, 'effects')) objs(s.effects, `${n}.effects`);
+      if (has(s, 'branches')) { objs(s.branches, `${n}.branches`); s.branches.forEach(b => has(b, 'condition') && trig(b.condition)); }
       if (has(s, 'choices')) {
         objs(s.choices, `${n}.choices`);
         for (const c of s.choices) for (const k of ['costs', 'effects']) if (has(c, k)) objs(c[k], `${n}.${k}`);
@@ -338,11 +362,11 @@ const Core = (() => {
   }
 
   /* ---- walking the story ---- */
-  // Finds every "next" of a step, also inside fields this tool does not know.
+  // Finds every link of a step, also inside fields this tool does not know. The callback gets the target, the object and the field.
   function visitNext(node, cb) {
     if (Array.isArray(node)) node.forEach(n => visitNext(n, cb));
     else if (isObj(node)) for (const k of Object.keys(node)) {
-      if (k === 'next' && typeof node[k] === 'string') { if (node[k]) cb(node[k], node); }
+      if ((k === 'next' || k === 'abandon' || (k === 'fallback' && node.kind === 'branch')) && typeof node[k] === 'string') { if (node[k]) cb(node[k], node, k); }
       else visitNext(node[k], cb);
     }
   }
@@ -354,7 +378,7 @@ const Core = (() => {
   }
   function renameStep(ev, from, to) {
     const steps = {};
-    for (const [k, v] of Object.entries(ev.steps)) { visitNext(v, (n, o) => { if (n === from) o.next = to; }); steps[k === from ? to : k] = v; }
+    for (const [k, v] of Object.entries(ev.steps)) { visitNext(v, (n, o, f) => { if (n === from) o[f] = to; }); steps[k === from ? to : k] = v; }
     ev.steps = steps;
     if (ev.start === from) ev.start = to;
   }
@@ -373,24 +397,29 @@ const Core = (() => {
     const f = new Set();
     events.forEach(({ data }) => {
       eachEffect(data, e => e.flag && f.add(e.flag));
-      walkTrigger(data.entry?.trigger, t => t.flag && f.add(t.flag));
+      walkTrigger(data.entry?.trigger, t => { if (t.flag) f.add(t.flag); if (Array.isArray(t.flags)) t.flags.forEach(x => f.add(x)); });
     });
     return [...f].sort();
   }
   const chapterOf = ev => ev.steps[ev.start]?.chapter || 1;
   /* ---- links: an answer sets a flag, and a later event needs that flag to start ---- */
   function needs(ev) { const f = new Set(); walkTrigger(ev.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && t.flag) f.add(t.flag); }); return [...f]; }
+  /* Flags of which the event needs a number, such as three of four. */
+  const counted = ev => { const r = []; walkTrigger(ev.entry?.trigger, (t, neg) => { if (t.type === 'flags_at_least' && !neg && Array.isArray(t.flags)) r.push(t); }); return r; };
+  const wants = ev => [...new Set([...needs(ev), ...counted(ev).flatMap(t => t.flags)])];
   const sets = c => (c.effects || []).filter(e => e.type === 'set_flag' && e.flag).map(e => e.flag);
   const answersOf = events => events.flatMap(e => Object.entries(e.data.steps).flatMap(([step, s]) => (s.choices || []).map((c, i) => ({ uid: e.uid, ev: e.data, step, i, c }))));
+  // A step can set flags too, such as an ending. It is listed like an answer, without a number.
+  const settersOf = events => [...answersOf(events), ...events.flatMap(e => Object.entries(e.data.steps).filter(([, s]) => (s.effects || []).some(x => x.type === 'set_flag')).map(([step, s]) => ({ uid: e.uid, ev: e.data, step, i: null, c: s })))];
   /* Answers that start this event. */
-  function linksInto(events, target) { const n = needs(target.data); return answersOf(events.filter(e => e !== target)).filter(a => sets(a.c).some(f => n.includes(f))); }
+  function linksInto(events, target) { const n = wants(target.data); return settersOf(events.filter(e => e !== target)).filter(a => sets(a.c).some(f => n.includes(f))); }
   /* Events that this answer starts. */
-  const linksFrom = (events, uid, c) => { const f = sets(c); return events.filter(e => e.uid !== uid && needs(e.data).some(x => f.includes(x))); };
+  const linksFrom = (events, uid, c) => { const f = sets(c); return events.filter(e => e.uid !== uid && wants(e.data).some(x => f.includes(x))); };
   const swapFlag = (ev, from, to) => walkTrigger(ev.entry.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && t.flag === from) t.flag = to; });
   function link(events, a, target) {
     if (linksFrom(events, a.uid, a.c).includes(target)) return;
-    const n = needs(target.data), base = slug(`${a.ev.id}_${a.c.id}`), put = f => { (a.c.effects = a.c.effects || []).push({ type: 'set_flag', flag: f }); };
-    const others = f => events.some(e => e !== target && needs(e.data).includes(f)), setters = f => answersOf(events).filter(x => sets(x.c).includes(f));
+    const n = needs(target.data), base = slug(`${a.ev.id}_${a.c.id || a.step || 'done'}`), put = f => { (a.c.effects = a.c.effects || []).push({ type: 'set_flag', flag: f }); };
+    const others = f => events.some(e => e !== target && wants(e.data).includes(f)), setters = f => settersOf(events).filter(x => sets(x.c).includes(f));
     if (n.length) {
       // The event waits for a flag already, so this answer becomes one more way to get it.
       let f = n[0];
@@ -404,14 +433,56 @@ const Core = (() => {
     en.trigger = !t ? cond : t.type === 'all' ? { ...t, children: [cond, ...(t.children || [])] } : { type: 'all', children: [cond, t] };
   }
   function unlink(events, a, target) {
-    for (const f of needs(target.data).filter(x => sets(a.c).includes(x))) {
+    for (const f of wants(target.data).filter(x => sets(a.c).includes(x))) {
       const drop = () => { a.c.effects = a.c.effects.filter(e => !(e.type === 'set_flag' && e.flag === f)); if (!a.c.effects.length) delete a.c.effects; };
-      if (!events.some(e => e !== target && needs(e.data).includes(f))) { drop(); continue; }
+      if (!events.some(e => e !== target && wants(e.data).includes(f))) { drop(); continue; }
+      if (!needs(target.data).includes(f)) { counted(target.data).forEach(t => { t.flags = t.flags.filter(x => x !== f); }); continue; }
       // Another event still uses this flag: give the target its own, set by the remaining answers.
       const nf = unique(slug(target.data.id + '_start'), allFlags(events));
-      answersOf(events).filter(x => x.c !== a.c && sets(x.c).includes(f)).forEach(x => x.c.effects.push({ type: 'set_flag', flag: nf }));
+      settersOf(events).filter(x => x.c !== a.c && sets(x.c).includes(f)).forEach(x => x.c.effects.push({ type: 'set_flag', flag: nf }));
       swapFlag(target.data, f, nf);
     }
+  }
+
+  /* ---- how long a science ship works: a variable that the first step rolls ---- */
+  const rollsOf = ev => Object.values(ev.steps).flatMap(s => (s.effects || []).filter(e => e.type === 'roll_variable'));
+  const monthsOf = (ev, s) => rollsOf(ev).find(e => e.variable === s.months_from) || null;
+  const usesVar = (ev, v, but) => Object.values(ev.steps).some(s => s !== but && s.months_from === v);
+  function setMonths(ev, n, min, max) {
+    const s = ev.steps[n]; let roll = s.months_from && !usesVar(ev, s.months_from, s) ? monthsOf(ev, s) : null;
+    if (!roll) {
+      ev.variables = ev.variables || {}; s.months_from = unique(slug(n), Object.keys(ev.variables)); ev.variables[s.months_from] = 0;
+      const first = ev.steps[ev.start] || s; roll = { type: 'roll_variable', variable: s.months_from }; (first.effects = first.effects || []).push(roll);
+    }
+    roll.min = min; roll.max = max;
+  }
+  /* Removes the variables of a step that is gone. Only ones it used itself, and that nothing else mentions. */
+  function dropMonths(ev, v) {
+    if (!v) return;
+    const rest = clone(ev); Object.values(rest.steps).forEach(s => { if (s.effects) s.effects = s.effects.filter(e => !(e.type === 'roll_variable' && e.variable === v)); }); delete rest.variables;
+    if (JSON.stringify(rest).includes(JSON.stringify(v))) return;
+    Object.values(ev.steps).forEach(s => { if (!s.effects) return; s.effects = s.effects.filter(e => !(e.type === 'roll_variable' && e.variable === v)); if (!s.effects.length) delete s.effects; });
+    if (ev.variables) { delete ev.variables[v]; if (!Object.keys(ev.variables).length) delete ev.variables; }
+  }
+  /* The rolls belong in the first step, so they move along when another step becomes the first. */
+  function setStart(ev, n) {
+    const old = ev.steps[ev.start], next = ev.steps[n], isRoll = e => e.type === 'roll_variable', rolls = (old?.effects || []).filter(isRoll);
+    if (old && old !== next && rolls.length) { old.effects = old.effects.filter(e => !isRoll(e)); if (!old.effects.length) delete old.effects; next.effects = [...rolls, ...(next.effects || [])]; }
+    if (old && old.chapter && !next.chapter) { next.chapter = old.chapter; delete old.chapter; }
+    ev.start = n;
+  }
+  /* Where the event happens. A survey names its planet by itself, a monthly event needs a place. */
+  const PLACE = '{"site":{"required":true}}';
+  const hasPlace = ev => ev.entry?.scope === 'survey' || !!ev.entry?.site;
+  function fixPlace(ev) {
+    if (hasPlace(ev)) { ev.targets = ev.targets || {}; ev.targets.site = ev.targets.site || { required: true }; }
+    else if (JSON.stringify(ev.targets) === PLACE) delete ev.targets;
+  }
+  function setScope(ev, v) {
+    const en = ev.entry; en.scope = v;
+    if (v === 'survey') { en.repeat = 'once_per_site'; en.unmarked = true; delete en.cooldown_ticks; delete en.site; }
+    else { delete en.unmarked; if (en.repeat === 'once_per_site') delete en.repeat; if (v !== 'faction') delete en.site; }
+    fixPlace(ev);
   }
 
   /* All chapters an event tells: the one it opens in, and any a later step moves on to. */
@@ -434,6 +505,10 @@ const Core = (() => {
       case 'set_flag': return '⚑ set flag';
       case 'clear_flag': return '⚐ clear flag';
       case 'notify': return '✉ message';
+      case 'add_modifier': return `+${e.value ?? '?'} ${VALUES.modifier[e.modifier] || e.modifier}`;
+      case 'add_rare_resource': return `+${a} ${VALUES.resource[e.resource] || e.resource}`;
+      case 'gain_standing': return `Standing +${e.value ?? '?'}`;
+      case 'add_site_marker': return 'Map marker';
       default: return e.type || '?';
     }
   }
@@ -448,6 +523,11 @@ const Core = (() => {
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
       if (m) out.push(`${m[2][0].toUpperCase() + m[2].slice(1)} ${m[1] === 'increase' ? 'rises' : 'falls'} by ${e.amount}.`);
     }
+    for (const e of fx) {
+      if (e.type === 'add_modifier') out.push(`Gain ${e.value} ${VALUES.modifier[e.modifier] || e.modifier}.`);
+      if (e.type === 'add_rare_resource') out.push(`Gain ${e.amount} ${VALUES.resource[e.resource] || e.resource}.`);
+      if (e.type === 'gain_standing') out.push('Other empires think better of you.');
+    }
     if (fx.some(e => e.type === 'set_flag')) out.push('This may be remembered.');
     return out.join(' ') || 'Nothing happens.';
   }
@@ -456,6 +536,9 @@ const Core = (() => {
     (choice.costs || []).forEach(c => add(c.resource, -c.amount));
     (choice.effects || []).forEach(e => {
       if (e.type === 'add_resource') add(e.resource, e.amount);
+      if (e.type === 'add_modifier') add(VALUES.modifier[e.modifier] || e.modifier, e.value);
+      if (e.type === 'add_rare_resource') add(VALUES.resource[e.resource] || e.resource, e.amount);
+      if (e.type === 'gain_standing') add('Standing', e.value);
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
       if (m) add(m[2] === 'approval' ? 'Approval' : 'Stability', m[1] === 'increase' ? e.amount : -e.amount);
       if (e.type === 'set_flag') total['⚑ ' + e.flag] = true;
@@ -463,6 +546,20 @@ const Core = (() => {
     });
     return total;
   }
+  /* The ways on from a step that is not a decision, with words for each. */
+  function waysOf(ev, s) {
+    if (s.kind === 'research') return [[s.next, 'The work is done'], [s.abandon, 'The ship leaves early']].filter(([n]) => n);
+    if (s.kind === 'branch') {
+      const bs = (s.branches || []).filter(b => b.next), sum = bs.reduce((n, b) => n + (Number(b.weight) || 0), 0), out = bs.map(b => [b.next, s.weighted ? `${Math.round((Number(b.weight) || 0) / (sum || 1) * 100)}% chance` : 'If ' + condText(b.condition)]);
+      if (s.fallback && !(s.weighted && bs.some(b => b.next === s.fallback))) out.push([s.fallback, 'Otherwise']);
+      return out;
+    }
+    return [...new Set(nextsOf(s))].map(n => [n, '']);
+  }
+  const condText = t => !isObj(t) ? '?' : t.type === 'negate' ? 'not: ' + condText(t.children?.[0]) : ['all', 'any'].includes(t.type) ? (t.children || []).map(condText).join(t.type === 'all' ? ' and ' : ' or ')
+    : [(CONDS[t.type]?.label || t.type || '?').replace(/^./, x => x.toLowerCase()), ...Object.keys(CONDS[t.type]?.f || {}).map(k => k === 'tick' ? time(t[k]) : VALUES[k]?.[t[k]] || [].concat(t[k] ?? '?').join(', '))].join(' ');
+  /* What passes in a step. A science ship takes the middle of its shortest and longest time. */
+  const ticksOf = (ev, s) => { if (s.kind === 'wait') return Number(s.ticks) || 0; const m = s.kind === 'research' && monthsOf(ev, s); return m ? (Number(m.min) + Number(m.max)) / 2 * MONTH || 0 : 0; };
   /* Every way through one event. Path keys match the tree's node keys. */
   function routes(ev, max = 200) {
     const out = []; let cut = false;
@@ -472,7 +569,7 @@ const Core = (() => {
       if (!has(ev.steps, name)) return finish('Broken link: ' + name);
       const s = ev.steps[name], here = [...path, 's:' + name];
       if (seen.includes(name)) { finish('Loops back to ' + (s.title || name), here); out[out.length - 1].loop = true; return; }
-      const seen2 = [...seen, name];
+      const seen2 = [...seen, name]; total = tally({ ...total }, s);
       if (s.kind === 'choice') {
         (s.choices || []).forEach((c, i) => {
           const p = [...here, `c:${name}:${i}`], k = [...picks, c.text || c.id], t = tally({ ...total }, c);
@@ -481,8 +578,8 @@ const Core = (() => {
           else finish('Ends after the answer', p, k, t);
         });
       } else {
-        const n = [...new Set(nextsOf(s))], t = ticks + (s.kind === 'wait' ? Number(s.ticks) || 0 : 0);
-        if (n.length) n.forEach(x => go(x, here, picks, total, t, seen2));
+        const n = waysOf(ev, s), t = ticks + ticksOf(ev, s), early = x => s.kind === 'research' && x === s.abandon && x !== s.next;
+        if (n.length) n.forEach(([x, w]) => go(x, here, w && n.length > 1 && !(s.kind === 'research' && x === s.next) ? [...picks, w] : picks, total, early(x) ? ticks : t, seen2));
         else { ticks = t; finish(s.title || name, here); }
       }
     })(ev.start, [], [], {}, 0, []);
@@ -498,6 +595,7 @@ const Core = (() => {
         case 'any': return kids.includes(true) ? true : kids.includes(null) ? null : false;
         case 'negate': return kids[0] == null ? null : !kids[0];
         case 'has_flag': return flags.has(t.flag) ? true : canSet.has(t.flag) ? false : null;
+        case 'flags_at_least': { const l = t.flags || [], yes = l.filter(f => flags.has(f)).length, may = l.filter(f => !flags.has(f) && !canSet.has(f)).length; return yes >= t.count ? true : yes + may < t.count ? false : null; }
         case 'is_ai_controlled': return false;
         default: return null;
       }
@@ -509,9 +607,10 @@ const Core = (() => {
   /* The flags an empire has after taking this path through an event. */
   function flagsAfter(ev, path, flags) {
     const f = new Set(flags);
-    for (const k of path) if (k.startsWith('c:')) {
+    const run = l => (l || []).forEach(e => { if (e.type === 'set_flag') f.add(e.flag); if (e.type === 'clear_flag') f.delete(e.flag); });
+    for (const k of path) if (k.startsWith('s:')) run(ev.steps[k.slice(2)]?.effects); else if (k.startsWith('c:')) {
       const at = k.lastIndexOf(':'), c = ev.steps[k.slice(2, at)].choices[+k.slice(at + 1)];
-      (c.effects || []).forEach(e => { if (e.type === 'set_flag') f.add(e.flag); if (e.type === 'clear_flag') f.delete(e.flag); });
+      run(c.effects);
     }
     return f;
   }
@@ -529,7 +628,7 @@ const Core = (() => {
     for (const x of chain) {
       const own = states.get(x);
       // The first chapter, or an event that can start without the earlier ones.
-      if (!own.size && (lost || chapterOf(x.data) === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(needs(x.data)); own.set(stateKey(f), f); }
+      if (!own.size && (lost || chapterOf(x.data) === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(wants(x.data)); own.set(stateKey(f), f); }
       if (x === e) { if (!own.size) return incoming(events, e, true); break; } // nothing leads here: show what would happen if something did
       const later = chain.filter(y => chapterOf(y.data) > lastChapter(x.data)); if (!later.length) continue;
       const done = new Set(), ends = routes(x.data, 500).list.filter(q => !q.loop);
@@ -537,7 +636,7 @@ const Core = (() => {
         const f = flagsAfter(x.data, q.path, f0), k = stateKey(f); if (done.has(k)) continue; done.add(k);
         for (const y of later) {
           const can = canStart(y.data, f, known), m = states.get(y); if (can === false || m.size >= 100) continue;
-          const g = can === null ? withFlags(f, needs(y.data).filter(n => !known.has(n))) : f; m.set(stateKey(g), g);
+          const g = can === null ? withFlags(f, wants(y.data).filter(n => !known.has(n))) : f; m.set(stateKey(g), g);
         }
       }
     }
@@ -550,10 +649,10 @@ const Core = (() => {
     for (const s of states) {
       const f = flagsAfter(ev, path, s); let sure = false;
       for (const x of events) {
-        if (x === e || !(needs(x.data).some(n => mine.has(n)) || (chain.includes(x) && chapterOf(x.data) > ch))) continue;
+        if (x === e || !(wants(x.data).some(n => mine.has(n)) || (chain.includes(x) && chapterOf(x.data) > ch))) continue;
         const can = canStart(x.data, f, known); if (can === false) continue;
         // Other start rules, such as war or a planet count, decide when it starts. Only an unknown flag makes it unsure.
-        o.next.add(x); o.goes = true; if (needs(x.data).every(n => f.has(n))) sure = true;
+        o.next.add(x); o.goes = true; if (needs(x.data).every(n => f.has(n)) && counted(x.data).every(t => t.flags.filter(n => f.has(n)).length >= t.count)) sure = true;
       }
       if (!sure) o.ends = true;
     }
@@ -565,7 +664,7 @@ const Core = (() => {
     const map = {}, states = incoming(events, e), done = new Set();
     for (const x of routes(e.data, 500).list) {
       if (x.loop || !x.path.length) continue;
-      const key = x.path[x.path.length - 1], same = key + '|' + x.path.filter(k => k.startsWith('c:')).join(); if (done.has(same)) continue; done.add(same);
+      const key = x.path[x.path.length - 1], same = key + '|' + x.path.filter(k => k.startsWith('c:') || e.data.steps[k.slice(2)]?.effects).join(); if (done.has(same)) continue; done.add(same);
       const o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, x.path, states);
       o.goes = o.goes || f.goes; o.ends = o.ends || f.ends; f.next.forEach(n => o.next.add(n));
     }
@@ -583,7 +682,8 @@ const Core = (() => {
     const ev = clone(src);
     const drop = (o, ks) => ks.forEach(k => { if (o[k] === '' || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; });
     for (const n of Object.keys(ev.steps)) {
-      const s = ev.steps[n]; drop(s, ['title', 'text', 'next']);
+      const s = ev.steps[n]; drop(s, ['title', 'text', 'next', 'abandon', 'effects']);
+      if (s.branches) s.branches = s.branches.map(b => ordered(b, KNOWN.branch));
       if (s.choices) s.choices = s.choices.map(c => { drop(c, ['preview', 'next', 'costs', 'effects']); return ordered(c, KNOWN.choice); });
       ev.steps[n] = ordered(s, KNOWN.step);
     }
@@ -672,7 +772,7 @@ const Core = (() => {
       for (const k of Object.keys(o)) if (!known.includes(k)) {
         const c = known.find(x => x === k.toLowerCase());
         if (c) err(`${what}: "${k}" must be written "${c}".`, at);
-        else warn(`${what}: field "${k}" is not in the public guide. The game stops on fields it does not know.`, at);
+        else warn(`${what}: this tool does not know the field "${k}". The game stops on fields it does not know.`, at);
       }
     };
     const nulls = (v, at, path = '') => {
@@ -681,12 +781,14 @@ const Core = (() => {
     };
     const params = (o, defs, what, at) => {
       const d = has(defs, o.type) ? defs[o.type] : null;
-      if (!d) return o.type ? warn(`${what}: "${o.type}" is not in the public guide. Test it in the game.`, at) : err(`${what} has no type.`, at);
-      fields(o, ['type', ...Object.keys(d.f)], what, at);
+      if (!d) return o.type ? warn(`${what}: this tool does not know "${o.type}". Test it in the game.`, at) : err(`${what} has no type.`, at);
+      fields(o, ['type', ...Object.keys(d.f), ...Object.keys(d.fixed || {})], what, at); if (d.seen) seenUse.add(at.uid);
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
-        if (t === 'flag') idOk(o[k], `${what}: the flag`, at);
+        if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
+        if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
+        if (t === 'str') { if (!o[k]) err(`${what}: ${k.replace('_', ' ')} is missing.`, at); else if (!has(VALUES[k], o[k])) warn(`${what}: "${o[k]}" is not a ${k.replace('_', ' ')} this tool has seen in the game. Check the spelling, capital letters too.`, at); }
         if (t === 'text' && !o[k]) err(`${what}: write a text.`, at);
       }
     };
@@ -702,7 +804,7 @@ const Core = (() => {
     if (!p.events.length) warn('The mod has no events yet.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
-    const setFlags = new Set(); p.events.forEach(e => eachEffect(e.data, x => x.type === 'set_flag' && setFlags.add(x.flag)));
+    const seenUse = new Set(), setFlags = new Set(); p.events.forEach(e => eachEffect(e.data, x => x.type === 'set_flag' && setFlags.add(x.flag)));
     const chains = {}, ids = {};
     for (const { uid, data: ev } of p.events) {
       const at = { uid, entry: true };
@@ -717,7 +819,12 @@ const Core = (() => {
         fields(en, KNOWN.entry, 'Start rules', at);
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
-        if (has(en, 'repeat') && !['once_per_empire', 'repeatable'].includes(en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
+        if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
+        if (en.scope === 'survey' || en.site) {
+          seenUse.add(uid);
+          if (!ev.targets?.site) err('The event needs its place under "targets". Choose Checked again to add it.', at);
+        }
+        if (en.repeat === 'once_per_site' && en.scope !== 'survey') err('"Once per planet" is only for events that start with a survey.', at);
         if (en.repeat === 'repeatable' && !posInt(en.cooldown_ticks)) err('A repeatable event needs a cooldown.', at);
         if (en.repeat !== 'repeatable' && has(en, 'cooldown_ticks')) warn('The cooldown is only for repeatable events.', at);
         walkTrigger(en.trigger, (t, neg) => {
@@ -729,6 +836,8 @@ const Core = (() => {
           } else {
             params(t, CONDS, 'Condition', at);
             if (t.type === 'has_flag' && !neg && ID_RE.test(t.flag || '') && !setFlags.has(t.flag)) warn(`No answer sets the flag "${t.flag}", so this event cannot start. Choose an answer under Started by.`, at);
+            if (t.type === 'flags_at_least' && !neg && Array.isArray(t.flags) && t.flags.filter(f => setFlags.has(f)).length < t.count) warn('Too few of these flags are ever set, so this event cannot start.', at);
+            if (t.type === 'planet_type_is' && !['survey', 'planet', 'colony_founded'].includes(en.scope)) warn('A planet type only makes sense for an event that is about a planet.', at);
           }
         });
       }
@@ -740,7 +849,7 @@ const Core = (() => {
         if (chains[c.id] && chains[c.id] !== key) err(`Chain "${c.id}" has different details in another event. They must be the same.`, at);
         chains[c.id] = chains[c.id] || key;
         const ch = chapterOf(ev), from = linksInto(p.events, p.events.find(e => e.uid === uid));
-        if (ch > 1 && !needs(ev).length) warn(`No answer leads to chapter ${ch}, so it can start before the earlier chapters. Choose one under Started by.`, at);
+        if (ch > 1 && !wants(ev).length) warn(`No answer leads to chapter ${ch}, so it can start before the earlier chapters. Choose one under Started by.`, at);
         else if (ch > 1 && from.length && from.every(a => a.ev.chain?.id === c.id && chapterOf(a.ev) >= ch)) warn(`Chapter ${ch} is only started by the same or a later chapter.`, at);
       }
       const names = Object.keys(ev.steps), seen = reachable(ev);
@@ -751,7 +860,7 @@ const Core = (() => {
         idOk(n, 'The step name', sa);
         if (!seen.has(n)) warn('Nothing leads to this step, so the player never sees it.', sa);
         const kind = has(KINDS, s.kind) ? s.kind : null;
-        if (!kind) { s.kind ? warn(`Step kind "${s.kind}" is not in the public guide. Test it in the game.`, sa) : err('The step has no kind.', sa); }
+        if (!kind) { s.kind ? warn(`This tool does not know the step kind "${s.kind}". Test it in the game.`, sa) : err('The step has no kind.', sa); }
         else fields(s, STEP_BY_KIND[kind], 'Step', sa);
         visitNext(s, x => { if (!has(ev.steps, x)) err(`"Goes to" points to "${x}", which does not exist.`, sa); });
         if (has(s, 'chapter')) {
@@ -759,10 +868,38 @@ const Core = (() => {
           else if (!ev.chain) err('A chapter needs a chain. Add the event to a chain or clear the chapter.', sa);
           else if (s.chapter > ev.chain.chapters) err(`Chapter ${s.chapter} is higher than the chain's ${ev.chain.chapters} chapters.`, sa);
         }
-        if (en && !['planet', 'colony_founded'].includes(en.scope) && JSON.stringify(s).includes('{planet_name}')) warn('{planet_name} is only documented for events that are checked per planet.', sa);
-        if (kind && kind !== 'wait' && !s.title && !s.text) warn('The step has no title or text.', sa);
+        if (en && !['planet', 'colony_founded', 'survey'].includes(en.scope) && JSON.stringify(s).includes('{planet_name}')) warn('{planet_name} is only documented for events that are checked per planet.', sa);
+        if (en && !hasPlace(ev) && JSON.stringify(s).includes('{system_name}')) warn('{system_name} needs an event with a place, such as one that starts with a survey.', sa);
+        if (kind && kind !== 'wait' && kind !== 'branch' && !s.title && !s.text) warn('The step has no title or text.', sa);
         if ((kind === 'action' || kind === 'wait') && !s.next) err('Choose which step comes next.', sa);
         if (kind === 'wait' && !posInt(s.ticks)) err('Set how long to wait.', sa);
+        if (kind === 'choice' || kind === 'action' || kind === 'end') (s.effects || []).forEach(e => {
+          if (e.type !== 'roll_variable') return e.type === 'remove_resource' ? err('remove_resource is refused in events. Use a cost instead.', sa) : params(e, EFFECTS, 'Effect', sa);
+          fields(e, ['type', 'variable', 'min', 'max'], 'Roll', sa);
+          if (!has(ev.variables || {}, e.variable)) err(`The roll uses "${e.variable}", which is not in the event's variables.`, sa);
+          if (!posInt(e.min) || !posInt(e.max) || e.min > e.max) err('The shortest time must be 1 month or more, and not longer than the longest.', sa);
+        });
+        if (s.effects?.some(e => e.type !== 'roll_variable')) seenUse.add(uid);
+        if (s.effects?.some(e => e.type === 'add_site_marker') || (s.choices || []).some(c => (c.effects || []).some(e => e.type === 'add_site_marker'))) { if (!hasPlace(ev)) err('A marker needs a place. Only events that start with a survey, or have a place, can use it.', sa); }
+        if (kind === 'research') {
+          seenUse.add(uid);
+          if (!s.next) err('Choose which step comes when the work is done.', sa);
+          if (!s.abandon) err('Choose what happens if the ship leaves early.', sa);
+          if (!s.months_from || !has(ev.variables || {}, s.months_from) || !monthsOf(ev, s)) err('Set how many months the ship works.', sa);
+          if (!hasPlace(ev)) err('The science ship needs a place to work. In Start rules, set Checked to “When a science ship surveys a planet”.', sa);
+          if (n === ev.start) warn('Start with a decision or a message. The game rolls the number of months there first.', sa);
+        }
+        if (kind === 'branch') {
+          seenUse.add(uid); const bs = s.branches || [], bid = {};
+          if (!bs.length) err('Add at least one result.', sa);
+          if (!s.fallback) err('Choose where it goes otherwise.', sa);
+          bs.forEach((b, i) => {
+            const w = `Result ${i + 1}`; fields(b, KNOWN.branch, w, sa); idOk(b.id, `${w}: the id`, sa); if (bid[b.id]) err(`Two results use the id "${b.id}".`, sa); bid[b.id] = 1;
+            if (!b.next) err(`${w}: choose where it goes.`, sa);
+            if (s.weighted ? !posInt(b.weight) : has(b, 'weight')) err(s.weighted ? `${w}: the chance must be a whole number above 0.` : `${w}: a chance only works when results go by chance.`, sa);
+            if (!s.weighted) { if (!b.condition) err(`${w}: choose a condition.`, sa); else walkTrigger(b.condition, t => { if (!['all', 'any', 'negate'].includes(t.type)) params(t, CONDS, w, sa); }); }
+          });
+        }
         if (kind === 'choice') {
           const cs = s.choices || [], cids = {};
           if (!cs.length) err('A decision needs at least one answer.', sa);
@@ -787,12 +924,13 @@ const Core = (() => {
         }
       }
     }
+    seenUse.forEach(uid => add('info', "Uses parts taken from the game's own events. The public guide does not explain them, so test this event in the game.", { uid, entry: true }));
     const rank = { error: 0, warn: 1, info: 2 };
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();
 </script>
@@ -840,29 +978,27 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'expedition', name: 'Science expedition', about: 'Send a full team, send a small crew or stay home. How you prepare decides what comes back.',
-      shows: 'Two waits that lead to different results, a big reward for an early cost, and a risk that is told before the player picks it.',
+      key: 'expedition', name: 'Science expedition', about: 'A science ship finds something on a survey, stays to work on it, and chance decides how it ends.',
+      shows: 'A start by survey, work for a science ship, a result that depends on chance, and endings that give something. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_buried_archive', start: 'signal',
-        entry: { scope: 'faction', chance: 50, trigger: { type: 'all', children: [human, { type: 'tick_at_least', tick: 360 }] } },
+        entry: { scope: 'survey', unmarked: true, repeat: 'once_per_site', chance: 250, trigger: { type: 'planet_type_is', planet_type: 'Barren' } },
+        variables: { digging: 0, opening: 0 }, targets: { site: { required: true } },
         steps: {
-          signal: { kind: 'choice', title: 'Signal Under the Ice', text: 'A research vessel of {faction_name} has picked up a signal from beneath the ice of a dead moon. It repeats every eleven hours, and it is not natural.', fallback: 'ignore', choices: [
-            { id: 'full_team', text: 'Send a full team with survey drones', preview: 'Costs 200 Energy. They return in half a year, well prepared.', costs: cost('Energy', 200), next: 'full_away' },
-            { id: 'small_crew', text: 'Send the small crew we have', preview: 'Free, but risky. They return in three months.', next: 'small_away' },
-            { id: 'ignore', text: 'Log it and move on', preview: 'Nothing happens.', next: 'logged' }] },
-          full_away: { kind: 'wait', ticks: 360, title: 'Expedition Under Way', text: 'The drones are mapping the ice.', next: 'archive' },
-          archive: { kind: 'choice', title: 'The Buried Archive', text: 'The drones found a safe way down. Below the ice lies an archive, older than any known empire, with its power still on.', fallback: 'study', choices: [
-            { id: 'study', text: 'Study it where it stands', preview: 'Gain 1000 Science.', effects: [gain('Science', 1000)], next: 'studied' },
-            { id: 'strip', text: 'Bring the hull home', preview: 'Gain 400 Alloy. Approval falls by 5.', effects: [gain('Alloy', 400), { type: 'decrease_approval', amount: 5 }], next: 'stripped' }] },
-          small_away: { kind: 'wait', ticks: 180, title: 'Expedition Under Way', text: 'The crew reports thin ice.', next: 'trapped' },
-          trapped: { kind: 'choice', title: 'Trapped Below', text: 'Without drones, the crew did not see the crack in time. The ice has closed above them, and they have air for a few weeks.', fallback: 'abandon', choices: [
-            { id: 'rescue', text: 'Launch a rescue', preview: 'Costs 300 Energy. Gain 300 Science from their notes.', costs: cost('Energy', 300), effects: [gain('Science', 300)], next: 'rescued' },
-            { id: 'abandon', text: 'It is too dangerous', preview: 'Approval falls by 15.', effects: [{ type: 'decrease_approval', amount: 15 }], next: 'lost' }] },
-          studied: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.' },
-          stripped: { kind: 'end', title: 'Silence on the Moon', text: 'The hull is stronger than anything our yards can make. The signal has stopped.' },
-          rescued: { kind: 'end', title: 'Everyone Home', text: 'The crew is safe, and their notes describe a door in the ice. Nobody has volunteered to go back yet.' },
-          lost: { kind: 'end', title: 'Eleven Names', text: 'The names of the crew are read aloud in the capital. The signal still repeats, every eleven hours.' },
-          logged: { kind: 'end', title: 'A Line in the Log', text: 'The vessel flies on. The signal becomes one line in a very long report.' },
+          signal: { kind: 'choice', title: 'Signal Under the Dust', text: 'Your science ship has picked up a signal from deep below {planet_name}. It repeats every eleven hours, and it is not natural.', fallback: 'ignore', choices: [
+            { id: 'stay', text: 'Stay and dig', preview: 'Your science ship stays and works here for a few months.', next: 'digging' },
+            { id: 'ignore', text: 'Log it and move on', preview: 'Nothing happens.', next: 'left' }],
+          effects: [{ type: 'roll_variable', variable: 'digging', min: 2, max: 3 }, { type: 'roll_variable', variable: 'opening', min: 3, max: 4 }] },
+          digging: { kind: 'research', title: 'Digging Down', text: 'The drones cut a shaft through the rock. The signal gets louder.', months_from: 'digging', next: 'archive', abandon: 'left' },
+          archive: { kind: 'choice', title: 'The Buried Archive', text: 'At the bottom lies an archive with its power still on. One door is sealed from the inside.', fallback: 'copy', choices: [
+            { id: 'copy', text: 'Copy what we can read', preview: 'Gain 400 Science.', effects: [gain('Science', 400)], next: 'copied' },
+            { id: 'open', text: 'Open the sealed door', preview: 'More months of work. It may pay well or go badly.', next: 'opening' }] },
+          opening: { kind: 'research', title: 'The Sealed Door', text: 'The door was built to be opened slowly. Your crew takes its time.', months_from: 'opening', next: 'behind', abandon: 'left' },
+          behind: { kind: 'branch', weighted: true, fallback: 'lesson', branches: [{ id: 'good', weight: 65, next: 'lesson' }, { id: 'bad', weight: 35, next: 'collapse' }] },
+          lesson: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.', effects: [gain('Science', 900), { type: 'increase_approval', amount: 10 }] },
+          collapse: { kind: 'end', title: 'The Shaft Falls In', text: 'The door was holding up the roof. Everyone got out, but the archive did not.', effects: [gain('Science', 100), { type: 'decrease_approval', amount: 15 }] },
+          copied: { kind: 'end', title: 'A Good Day of Work', text: 'The copies fill a library. The door stays shut, and the signal goes on.' },
+          left: { kind: 'end', title: 'A Line in the Log', text: 'The ship flies on. The signal becomes one line in a very long report.' },
         },
       }],
     },
@@ -1365,19 +1501,37 @@ const Examples = (() => {
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); create(); } };
     show(); name.focus();
   }
-  function addStep(ev, link, kind = 'choice') {
+  /* A science ship needs months, a place and a way out. A chance needs results to go to. */
+  function complete(ev, n, before) {
+    const s = ev.steps[n], fresh = (title, text) => { const m = C.unique(C.slug(title), Object.keys(ev.steps)); ev.steps[m] = { kind: 'end', title, text }; return m; };
+    if (s.kind === 'research') {
+      if (!s.months_from) C.setMonths(ev, n, 2, 3);
+      s.abandon = s.abandon || Object.values(ev.steps).find(x => x.kind === 'research' && x.abandon)?.abandon || fresh('Left Behind', 'Your ship moves on before the work is done.');
+      if (!C.hasPlace(ev) && ev.entry && ['faction', 'planet'].includes(ev.entry.scope)) { C.setScope(ev, 'survey'); toast('This event now starts when a science ship surveys a planet.'); }
+    }
+    if (s.kind === 'branch' && !s.branches) {
+      const good = s.next || fresh('Good Result', ''), bad = fresh('Bad Result', ''); delete s.next;
+      Object.assign(s, { weighted: true, fallback: good, branches: [{ id: 'good', weight: 50, next: good }, { id: 'bad', weight: 50, next: bad }] });
+    }
+    if (before) C.dropMonths(ev, before);
+  }
+  function addStep(ev, link, kind = 'choice', field = 'next') {
     const names = Object.keys(ev.steps), n = C.unique('step_' + (names.length + 1), names);
-    ev.steps[n] = { kind }; if (kind === 'choice') setKind(ev.steps[n], 'choice', true); else Object.assign(ev.steps[n], { title: '', text: '' });
-    if (link) link.next = n;
+    ev.steps[n] = { kind }; if (kind === 'choice') setKind(ev.steps[n], 'choice', true); else Object.assign(ev.steps[n], kind === 'branch' ? {} : { title: '', text: '' });
+    if (kind === 'wait') ev.steps[n].ticks = 360;
+    complete(ev, n); if (link) link[field] = n;
     sel = { ...sel, node: n, choice: null }; tab = 'edit';
     return n;
   }
   function setKind(s, k, fresh) {
-    const next = s.next || (s.choices || []).map(c => c.next).find(Boolean);
+    const next = s.next || [...(s.choices || []), ...(s.branches || [])].map(c => c.next).find(Boolean), rolls = (s.effects || []).filter(e => e.type === 'roll_variable');
     s.kind = k;
-    for (const f of ['fallback', 'choices', 'ticks', 'next']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
+    for (const f of ['fallback', 'choices', 'ticks', 'next', 'months_from', 'abandon', 'weighted', 'branches', 'effects', 'tone']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
+    if (!Array.isArray(s.choices)) delete s.fallback;
+    if (rolls.length && !s.effects) s.effects = rolls; // the months of science ships are rolled in the first step
     if (k === 'choice' && !s.choices) { s.choices = [answer('choice_1', 'First answer', next ? { next } : {}), answer('choice_2', 'Second answer', { preview: 'Nothing happens.' })]; s.fallback = 'choice_2'; }
-    if ((k === 'action' || k === 'wait') && next) s.next = next;
+    if (['action', 'wait', 'research', 'branch'].includes(k) && next) s.next = next;
+    if (k === 'branch') { delete s.title; delete s.text; }
     if (k === 'wait') s.ticks = 360;
     if (fresh) { s.title = ''; s.text = ''; }
   }
@@ -1395,7 +1549,7 @@ const Examples = (() => {
     });
     fit(); toast(c ? 'New event made. It starts only for empires that picked this answer.' : 'New event made.');
   }
-  const continueLater = (ev, step, i) => addChapter(ev, ev.steps[step].choices[i], C.chapterOf(ev) + 1);
+  const continueLater = (ev, step, i) => addChapter(ev, i == null ? ev.steps[step] : ev.steps[step].choices[i], C.chapterOf(ev) + 1);
   function newChapter(chain, ch, title = '') {
     const evs = chainEvents(chain.id), before = evs.filter(e => C.chapterOf(e.data) < ch).reverse(), answers = [];
     before.forEach(({ data }) => Object.values(data.steps).forEach(s => (s.choices || []).forEach(c => answers.push({ data, c, label: `Chapter ${C.chapterOf(data)}: ${c.text || c.id}` }))));
@@ -1569,16 +1723,17 @@ const Examples = (() => {
       const pos = {}; L.nodes.forEach(n => { pos[n.key] = n; n.ax = left + n.cc - W / 2; n.ay = y0 + n.level * ROW + HS / 2; at[uid + n.key] = n; });
       for (const [a, b, isBack] of L.edges) {
         const p = pos[a], q = pos[b], x1 = p.ax + W / 2, x2 = q.ax + W / 2, y1 = p.ay + p.h / 2, y2 = q.ay - q.h / 2, m = Math.max(20, (y2 - y1) / 2), rx = Math.max(p.ax, q.ax) + W + 30;
+        const from = ev.steps[a.slice(2)], early = from?.kind === 'research' && b === 's:' + from.abandon && from.abandon !== from.next; // the ship leaves before the work is done
         const good = on && on.length && (a === 'entry' || on.some((k, j) => k === a && on[j + 1] === b));
         line(isBack ? `M${p.ax + W},${p.ay} C${rx},${p.ay} ${rx},${q.ay} ${q.ax + W},${q.ay}` : `M${x1},${y1} C${x1},${y1 + m} ${x2},${y2 - m} ${x2},${y2}`,
-          good ? '#e2c05f' : '#4a5b65', good ? 3 : 1.5, isBack ? '5 4' : null);
+          good ? '#e2c05f' : early ? '#3a474f' : '#4a5b65', good ? 3 : 1.5, isBack ? '5 4' : early ? '2 5' : null);
       }
       for (const n of L.nodes) stage.append(...nodeEls(uid, ev, n, on, outs));
       left += L.w + 50; height = Math.max(height, L.h);
     }
     // Which answer unlocks which event.
     if (all) for (const b of list) {
-      const need = []; C.walkTrigger(b.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg) need.push(t.flag); });
+      const need = []; C.walkTrigger(b.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg) need.push(t.flag); if (t.type === 'flags_at_least' && !neg) need.push(...(t.flags || [])); });
       for (const a of list) C.eachEffect(a.data, (e, s, i) => {
         if (e.type !== 'set_flag' || !need.includes(e.flag)) return;
         const p = at[a.uid + (i < 0 ? 's:' + s : `c:${s}:${i}`)], q = at[b.uid + 'entry']; if (!p || !q) return;
@@ -1604,6 +1759,7 @@ const Examples = (() => {
     // Boxes in the tree are narrow, so a title there stands without the words before it.
     return h('span.out', { class: t.cls, title: [t.text, t.why].filter(Boolean).join('. ') }, short && t.cls === 'starts' ? t.text.replace(/Goes on to (?=“)/, '') : t.text);
   };
+  const monthsText = (ev, s) => { const m = C.monthsOf(ev, s); return !m ? '? months' : m.min === m.max ? C.time(m.min * C.MONTH) : `${m.min ?? '?'}–${m.max ?? '?'} months`; };
   function nodeEls(uid, ev, n, path, outs) {
     const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
     const dim = path && path.length && !n.entry && !path.includes(n.key) ? ' dim' : path && path.length ? ' lit' : '';
@@ -1612,12 +1768,13 @@ const Examples = (() => {
     if (n.entry) {
       const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
-        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
+        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].i == null ? from[0].c.title || from[0].step : from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope === 'survey' ? 'Science ship survey' : en.scope || '?'),
         h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step];
+    const fxOf = c => { const starts = C.linksFrom(P.events, uid, c); return [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => e.type !== 'roll_variable' && ( c.next || e.type !== 'set_flag' || !starts.some(x => C.wants(x.data).includes(e.flag)))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add_r|add_m|gain|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.wants(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.wants(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]); };
     if (n.choice != null) {
-      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => c.next || e.type !== 'set_flag' || !starts.some(x => C.needs(x.data).includes(e.flag))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
+      const c = s.choices[n.choice], fx = fxOf(c);
       const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
         h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect'), c.next ? null : outcomeEl(outs[n.key], ev, true))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
@@ -1625,9 +1782,9 @@ const Examples = (() => {
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
     const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
-      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.kind === 'research' ? h('span', null, monthsText(ev, s)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || (s.kind === 'branch' ? (s.weighted ? 'Chance decides' : 'Depends on the empire') : n.step)), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, fxOf(s).length ? fxOf(s) : s.kind === 'branch' ? C.waysOf(ev, s).map(([x, w]) => `${w.replace(' chance', '')}: ${ev.steps[x]?.title || x}`).join(', ') : s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
-    if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
+    if (['action', 'wait', 'research'].includes(s.kind) && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
     return out;
   }
   function addChoice(ev, n) {
@@ -1686,8 +1843,21 @@ const Examples = (() => {
   }
   const resIn = (o, k, sci = true) => pick(o.resource, C.RES.filter(r => sci || r !== 'Science').map(r => [r, r]), v => edit(() => { o.resource = v; }), k, 'Resource');
   const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
-  const params = (o, def, k) => Object.entries(def.f).map(([p, t]) => t === 'num' ? num(o, p, k + p) : t === 'res' ? resIn(o, k + p) : t === 'time' ? timeIn(o, p, k + p)
-    : t === 'flag' ? name(o[p], k + p, v => edit(() => { o[p] = v; }), 'Flag', 'flags') : txt(o, p, k + p, { ph: 'Something happened.', al: 'Message' }));
+  const WORDS = { modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
+  function param(o, p, t, k) {
+    if (t === 'num') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
+    if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
+    if (t === 'flags') return h('input.mono', { 'data-k': k + p, value: (o[p] || []).join(', '), 'aria-label': 'Flags', spellcheck: 'false', onchange: e => edit(() => { o[p] = [...new Set(e.target.value.split(/[\s,]+/).map(x => C.slug(x, '')).filter(Boolean))]; }) });
+    // Names from the game. Another one can be typed, for what this tool has not seen yet.
+    if (t === 'str') return pick(o[p], [...Object.entries(C.VALUES[p]), ['__own', 'Other…']], async v => {
+      if (v !== '__own') return edit(() => { o[p] = v; });
+      const box = h('input', { 'aria-label': 'Name in the game' }), d = dialog('Another ' + WORDS[p].toLowerCase(), h('div', null, h('p', null, 'Write it exactly as the game does, capital letters too. A wrong name can stop all mods from loading.'), box),
+        [h('button', { onclick: () => { d.close(); render(); } }, 'Cancel'), h('button.primary', { onclick: () => { const v2 = box.value.trim(); d.close(); if (v2) edit(() => { o[p] = v2; }); else render(); } }, 'Use it')]); box.focus();
+    }, k + p, WORDS[p]);
+    return txt(o, p, k + p, { ph: 'Something happened.', al: 'Message' });
+  }
+  const params = (o, def, k) => !def.seen ? Object.entries(def.f).map(([p, t]) => param(o, p, t, k))
+    : h('div.grow', null, Object.entries(def.f).map(([p, t]) => [h('div.lbl', null, p === 'text' ? 'Text' : WORDS[p]), h('div.line', null, param(o, p, t, k))]));
   function rawBox(value, k, apply) {
     return h('textarea.mono', { 'data-k': k, rows: 3, spellcheck: 'false', 'aria-label': 'JSON', value: JSON.stringify(value, null, 2),
       onchange: e => { try { const v = C.parseLoose(e.target.value); if (!isObj(v)) throw new Error('Write one { … } object'); edit(() => apply(v)); } catch (x) { toast('Not applied. ' + x.message, true); } } });
@@ -1699,7 +1869,7 @@ const Examples = (() => {
     return h('div', null, h('div.line', null, pick(d ? o.type : '__raw', typeOpts(defs), type, k + 't', what), del('Remove', () => list.splice(i, 1))),
       d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:14px' }, params(o, d, k)) : null) : rawBox(o, k + 'raw', v => { list[i] = v; }));
   }
-  /* Fields the public guide does not describe stay editable here. */
+  /* Fields this tool does not know stay editable here. */
   let advOpen = false; // stays as the person left it, also when the panel is drawn again
   const extraKeys = (o, known) => Object.keys(o).filter(x => !known.includes(x));
   function advanced(force, ...kids) {
@@ -1708,7 +1878,7 @@ const Examples = (() => {
   }
   function extras(o, known, k, what) {
     const ex = {}; Object.keys(o).filter(x => !known.includes(x)).forEach(x => { ex[x] = o[x]; });
-    return h('div', { style: 'margin-top:12px' }, h('div.lbl', null, `Extra fields of ${what}`), h('p.hint', null, 'For features from the full modding guide that this tool has no form for.'),
+    return h('div', { style: 'margin-top:12px' }, h('div.lbl', null, `Extra fields of ${what}`), h('p.hint', null, 'For features that this tool has no form for.'),
       rawBox(ex, k + 'extra', v => {
         const clash = Object.keys(v).find(x => known.includes(x)); if (clash) return toast(`"${clash}" has its own field above.`, true);
         const t = { ...clone(o), ...v }; Object.keys(ex).forEach(x => { if (!has(v, x)) delete t[x]; });
@@ -1730,7 +1900,7 @@ const Examples = (() => {
   function renderPanel() {
     const pn = $('#panel'); if (!P) return pn.replaceChildren();
     const e = curEv();
-    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15. The game has the last word.'));
+    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15 and events from the game itself. The game has the last word.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();
@@ -1797,12 +1967,13 @@ const Examples = (() => {
     const en = ev.entry, ch = ev.chain, cs = chains();
     const pct = h('input.num', { type: 'number', min: .1, max: 100, step: .1, 'data-k': 'chance', placeholder: '100', value: en.chance != null ? en.chance / 10 : '', 'aria-label': 'Chance in percent',
       oninput: x => { edit(() => { const v = Math.round(x.target.value * 10); if (x.target.value === '' || v === 1000) delete en.chance; else en.chance = v; }, { key: 'chance', light: true }); hint.textContent = chanceHint(); } });
-    const chanceHint = () => !en.chance ? 'Always starts when it can.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
+    const chanceHint = () => !en.chance ? 'Always starts when it can.' : en.scope === 'survey' ? 'For each survey that fits the conditions.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
     const hint = h('span.hint', null, chanceHint());
     return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
-      lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => { en.scope = v; }), 'scope')),
+      lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => C.setScope(ev, v)), 'scope')),
+      en.site || (en.scope === 'faction' && Object.values(ev.steps).some(s => s.kind === 'research')) ? lab('Place', pick(en.site || '', [['', 'No place'], ['galactic_core', 'The black hole at the heart of the galaxy']], v => edit(() => { if (v) en.site = v; else delete en.site; C.setScope(ev, en.scope); }), 'site')) : null,
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
-      lab('How often', pick(en.repeat || 'once_per_empire', [['once_per_empire', 'Once per empire'], ['repeatable', 'Can happen again']], v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
+      lab('How often', pick(en.repeat || 'once_per_empire', Object.entries(C.REPEATS).filter(([v]) => v !== 'once_per_site' || en.scope === 'survey'), v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { if (v === 'once_per_site') en.repeat = v; else delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
       en.repeat === 'repeatable' ? [h('div.lbl', null, 'Wait between two starts'), h('div.line', null, timeIn(en, 'cooldown_ticks', 'cool'))] : null,
       h('h3', null, 'Conditions'), trigger(ev),
       h('h3', null, 'Chain'),
@@ -1824,14 +1995,40 @@ const Examples = (() => {
       idBox(ev, e),
       h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d, auto: true }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
         h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
-      advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
+      advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, en.scope === 'survey' ? h('label.row.nw', null, h('input', { type: 'checkbox', checked: !!en.unmarked, onchange: x => edit(() => { if (x.target.checked) en.unmarked = true; else delete en.unmarked; }) }), h('span', null, 'Unmarked, like the surveys in the game itself')) : null, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
   }
 
-  function nextPick(ev, o, me, k, endLabel) {
-    return pick(o.next || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, `${ev.steps[n].title || n}${ev.steps[n].title ? ` (${n})` : ''}`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
-      v => edit(() => { if (!v) delete o.next; else if (v[0] === '+') addStep(ev, o, v.slice(1)); else o.next = v; }), k, 'Then goes to');
+  function nextPick(ev, o, me, k, endLabel, f = 'next', al = 'Then goes to') {
+    return pick(o[f] || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, `${ev.steps[n].title || n}${ev.steps[n].title ? ` (${n})` : ''}`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
+      v => edit(() => { if (!v) delete o[f]; else if (v[0] === '+') addStep(ev, o, v.slice(1), f); else o[f] = v; }), k, al);
   }
-  const tokens = (o, k) => h('div.row', { style: 'margin:-8px 0 12px' }, [['{faction_name}', 'Empire name'], ['{planet_name}', 'Planet name']].map(([t, l]) => h('button.link', { title: 'Insert ' + t, onclick: () => {
+  function effectsBox(ev, o, k) {
+    const list = o.effects || [], auto = e => e.type === 'roll_variable' && Object.values(ev.steps).some(s => s.months_from === e.variable);
+    return [h('div.lbl', { style: 'margin-top:8px' }, 'What happens'), list.map((x, j) => auto(x) ? null : typed(list, j, C.EFFECTS, `${k}e${j}`, 'Effect')),
+      h('button.link', { onclick: () => edit(() => { (o.effects = o.effects || []).push({ type: 'add_resource', resource: 'Minerals', amount: 100 }); }) }, '+ Effect'), h('div', { style: 'height:10px' })];
+  }
+  function researchBox(ev, n, s, k) {
+    const m = C.monthsOf(ev, s) || {}, box = (p, al) => h('input.num', { type: 'number', min: 1, step: 1, 'data-k': k + p, value: m[p] ?? '', 'aria-label': al, onchange: e => edit(() => { const v = Math.max(1, Math.round(Number(e.target.value)) || 1), o = { min: m.min || v, max: m.max || v, [p]: v }; if (o.min > o.max) o[p === 'min' ? 'max' : 'min'] = v; C.setMonths(ev, n, o.min, o.max); }) });
+    return [h('p.hint', null, 'The science ship stays at the planet and works. It cannot do anything else until it is done.'), h('div.lbl', null, 'Months of work'), h('div.line', { style: 'margin-bottom:12px' }, box('min', 'Shortest'), h('span', null, 'to'), box('max', 'Longest'), h('span.hint', null, 'The game picks a number between them.'))];
+  }
+  function branchBox(ev, n, s, k) {
+    // The percentages follow while you type, for all results together.
+    const bs = s.branches || [], share = b => { const sum = bs.reduce((a, x) => a + (Number(x.weight) || 0), 0); return `= ${sum ? Math.round((Number(b.weight) || 0) / sum * 100) : 0}% chance`; };
+    const hints = bs.map(b => h('span.hint.grow', { style: 'margin:0' }, share(b)));
+    const mode = w => edit(() => { if (w) s.weighted = true; else delete s.weighted; bs.forEach(b => { if (w) { delete b.condition; b.weight = b.weight || 50; } else { delete b.weight; b.condition = b.condition || clone({ type: 'planet_count_at_least', ...C.CONDS.planet_count_at_least.def }); } }); });
+    return [h('p.hint', null, 'The player does not see this step. The story goes straight on to one of the results.'),
+      lab('What decides', pick(s.weighted ? 'w' : 'c', [['w', 'Chance'], ['c', 'Conditions, first one that is true']], v => mode(v === 'w'), k + 'mode')),
+      h('h3', null, 'Results'), bs.map((b, i) => h('div.card', null, h('div.body', { style: 'border:0' },
+        h('div.line', { oninput: () => hints.forEach((x, j) => { x.textContent = share(bs[j]); }) }, s.weighted ? [num(b, 'weight', `${k}b${i}w`, 'Chance of result ' + (i + 1)), hints[i]] : h('span.grow', null, 'Result ' + (i + 1)), del('Remove result', () => bs.splice(i, 1))),
+        s.weighted ? null : h('div', null, (() => { const box = [b.condition], neg = b.condition?.type === 'negate' && b.condition.children?.length === 1, t = neg ? b.condition.children : box;
+          const x = t[0], d = x && has(C.CONDS, x.type) ? C.CONDS[x.type] : null, put = v => { b.condition = neg ? { type: 'negate', children: [v] } : v; };
+          return [h('div.line', null, pick(neg ? 'not' : 'is', [['is', 'If'], ['not', 'If not']], v => edit(() => { b.condition = v === 'not' ? { type: 'negate', children: [x] } : x; }), `${k}b${i}n`, 'If or if not'), pick(d ? x.type : '__raw', typeOpts(C.CONDS), v => edit(() => put(v === '__raw' ? { type: 'type_name' } : { type: v, ...clone(C.CONDS[v].def) })), `${k}b${i}c`, 'Condition')),
+            d ? h('div.line', null, params(x, d, `${k}b${i}p`)) : rawBox(x || {}, `${k}b${i}raw`, put)]; })()),
+        lab('Then goes to', nextPick(ev, b, n, `${k}b${i}next`, 'Choose…'))))),
+      h('button', { onclick: () => edit(() => { const b = { id: C.unique('result_' + (bs.length + 1), bs.map(x => x.id)) }; if (s.weighted) b.weight = 50; else b.condition = { type: 'planet_count_at_least', ...clone(C.CONDS.planet_count_at_least.def) }; (s.branches = s.branches || []).push(b); }) }, '+ Add result'), h('div', { style: 'height:14px' }),
+      lab(s.weighted ? 'If the game cannot roll' : 'If none is true', nextPick(ev, s, n, k + 'fb', 'Choose…', 'fallback', 'Otherwise goes to'))];
+  }
+  const tokens = (o, k, place) => h('div.row', { style: 'margin:-8px 0 12px' }, [['{faction_name}', 'Empire name'], ['{planet_name}', 'Planet name'], ...(place ? [['{system_name}', 'System name']] : [])].map(([t, l]) => h('button.link', { title: 'Insert ' + t, onclick: () => {
     const a = document.querySelector(`[data-k="${k}"]`), v = o.text || '', i = a?.selectionStart ?? v.length, j = a?.selectionEnd ?? i; edit(() => { o.text = v.slice(0, i) + t + v.slice(j); }); const b = document.querySelector(`[data-k="${k}"]`); b?.focus(); b?.setSelectionRange(i + t.length, i + t.length); } }, '+ ' + l)));
   function stepPanel(ev) {
     const n = sel.node, s = ev.steps[n], k = `s.${n}.`;
@@ -1840,42 +2037,47 @@ const Examples = (() => {
     if (s.kind === 'choice' && s.choices?.[sel.choice]) return answerPanel(ev, n, s, s.choices[sel.choice], sel.choice);
     const known = has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'];
     return [editSwitch(ev), n === ev.start ? firstSteps() : null,
-      h('div.lbl', null, 'Kind of step'), h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
+      h('div.lbl', null, 'Kind of step'), h('div.kinds', null, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { const m = s.months_from; setKind(s, v); if (v === 'research') s.months_from = m; complete(ev, n, v === 'research' ? null : m); sel.choice = null; }) }, l))),
       has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
       slot({ step: n }),
       s.kind === 'wait' ? [h('div.lbl', null, 'Wait for'), h('div.line', { style: 'margin-bottom:12px' }, timeIn(s, 'ticks', k + 'ticks'))] : null,
-      lab(s.kind === 'wait' ? 'Title (optional)' : 'Title', txt(s, 'title', k + 'title', { ph: 'Drifting Cargo', done: autoName })),
-      lab(s.kind === 'wait' ? 'Text (optional)' : 'Text', txt(s, 'text', k + 'text', { area: 1, rows: s.kind === 'wait' ? 2 : 5, ph: 'Patrol ships of {faction_name} have found something…' })), tokens(s, k + 'text'),
-      s.kind === 'action' || s.kind === 'wait' ? lab('Then goes to', nextPick(ev, s, n, k + 'next', 'Choose…')) : null,
+      s.kind === 'research' ? researchBox(ev, n, s, k) : s.kind === 'branch' ? branchBox(ev, n, s, k) : null,
+      s.kind === 'branch' ? null : lab(s.kind === 'wait' ? 'Title (optional)' : 'Title', txt(s, 'title', k + 'title', { ph: 'Drifting Cargo', done: autoName })),
+      s.kind === 'branch' ? null : lab(s.kind === 'wait' ? 'Text (optional)' : 'Text', txt(s, 'text', k + 'text', { area: 1, rows: s.kind === 'wait' ? 2 : 5, ph: 'Patrol ships of {faction_name} have found something…' })), s.kind === 'branch' ? null : tokens(s, k + 'text', C.hasPlace(ev)),
+      ['action', 'wait', 'research'].includes(s.kind) ? lab(s.kind === 'research' ? 'When the work is done' : 'Then goes to', nextPick(ev, s, n, k + 'next', 'Choose…', 'next', s.kind === 'research' ? 'When the work is done' : 'Then goes to')) : null,
+      s.kind === 'research' ? lab('If the ship leaves early', nextPick(ev, s, n, k + 'abandon', 'Choose…', 'abandon', 'If the ship leaves early')) : null,
+      s.kind === 'action' || s.kind === 'end' ? effectsBox(ev, s, k) : null,
+      s.kind === 'end' ? startsBox(ev, n, s, null, k) : null,
       s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')] : null,
       advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
-        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => { const old = ev.steps[ev.start]; if (old && old.chapter && !s.chapter) { s.chapter = old.chapter; delete old.chapter; } ev.start = n; }) }, 'Make this the first step'),
-          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate step')),
+        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => C.setStart(ev, n)) }, 'Make this the first step'),
+          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; if (s.kind === 'research') { const r = C.monthsOf(ev, s) || { min: 2, max: 3 }; C.setMonths(ev, m, r.min, r.max); } if (ev.steps[m].effects) ev.steps[m].effects = ev.steps[m].effects.filter(x => x.type !== 'roll_variable'); sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate step')),
         extras(s, known, k, 'this step')),
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: () => {
-        edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o) => { if (x === n) delete o.next; }); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
+        edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o, f) => { if (x === n) delete o[f]; }); C.dropMonths(ev, s.months_from); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
   }
   const evLabel = e => (e.data.chain ? `Chapter ${C.chapterOf(e.data)}: ` : '') + C.evTitle(e.data);
-  const answerLabel = a => `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.text || a.c.id}`;
+  const answerLabel = a => a.i == null ? `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.title || a.step}` : `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.text || a.c.id}`;
   const linkRow = (text, go, off, al) => h('div.linkrow', null, h('button.t', { onclick: go }, text), h('button.x', { title: al, 'aria-label': al, onclick: off }, '✕'));
   /* Later events this answer starts. */
   function startsBox(ev, n, c, i, k) {
+    const what = i == null ? c.title || n : c.text || c.id, it = i == null ? 'ending' : 'answer';
     const a = { uid: sel.uid, ev, c }, on = C.linksFrom(P.events, sel.uid, c), ch = C.chapterOf(ev), same = e => ev.chain && e.data.chain?.id === ev.chain.id;
     const rest = P.events.filter(e => e.uid !== sel.uid && !on.includes(e) && C.needs(e.data).length < 2 && !(same(e) && C.chapterOf(e.data) <= ch)).sort((x, y) => (same(y) ? 1 : 0) - (same(x) ? 1 : 0) || C.chapterOf(x.data) - C.chapterOf(y.data));
-    const outcome = events => c.next ? null : outcomeText(C.outcomes(events, events.find(e => e.uid === sel.uid))[`c:${n}:${i}`], ev), out = outcome(P.events);
+    const outcome = events => c.next ? null : outcomeText(C.outcomes(events, events.find(e => e.uid === sel.uid))[i == null ? `s:${n}` : `c:${n}:${i}`], ev), out = outcome(P.events);
     // What the first option means: how things end when this answer starts nothing.
     let bare = out;
-    if (on.length && !c.next) { const copy = clone(P.events), me = copy.find(e => e.uid === sel.uid); on.forEach(e => C.unlink(copy, { uid: sel.uid, ev: me.data, c: me.data.steps[n].choices[i] }, copy.find(x => x.uid === e.uid))); bare = outcome(copy); }
-    const none = c.next ? (ev.chain ? 'None from this answer' : 'Nothing') : bare?.cls === 'fin' ? bare.text : ev.chain ? 'None from this answer' : 'Nothing';
-    const one = on.length < 2, now = one && on[0], add = e => { edit(() => C.link(P.events, a, e)); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`); };
+    if (on.length && !c.next) { const copy = clone(P.events), me = copy.find(e => e.uid === sel.uid); on.forEach(e => C.unlink(copy, { uid: sel.uid, ev: me.data, c: i == null ? me.data.steps[n] : me.data.steps[n].choices[i] }, copy.find(x => x.uid === e.uid))); bare = outcome(copy); }
+    const none = c.next ? (ev.chain ? 'None from this ' + it : 'Nothing') : bare?.cls === 'fin' ? bare.text : ev.chain ? 'None from this ' + it : 'Nothing';
+    const one = on.length < 2, now = one && on[0], add = e => { edit(() => C.link(P.events, a, e)); toast(`“${what}” now starts ${evLabel(e)}`); };
     const pick = v => {
       const e = P.events.find(y => y.uid === v.replace('also:', ''));
       if (v === '+') { render(); return continueLater(ev, n, i); }
       if (v.startsWith('also:') || !one) return e && add(e);
-      if (!v) { edit(() => C.unlink(P.events, a, now)); return toast(`“${c.text || c.id}” no longer starts ${evLabel(now)}`); }
-      edit(() => { if (now) C.unlink(P.events, a, now); C.link(P.events, a, e); }); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`);
+      if (!v) { edit(() => C.unlink(P.events, a, now)); return toast(`“${what}” no longer starts ${evLabel(now)}`); }
+      edit(() => { if (now) C.unlink(P.events, a, now); C.link(P.events, a, e); }); toast(`“${what}” now starts ${evLabel(e)}`);
     };
     const opts = (list, pre = '') => list.map(e => h('option', { value: pre + e.uid }, evLabel(e))), fresh = `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`;
     return h('div.linkbox', null, h('div.lbl', null, ev.chain ? 'Next chapter' : 'Starts another event later'),
@@ -1884,19 +2086,19 @@ const Examples = (() => {
         one ? [h('option', { value: '' }, none), opts(now ? [now, ...rest].sort((x, y) => C.chapterOf(x.data) - C.chapterOf(y.data)) : rest), now ? h('optgroup', { label: 'Start as well' }, opts(rest, 'also:'), h('option', { value: '+' }, fresh)) : h('option', { value: '+' }, fresh)]
           : [h('option', { value: '' }, 'Start one more…'), opts(rest), h('option', { value: '+' }, fresh)]),
       now ? h('button.link', { onclick: () => select(now.uid, 'entry') }, 'Open ' + evLabel(now)) : null,
-      out && (out.cls !== 'fin' || on.length) ? h('p.hint', null, 'After this answer: ', h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : !on.length ? '. That chapter can start by itself, because no answer is chosen under its Started by.' : '') : null);
+      out && (out.cls !== 'fin' || on.length) ? h('p.hint', null, `After this ${it}: `, h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : !on.length ? '. That chapter can start by itself, because no answer is chosen under its Started by.' : '') : null);
   }
   /* Answers in other events that start this one. */
   function startedByBox(e) {
-    const into = C.linksInto(P.events, e), n = C.needs(e.data), ch = C.chapterOf(e.data), chain = e.data.chain;
+    const into = C.linksInto(P.events, e), n = C.needs(e.data), ch = C.chapterOf(e.data), chain = e.data.chain, many = C.wants(e.data).length > n.length;
     const order = x => chain && x.ev.chain?.id === chain.id ? 0 : 1;
     const can = C.answersOf(P.events.filter(x => x !== e)).filter(a => !into.some(y => y.c === a.c) && !(chain && a.ev.chain?.id === chain.id && C.chapterOf(a.ev) >= ch)).sort((x, y) => order(x) - order(y));
     if (!into.length && !can.length && !n.length && !(chain && ch > 1)) return null;
     return h('div.linkbox', null, h('div.lbl', null, 'Started by'),
       into.map(a => linkRow('← ' + answerLabel(a), () => select(a.uid, a.step, a.i), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
-      n.length > 1 ? h('p.hint', null, 'This event waits for more than one flag. Change them under Conditions.') : can.length ? h('select', { 'data-k': 'startedby', 'aria-label': 'Started by answer', value: '', onchange: x => { const a = can[x.target.value]; if (a) edit(() => C.link(P.events, a, e)); } },
+      many ? h('p.hint', null, 'This event counts several flags. Change them under Conditions.') : n.length > 1 ? h('p.hint', null, 'This event waits for more than one flag. Change them under Conditions.') : can.length ? h('select', { 'data-k': 'startedby', 'aria-label': 'Started by answer', value: '', onchange: x => { const a = can[x.target.value]; if (a) edit(() => C.link(P.events, a, e)); } },
         h('option', { value: '' }, into.length ? 'Add another answer…' : n.length ? 'Choose an answer…' : 'No answer, it starts by itself'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
-      h('p.hint', null, into.length > 1 ? 'Any one of these answers is enough.' : into.length ? 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
+      many ? null : h('p.hint', null, into.length > 1 ? 'Any one of these is enough.' : into.length ? into[0].i == null ? 'The event can only start after the story got here.' : 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
   }
   const moveUp = (s, i) => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); if (sel.choice != null) sel.choice = i - 1; });
   const dropAnswer = (s, c, i) => { s.choices.splice(i, 1); if (s.fallback === c.id) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; } sel.choice = null; };
@@ -1942,23 +2144,26 @@ const Examples = (() => {
   }
 
   /* ---- play ---- */
-  const names = { f: 'The Solar Union', p: 'Nova Prima' };
-  const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p);
+  const names = { f: 'The Solar Union', p: 'Nova Prima', s: 'Kepler Reach' };
+  const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p).replaceAll('{system_name}', names.s);
   const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
+  const about = t => C.time(t < C.MONTH ? t : Math.round(t / C.MONTH) * C.MONTH); // a science ship can take a half month on average
   function playPanel(ev) {
     // Playing can go on into later chapters, so their texts count too.
     const texts = JSON.stringify(P.events.filter(e => e.data === ev || (ev.chain && e.data.chain?.id === ev.chain.id)).map(e => e.data));
-    const used = [['{faction_name}', 'Empire', 'f'], ['{planet_name}', 'Planet', 'p']].filter(([t]) => texts.includes(t));
+    const used = [['{faction_name}', 'Empire', 'f'], ['{planet_name}', 'Planet', 'p'], ['{system_name}', 'System', 's']].filter(([t]) => texts.includes(t));
     const begin = uid => { const d = P.events.find(e => e.uid === uid).data; return { uid, step: has(d.steps, d.start) ? d.start : null, path: has(d.steps, d.start) ? ['s:' + d.start] : [] }; };
-    const start = uid => { const b = begin(uid); return { ...b, first: uid, played: [uid], paths: { [uid]: b.path }, total: {}, ticks: 0, hist: [] }; };
+    // Steps can give things too, as soon as the story gets there.
+    const gain = (t, uid, n) => C.tally({ ...t }, P.events.find(e => e.uid === uid).data.steps[n] || {});
+    const start = uid => { const b = begin(uid); return { ...b, first: uid, played: [uid], paths: { [uid]: b.path }, total: gain({}, uid, b.step), ticks: 0, hist: [] }; };
     if (!play) { play = start(sel.uid); renderTree(); }
     const s = play.step && has(ev.steps, play.step) ? ev.steps[play.step] : null;
     const show = uid => { const moved = uid !== sel.uid; if (moved) sel = { ...sel, uid, node: 'entry', choice: null }; render(); if (moved && sel.view === 'event') fit();
       const k = play.path[play.path.length - 1], nd = k && document.querySelector(`[data-uid="${uid}"][data-node="${CSS.escape(k)}"]`); nd?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
     const keep = () => { const { hist, ...now } = play; return [...hist, now]; };
-    const go = (next, add = [], t = play.total, w = 0) => { const path = [...play.path, ...add, ...(next ? ['s:' + next] : [])]; play = { ...play, step: next || null, path, paths: { ...play.paths, [play.uid]: path }, total: t, ticks: play.ticks + w, hist: keep() }; show(play.uid); };
-    const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, hist: keep() }; show(uid); };
-    const nx = s ? [...new Set(C.nextsOf(s))] : [];
+    const go = (next, add = [], t = play.total, w = 0) => { const path = [...play.path, ...add, ...(next ? ['s:' + next] : [])]; play = { ...play, step: next || null, path, paths: { ...play.paths, [play.uid]: path }, total: next ? gain(t, play.uid, next) : t, ticks: play.ticks + w, hist: keep() }; show(play.uid); };
+    const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, total: gain(play.total, uid, b.step), hist: keep() }; show(uid); };
+    const nx = s ? C.waysOf(ev, s) : [];
     const ended = () => {
       const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), chapter = e => C.chapterOf(e.data);
       const inChain = e => ev.chain && e.data.chain?.id === ev.chain.id, firstCh = chapter(P.events.find(e => e.uid === play.first)), ch = ev.chain ? Math.max(...C.chaptersOf(ev)) : 0;
@@ -1967,7 +2172,7 @@ const Examples = (() => {
       const canSet = { has: f => !maybe.has(f) }, open = []; let shut = [];
       for (const e of P.events) {
         if (play.played.includes(e.uid)) continue;
-        const mine = C.needs(e.data).some(f => flags.has(f)), can = C.canStart(e.data, flags, canSet);
+        const mine = C.wants(e.data).some(f => flags.has(f)), can = C.canStart(e.data, flags, canSet);
         if (can === false) { if (inChain(e) && chapter(e) > ch) shut.push({ e }); }
         else if (mine || (inChain(e) && chapter(e) >= ch)) open.push({ e, can, mine });
       }
@@ -1981,13 +2186,13 @@ const Examples = (() => {
     };
     return [
       play.played.length > 1 || ev.chain ? h('div.lbl', null, ev.chain ? `${ev.chain.title}, ${chapterText(ev).toLowerCase()} of ${ev.chain.chapters}` : C.evTitle(ev)) : null,
-      h('div.game', null, s ? [h('div.gt', null, fill(s.title) || (s.kind === 'wait' ? 'Time passes' : play.step)), h('div.gb', null, fill(s.text) || (s.kind === 'wait' ? `${C.time(s.ticks)} go by.` : '')),
+      h('div.game', null, s ? [h('div.gt', null, fill(s.title) || (s.kind === 'wait' ? 'Time passes' : s.kind === 'branch' ? (s.weighted ? 'Chance decides' : 'Depends on the empire') : play.step)), h('div.gb', null, fill(s.text) || (s.kind === 'wait' ? `${C.time(s.ticks)} go by.` : s.kind === 'branch' ? 'The player does not see this. Pick a result to follow it.' : ''), s.kind === 'research' ? h('small.hint', { style: 'display:block' }, `The science ship works for ${monthsText(ev, s)}.`) : null),
         h('div.ga', null, s.kind === 'choice' ? (s.choices || []).map((c, i) => h('button', { onclick: () => go(c.next, [`c:${play.step}:${i}`], C.tally({ ...play.total }, c)) }, c.text || '(no text)', h('small', null, c.preview || ''), (c.costs || []).length ? h('small', null, 'Cost: ' + c.costs.map(x => `${x.amount} ${x.resource}`).join(', ')) : null))
-          : nx.length ? nx.map(x => h('button', { onclick: () => go(x, [], play.total, s.kind === 'wait' ? s.ticks || 0 : 0) }, nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : ended())]
+          : nx.length ? nx.map(([x, w]) => h('button', { onclick: () => go(x, [], play.total, s.kind === 'research' && x === s.abandon ? 0 : C.ticksOf(ev, s)) }, w && s.kind === 'branch' ? [w, h('small', null, ev.steps[x]?.title || x)] : w ? w : nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : ended())]
         : h('div.ga', { style: 'padding-top:14px' }, ended())),
-      h('h3', null, 'So far' + (play.ticks ? `, ${C.time(play.ticks)} later` : '')), totals(play.total),
+      h('h3', null, 'So far' + (play.ticks ? `, ${about(play.ticks)} later` : '')), totals(play.total),
       h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; show(play.uid); } }, 'Back one step'), h('button', { onclick: () => { play = start(play.first); show(play.uid); } }, 'Start over')),
-      used.length ? h('details', null, h('summary', null, `Simulated ${used.length > 1 ? 'empire and planet names' : used[0][1].toLowerCase() + ' name'} in the preview`),
+      used.length ? h('details', null, h('summary', null, `Simulated ${used.map(u => u[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')} name${used.length > 1 ? 's' : ''} in the preview`),
         used.map(([, l, k]) => lab(l, h('input', { value: names[k], onchange: e => { names[k] = e.target.value; render(); } })))) : null,
       h('p.hint', null, 'The preview skips start rules and waiting times.')];
   }
@@ -1996,7 +2201,7 @@ const Examples = (() => {
     const r = C.routes(ev), me = P.events.find(e => e.data === ev);
     const states = C.incoming(P.events, me), after = x => C.follows(P.events, me, x.path, states);
     return [h('h2', null, `${r.list.length}${r.cut ? '+' : ''} way${r.list.length === 1 ? '' : 's'} through`), h('p.hint', { style: 'margin-bottom:12px' }, 'What each set of answers adds up to. Click one to light it up in the tree.'),
-      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${C.time(x.ticks)}` : ''}`), x.loop ? null : outcomeEl(after(x), ev)); }),
+      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${about(x.ticks)}` : ''}`), x.loop ? null : outcomeEl(after(x), ev)); }),
       r.cut ? h('p.hint', null, `Only the first ${r.list.length} are listed.`) : null];
   }
   /* ---- json ---- */

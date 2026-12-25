@@ -17,6 +17,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Play event:** click through the event as a player would, without start rules and waiting times. Your path lights up in the tree. When a chapter ends, it goes on to the chapters your answers unlocked.
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
+- **Science ships and chance:** start an event when a science ship surveys a planet, let the ship work there for some months, and let chance or a condition decide what happens. Messages and endings can give rewards too.
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
 - **Ids you choose:** ids start with the mod's name. You can use your author name instead, or both, and add a short random code so mods by different people do not clash. Change it any time before you publish, in **Mod details**. The rest of an event's id follows its title until you export the mod. If you build your own mod from an example, rename it and change its ids there first.
@@ -39,7 +40,8 @@ The website shows an **Update available** button when there is a new version. It
 
 ## Limits
 
-- It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Random branches, research projects, anomalies and crises are not described there. Add those under **Advanced** or in the **JSON** tab.
+- It follows the public guide for ORION 0.3.15 and mod API 1.0.0. Surveys, science ship work, chance and lasting bonuses are not explained there. The tool writes them the way the game's own events do, and there may be more options than it knows.
+- Galactic crises have no form yet. Fields the tool does not know can be added under **Advanced** or in the **JSON** tab.
 - Mods exported from this tool have not been tested in ORION yet. Only the game itself can confirm that a mod loads.
 
 ## How it was made

@@ -435,19 +435,37 @@
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); create(); } };
     show(); name.focus();
   }
-  function addStep(ev, link, kind = 'choice') {
+  /* A science ship needs months, a place and a way out. A chance needs results to go to. */
+  function complete(ev, n, before) {
+    const s = ev.steps[n], fresh = (title, text) => { const m = C.unique(C.slug(title), Object.keys(ev.steps)); ev.steps[m] = { kind: 'end', title, text }; return m; };
+    if (s.kind === 'research') {
+      if (!s.months_from) C.setMonths(ev, n, 2, 3);
+      s.abandon = s.abandon || Object.values(ev.steps).find(x => x.kind === 'research' && x.abandon)?.abandon || fresh('Left Behind', 'Your ship moves on before the work is done.');
+      if (!C.hasPlace(ev) && ev.entry && ['faction', 'planet'].includes(ev.entry.scope)) { C.setScope(ev, 'survey'); toast('This event now starts when a science ship surveys a planet.'); }
+    }
+    if (s.kind === 'branch' && !s.branches) {
+      const good = s.next || fresh('Good Result', ''), bad = fresh('Bad Result', ''); delete s.next;
+      Object.assign(s, { weighted: true, fallback: good, branches: [{ id: 'good', weight: 50, next: good }, { id: 'bad', weight: 50, next: bad }] });
+    }
+    if (before) C.dropMonths(ev, before);
+  }
+  function addStep(ev, link, kind = 'choice', field = 'next') {
     const names = Object.keys(ev.steps), n = C.unique('step_' + (names.length + 1), names);
-    ev.steps[n] = { kind }; if (kind === 'choice') setKind(ev.steps[n], 'choice', true); else Object.assign(ev.steps[n], { title: '', text: '' });
-    if (link) link.next = n;
+    ev.steps[n] = { kind }; if (kind === 'choice') setKind(ev.steps[n], 'choice', true); else Object.assign(ev.steps[n], kind === 'branch' ? {} : { title: '', text: '' });
+    if (kind === 'wait') ev.steps[n].ticks = 360;
+    complete(ev, n); if (link) link[field] = n;
     sel = { ...sel, node: n, choice: null }; tab = 'edit';
     return n;
   }
   function setKind(s, k, fresh) {
-    const next = s.next || (s.choices || []).map(c => c.next).find(Boolean);
+    const next = s.next || [...(s.choices || []), ...(s.branches || [])].map(c => c.next).find(Boolean), rolls = (s.effects || []).filter(e => e.type === 'roll_variable');
     s.kind = k;
-    for (const f of ['fallback', 'choices', 'ticks', 'next']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
+    for (const f of ['fallback', 'choices', 'ticks', 'next', 'months_from', 'abandon', 'weighted', 'branches', 'effects', 'tone']) if (!C.STEP_BY_KIND[k].includes(f)) delete s[f];
+    if (!Array.isArray(s.choices)) delete s.fallback;
+    if (rolls.length && !s.effects) s.effects = rolls; // the months of science ships are rolled in the first step
     if (k === 'choice' && !s.choices) { s.choices = [answer('choice_1', 'First answer', next ? { next } : {}), answer('choice_2', 'Second answer', { preview: 'Nothing happens.' })]; s.fallback = 'choice_2'; }
-    if ((k === 'action' || k === 'wait') && next) s.next = next;
+    if (['action', 'wait', 'research', 'branch'].includes(k) && next) s.next = next;
+    if (k === 'branch') { delete s.title; delete s.text; }
     if (k === 'wait') s.ticks = 360;
     if (fresh) { s.title = ''; s.text = ''; }
   }
@@ -465,7 +483,7 @@
     });
     fit(); toast(c ? 'New event made. It starts only for empires that picked this answer.' : 'New event made.');
   }
-  const continueLater = (ev, step, i) => addChapter(ev, ev.steps[step].choices[i], C.chapterOf(ev) + 1);
+  const continueLater = (ev, step, i) => addChapter(ev, i == null ? ev.steps[step] : ev.steps[step].choices[i], C.chapterOf(ev) + 1);
   function newChapter(chain, ch, title = '') {
     const evs = chainEvents(chain.id), before = evs.filter(e => C.chapterOf(e.data) < ch).reverse(), answers = [];
     before.forEach(({ data }) => Object.values(data.steps).forEach(s => (s.choices || []).forEach(c => answers.push({ data, c, label: `Chapter ${C.chapterOf(data)}: ${c.text || c.id}` }))));
@@ -639,16 +657,17 @@
       const pos = {}; L.nodes.forEach(n => { pos[n.key] = n; n.ax = left + n.cc - W / 2; n.ay = y0 + n.level * ROW + HS / 2; at[uid + n.key] = n; });
       for (const [a, b, isBack] of L.edges) {
         const p = pos[a], q = pos[b], x1 = p.ax + W / 2, x2 = q.ax + W / 2, y1 = p.ay + p.h / 2, y2 = q.ay - q.h / 2, m = Math.max(20, (y2 - y1) / 2), rx = Math.max(p.ax, q.ax) + W + 30;
+        const from = ev.steps[a.slice(2)], early = from?.kind === 'research' && b === 's:' + from.abandon && from.abandon !== from.next; // the ship leaves before the work is done
         const good = on && on.length && (a === 'entry' || on.some((k, j) => k === a && on[j + 1] === b));
         line(isBack ? `M${p.ax + W},${p.ay} C${rx},${p.ay} ${rx},${q.ay} ${q.ax + W},${q.ay}` : `M${x1},${y1} C${x1},${y1 + m} ${x2},${y2 - m} ${x2},${y2}`,
-          good ? '#e2c05f' : '#4a5b65', good ? 3 : 1.5, isBack ? '5 4' : null);
+          good ? '#e2c05f' : early ? '#3a474f' : '#4a5b65', good ? 3 : 1.5, isBack ? '5 4' : early ? '2 5' : null);
       }
       for (const n of L.nodes) stage.append(...nodeEls(uid, ev, n, on, outs));
       left += L.w + 50; height = Math.max(height, L.h);
     }
     // Which answer unlocks which event.
     if (all) for (const b of list) {
-      const need = []; C.walkTrigger(b.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg) need.push(t.flag); });
+      const need = []; C.walkTrigger(b.data.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg) need.push(t.flag); if (t.type === 'flags_at_least' && !neg) need.push(...(t.flags || [])); });
       for (const a of list) C.eachEffect(a.data, (e, s, i) => {
         if (e.type !== 'set_flag' || !need.includes(e.flag)) return;
         const p = at[a.uid + (i < 0 ? 's:' + s : `c:${s}:${i}`)], q = at[b.uid + 'entry']; if (!p || !q) return;
@@ -674,6 +693,7 @@
     // Boxes in the tree are narrow, so a title there stands without the words before it.
     return h('span.out', { class: t.cls, title: [t.text, t.why].filter(Boolean).join('. ') }, short && t.cls === 'starts' ? t.text.replace(/Goes on to (?=“)/, '') : t.text);
   };
+  const monthsText = (ev, s) => { const m = C.monthsOf(ev, s); return !m ? '? months' : m.min === m.max ? C.time(m.min * C.MONTH) : `${m.min ?? '?'}–${m.max ?? '?'} months`; };
   function nodeEls(uid, ev, n, path, outs) {
     const mine = uid === sel.uid, box = (y, hh) => `left:${n.ax}px;top:${y - hh / 2}px;height:${hh}px`;
     const dim = path && path.length && !n.entry && !path.includes(n.key) ? ' dim' : path && path.length ? ' lit' : '';
@@ -682,12 +702,13 @@
     if (n.entry) {
       const en = ev.entry || {}, bits = [], from = C.linksInto(P.events, P.events.find(e => e.uid === uid)); C.walkTrigger(en.trigger, t => { if (!['all', 'any', 'negate'].includes(t.type)) bits.push(t); });
       return [h('button.node.entry.k-entry', { style: box(n.ay, n.h), 'data-node': 'entry', 'data-uid': uid, class: (mine && sel.node === 'entry' ? 'sel' : '') + bad(p => p.entry), onclick: () => select(uid, 'entry') },
-        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope || '?'),
+        h('b', null, 'Start rules'), from.length ? h('span.txt.starts', { style: '-webkit-line-clamp:1' }, `After “${from[0].i == null ? from[0].c.title || from[0].step : from[0].c.text || from[0].c.id}”${from.length > 1 ? ` or ${from.length - 1} more` : ''}`) : h('span.txt', { style: '-webkit-line-clamp:1' }, en.scope === 'planet' ? 'Each planet, monthly' : en.scope === 'faction' ? 'Each empire, monthly' : en.scope === 'colony_founded' ? 'Colony founded' : en.scope === 'first_contact' ? 'First contact' : en.scope === 'survey' ? 'Science ship survey' : en.scope || '?'),
         h('span.txt', null, `${en.chance ? en.chance / 10 + '% chance' : 'Always'}, ${bits.length ? `${bits.length} condition${bits.length > 1 ? 's' : ''}` : 'no conditions'}${en.repeat === 'repeatable' ? ', repeats' : ''}`))];
     }
     const s = ev.steps[n.step];
+    const fxOf = c => { const starts = C.linksFrom(P.events, uid, c); return [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => e.type !== 'roll_variable' && ( c.next || e.type !== 'set_flag' || !starts.some(x => C.wants(x.data).includes(e.flag)))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add_r|add_m|gain|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.wants(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.wants(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]); };
     if (n.choice != null) {
-      const c = s.choices[n.choice], starts = C.linksFrom(P.events, uid, c), fx = [...(c.costs || []).map(x => h('span.down', null, `−${x.amount} ${x.resource}`)), ...(c.effects || []).filter(e => c.next || e.type !== 'set_flag' || !starts.some(x => C.needs(x.data).includes(e.flag))).map(e => h('span', { class: e.type === 'set_flag' ? 'starts' : /^decrease/.test(e.type) ? 'down' : /^(add|increase)/.test(e.type) ? 'up' : '' }, (e.type === 'set_flag' && starts.find(x => C.needs(x.data).includes(e.flag))) ? '→ ' + nextName(starts.find(x => C.needs(x.data).includes(e.flag))) : C.fxShort(e)))].flatMap((x, i) => i ? [', ', x] : [x]);
+      const c = s.choices[n.choice], fx = fxOf(c);
       const out = [h('button.node.ans', { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: c.text, class: (mine && sel.node === n.step && sel.choice === n.choice ? 'sel' : '') + dim + bad(p => p.step === n.step && p.choice === n.choice), onclick: () => select(uid, n.step, n.choice) },
         h('b', null, c.text || '(no text)'), h('span.txt', null, fx.length ? fx : 'No effect'), c.next ? null : outcomeEl(outs[n.key], ev, true))];
       if (!c.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add a step after this answer', () => edit(() => addStep(ev, c, 'end'))));
@@ -695,9 +716,9 @@
     }
     const k = has(C.KINDS, s.kind) ? s.kind : 'other';
     const out = [h('button.node.step.k-' + k, { style: box(n.ay, n.h), 'data-node': n.key, 'data-uid': uid, title: s.text || '', class: (mine && sel.node === n.step && sel.choice == null ? 'sel' : '') + dim + bad(p => p.step === n.step), onclick: () => select(uid, n.step) },
-      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || n.step), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
+      h('span.kind', null, C.KINDS[s.kind] || s.kind || '?', s.kind === 'wait' ? h('span', null, C.time(s.ticks)) : s.kind === 'research' ? h('span', null, monthsText(ev, s)) : s.chapter ? h('span', null, 'Chapter ' + s.chapter) : null), h('b', null, s.title || (s.kind === 'branch' ? (s.weighted ? 'Chance decides' : 'Depends on the empire') : n.step)), h('span.txt', { style: outs[n.key] ? '-webkit-line-clamp:1' : null }, fxOf(s).length ? fxOf(s) : s.kind === 'branch' ? C.waysOf(ev, s).map(([x, w]) => `${w.replace(' chance', '')}: ${ev.steps[x]?.title || x}`).join(', ') : s.text || (s.kind === 'wait' ? '' : 'No text yet')), outcomeEl(outs[n.key], ev, true))];
     if (s.kind === 'choice') out.push(plus(n.ax + W - 20, n.ay + n.h / 2, 'Add an answer', () => edit(() => addChoice(ev, n.step))));
-    if ((s.kind === 'action' || s.kind === 'wait') && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
+    if (['action', 'wait', 'research'].includes(s.kind) && !s.next) out.push(plus(n.ax + W / 2, n.ay + n.h / 2 + 18, 'Add the next step', () => edit(() => addStep(ev, s, 'end'))));
     return out;
   }
   function addChoice(ev, n) {
@@ -756,8 +777,21 @@
   }
   const resIn = (o, k, sci = true) => pick(o.resource, C.RES.filter(r => sci || r !== 'Science').map(r => [r, r]), v => edit(() => { o.resource = v; }), k, 'Resource');
   const del = (title, fn) => h('button.x', { title, 'aria-label': title, onclick: () => edit(fn) }, '✕');
-  const params = (o, def, k) => Object.entries(def.f).map(([p, t]) => t === 'num' ? num(o, p, k + p) : t === 'res' ? resIn(o, k + p) : t === 'time' ? timeIn(o, p, k + p)
-    : t === 'flag' ? name(o[p], k + p, v => edit(() => { o[p] = v; }), 'Flag', 'flags') : txt(o, p, k + p, { ph: 'Something happened.', al: 'Message' }));
+  const WORDS = { modifier: 'Bonus', value: 'Amount', amount: 'Amount', resource: 'Resource', opinion: 'Reason', duration_ticks: 'For how long', marker: 'Marker id', planet_type: 'Planet type', origin: 'Origin', count: 'How many', flags: 'Flags, with commas between' };
+  function param(o, p, t, k) {
+    if (t === 'num') return num(o, p, k + p); if (t === 'res') return resIn(o, k + p); if (t === 'time') return timeIn(o, p, k + p);
+    if (t === 'flag') return name(o[p], k + p, v => edit(() => { o[p] = v; }), p === 'flag' ? 'Flag' : WORDS[p], p === 'flag' ? 'flags' : null);
+    if (t === 'flags') return h('input.mono', { 'data-k': k + p, value: (o[p] || []).join(', '), 'aria-label': 'Flags', spellcheck: 'false', onchange: e => edit(() => { o[p] = [...new Set(e.target.value.split(/[\s,]+/).map(x => C.slug(x, '')).filter(Boolean))]; }) });
+    // Names from the game. Another one can be typed, for what this tool has not seen yet.
+    if (t === 'str') return pick(o[p], [...Object.entries(C.VALUES[p]), ['__own', 'Other…']], async v => {
+      if (v !== '__own') return edit(() => { o[p] = v; });
+      const box = h('input', { 'aria-label': 'Name in the game' }), d = dialog('Another ' + WORDS[p].toLowerCase(), h('div', null, h('p', null, 'Write it exactly as the game does, capital letters too. A wrong name can stop all mods from loading.'), box),
+        [h('button', { onclick: () => { d.close(); render(); } }, 'Cancel'), h('button.primary', { onclick: () => { const v2 = box.value.trim(); d.close(); if (v2) edit(() => { o[p] = v2; }); else render(); } }, 'Use it')]); box.focus();
+    }, k + p, WORDS[p]);
+    return txt(o, p, k + p, { ph: 'Something happened.', al: 'Message' });
+  }
+  const params = (o, def, k) => !def.seen ? Object.entries(def.f).map(([p, t]) => param(o, p, t, k))
+    : h('div.grow', null, Object.entries(def.f).map(([p, t]) => [h('div.lbl', null, p === 'text' ? 'Text' : WORDS[p]), h('div.line', null, param(o, p, t, k))]));
   function rawBox(value, k, apply) {
     return h('textarea.mono', { 'data-k': k, rows: 3, spellcheck: 'false', 'aria-label': 'JSON', value: JSON.stringify(value, null, 2),
       onchange: e => { try { const v = C.parseLoose(e.target.value); if (!isObj(v)) throw new Error('Write one { … } object'); edit(() => apply(v)); } catch (x) { toast('Not applied. ' + x.message, true); } } });
@@ -769,7 +803,7 @@
     return h('div', null, h('div.line', null, pick(d ? o.type : '__raw', typeOpts(defs), type, k + 't', what), del('Remove', () => list.splice(i, 1))),
       d ? (Object.keys(d.f).length ? h('div.line', { style: 'padding-left:14px' }, params(o, d, k)) : null) : rawBox(o, k + 'raw', v => { list[i] = v; }));
   }
-  /* Fields the public guide does not describe stay editable here. */
+  /* Fields this tool does not know stay editable here. */
   let advOpen = false; // stays as the person left it, also when the panel is drawn again
   const extraKeys = (o, known) => Object.keys(o).filter(x => !known.includes(x));
   function advanced(force, ...kids) {
@@ -778,7 +812,7 @@
   }
   function extras(o, known, k, what) {
     const ex = {}; Object.keys(o).filter(x => !known.includes(x)).forEach(x => { ex[x] = o[x]; });
-    return h('div', { style: 'margin-top:12px' }, h('div.lbl', null, `Extra fields of ${what}`), h('p.hint', null, 'For features from the full modding guide that this tool has no form for.'),
+    return h('div', { style: 'margin-top:12px' }, h('div.lbl', null, `Extra fields of ${what}`), h('p.hint', null, 'For features that this tool has no form for.'),
       rawBox(ex, k + 'extra', v => {
         const clash = Object.keys(v).find(x => known.includes(x)); if (clash) return toast(`"${clash}" has its own field above.`, true);
         const t = { ...clone(o), ...v }; Object.keys(ex).forEach(x => { if (!has(v, x)) delete t[x]; });
@@ -800,7 +834,7 @@
   function renderPanel() {
     const pn = $('#panel'); if (!P) return pn.replaceChildren();
     const e = curEv();
-    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15. The game has the last word.'));
+    if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.15 and events from the game itself. The game has the last word.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose an event on the left, or make a new one.'));
     pn.replaceChildren(...({ edit: sel.node === 'entry' ? entryPanel : stepPanel, play: playPanel, routes: routesPanel, json: jsonPanel }[tab])(e.data, e).flat(9).filter(Boolean));
     fillProblems();
@@ -867,12 +901,13 @@
     const en = ev.entry, ch = ev.chain, cs = chains();
     const pct = h('input.num', { type: 'number', min: .1, max: 100, step: .1, 'data-k': 'chance', placeholder: '100', value: en.chance != null ? en.chance / 10 : '', 'aria-label': 'Chance in percent',
       oninput: x => { edit(() => { const v = Math.round(x.target.value * 10); if (x.target.value === '' || v === 1000) delete en.chance; else en.chance = v; }, { key: 'chance', light: true }); hint.textContent = chanceHint(); } });
-    const chanceHint = () => !en.chance ? 'Always starts when it can.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
+    const chanceHint = () => !en.chance ? 'Always starts when it can.' : en.scope === 'survey' ? 'For each survey that fits the conditions.' : `On average after about ${C.time(Math.max(1, Math.round(1000 / en.chance)) * C.MONTH)} of checks.`;
     const hint = h('span.hint', null, chanceHint());
     return [editSwitch(ev), slot({ entry: true }), h('h2', null, 'Start rules'), h('p.hint', { style: 'margin:-8px 0 14px' }, 'When does this event start, and for whom?'), startedByBox(e),
-      lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => { en.scope = v; }), 'scope')),
+      lab('Checked', pick(en.scope, Object.entries(C.SCOPES), v => edit(() => C.setScope(ev, v)), 'scope')),
+      en.site || (en.scope === 'faction' && Object.values(ev.steps).some(s => s.kind === 'research')) ? lab('Place', pick(en.site || '', [['', 'No place'], ['galactic_core', 'The black hole at the heart of the galaxy']], v => edit(() => { if (v) en.site = v; else delete en.site; C.setScope(ev, en.scope); }), 'site')) : null,
       h('div.lbl', null, 'Chance each time (%)'), h('div.line', { style: 'margin-bottom:12px' }, pct, hint),
-      lab('How often', pick(en.repeat || 'once_per_empire', [['once_per_empire', 'Once per empire'], ['repeatable', 'Can happen again']], v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
+      lab('How often', pick(en.repeat || 'once_per_empire', Object.entries(C.REPEATS).filter(([v]) => v !== 'once_per_site' || en.scope === 'survey'), v => edit(() => { if (v === 'repeatable') { en.repeat = v; en.cooldown_ticks = en.cooldown_ticks || 1440; } else { if (v === 'once_per_site') en.repeat = v; else delete en.repeat; delete en.cooldown_ticks; } }), 'repeat')),
       en.repeat === 'repeatable' ? [h('div.lbl', null, 'Wait between two starts'), h('div.line', null, timeIn(en, 'cooldown_ticks', 'cool'))] : null,
       h('h3', null, 'Conditions'), trigger(ev),
       h('h3', null, 'Chain'),
@@ -894,14 +929,40 @@
       idBox(ev, e),
       h('div.row', null, h('button', { onclick: () => edit(() => { const d = clone(ev); d.id = C.unique(C.slug(ev.id + '_copy'), evIds()); const u = C.uid(); P.events.push({ uid: u, data: d, auto: true }); sel = { ...sel, uid: u }; }) }, 'Duplicate event'),
         h('button.danger', { onclick: () => { edit(() => { P.events = P.events.filter(x => x !== e); selectFirst(); }); fit(); toast('Event deleted. Undo brings it back.'); } }, 'Delete event')),
-      advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
+      advanced(extraKeys(ev, C.KNOWN.event).length || extraKeys(en, C.KNOWN.entry).length, en.scope === 'survey' ? h('label.row.nw', null, h('input', { type: 'checkbox', checked: !!en.unmarked, onchange: x => edit(() => { if (x.target.checked) en.unmarked = true; else delete en.unmarked; }) }), h('span', null, 'Unmarked, like the surveys in the game itself')) : null, extras(en, C.KNOWN.entry, 'en', 'the start rules'), extras(ev, C.KNOWN.event, 'ev', 'the event'))];
   }
 
-  function nextPick(ev, o, me, k, endLabel) {
-    return pick(o.next || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, `${ev.steps[n].title || n}${ev.steps[n].title ? ` (${n})` : ''}`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
-      v => edit(() => { if (!v) delete o.next; else if (v[0] === '+') addStep(ev, o, v.slice(1)); else o.next = v; }), k, 'Then goes to');
+  function nextPick(ev, o, me, k, endLabel, f = 'next', al = 'Then goes to') {
+    return pick(o[f] || '', [['', endLabel], ...Object.keys(ev.steps).filter(n => n !== me).map(n => [n, `${ev.steps[n].title || n}${ev.steps[n].title ? ` (${n})` : ''}`]), ...Object.keys(C.KINDS).map(x => ['+' + x, `+ New: ${C.KINDS[x].toLowerCase()}`])],
+      v => edit(() => { if (!v) delete o[f]; else if (v[0] === '+') addStep(ev, o, v.slice(1), f); else o[f] = v; }), k, al);
   }
-  const tokens = (o, k) => h('div.row', { style: 'margin:-8px 0 12px' }, [['{faction_name}', 'Empire name'], ['{planet_name}', 'Planet name']].map(([t, l]) => h('button.link', { title: 'Insert ' + t, onclick: () => {
+  function effectsBox(ev, o, k) {
+    const list = o.effects || [], auto = e => e.type === 'roll_variable' && Object.values(ev.steps).some(s => s.months_from === e.variable);
+    return [h('div.lbl', { style: 'margin-top:8px' }, 'What happens'), list.map((x, j) => auto(x) ? null : typed(list, j, C.EFFECTS, `${k}e${j}`, 'Effect')),
+      h('button.link', { onclick: () => edit(() => { (o.effects = o.effects || []).push({ type: 'add_resource', resource: 'Minerals', amount: 100 }); }) }, '+ Effect'), h('div', { style: 'height:10px' })];
+  }
+  function researchBox(ev, n, s, k) {
+    const m = C.monthsOf(ev, s) || {}, box = (p, al) => h('input.num', { type: 'number', min: 1, step: 1, 'data-k': k + p, value: m[p] ?? '', 'aria-label': al, onchange: e => edit(() => { const v = Math.max(1, Math.round(Number(e.target.value)) || 1), o = { min: m.min || v, max: m.max || v, [p]: v }; if (o.min > o.max) o[p === 'min' ? 'max' : 'min'] = v; C.setMonths(ev, n, o.min, o.max); }) });
+    return [h('p.hint', null, 'The science ship stays at the planet and works. It cannot do anything else until it is done.'), h('div.lbl', null, 'Months of work'), h('div.line', { style: 'margin-bottom:12px' }, box('min', 'Shortest'), h('span', null, 'to'), box('max', 'Longest'), h('span.hint', null, 'The game picks a number between them.'))];
+  }
+  function branchBox(ev, n, s, k) {
+    // The percentages follow while you type, for all results together.
+    const bs = s.branches || [], share = b => { const sum = bs.reduce((a, x) => a + (Number(x.weight) || 0), 0); return `= ${sum ? Math.round((Number(b.weight) || 0) / sum * 100) : 0}% chance`; };
+    const hints = bs.map(b => h('span.hint.grow', { style: 'margin:0' }, share(b)));
+    const mode = w => edit(() => { if (w) s.weighted = true; else delete s.weighted; bs.forEach(b => { if (w) { delete b.condition; b.weight = b.weight || 50; } else { delete b.weight; b.condition = b.condition || clone({ type: 'planet_count_at_least', ...C.CONDS.planet_count_at_least.def }); } }); });
+    return [h('p.hint', null, 'The player does not see this step. The story goes straight on to one of the results.'),
+      lab('What decides', pick(s.weighted ? 'w' : 'c', [['w', 'Chance'], ['c', 'Conditions, first one that is true']], v => mode(v === 'w'), k + 'mode')),
+      h('h3', null, 'Results'), bs.map((b, i) => h('div.card', null, h('div.body', { style: 'border:0' },
+        h('div.line', { oninput: () => hints.forEach((x, j) => { x.textContent = share(bs[j]); }) }, s.weighted ? [num(b, 'weight', `${k}b${i}w`, 'Chance of result ' + (i + 1)), hints[i]] : h('span.grow', null, 'Result ' + (i + 1)), del('Remove result', () => bs.splice(i, 1))),
+        s.weighted ? null : h('div', null, (() => { const box = [b.condition], neg = b.condition?.type === 'negate' && b.condition.children?.length === 1, t = neg ? b.condition.children : box;
+          const x = t[0], d = x && has(C.CONDS, x.type) ? C.CONDS[x.type] : null, put = v => { b.condition = neg ? { type: 'negate', children: [v] } : v; };
+          return [h('div.line', null, pick(neg ? 'not' : 'is', [['is', 'If'], ['not', 'If not']], v => edit(() => { b.condition = v === 'not' ? { type: 'negate', children: [x] } : x; }), `${k}b${i}n`, 'If or if not'), pick(d ? x.type : '__raw', typeOpts(C.CONDS), v => edit(() => put(v === '__raw' ? { type: 'type_name' } : { type: v, ...clone(C.CONDS[v].def) })), `${k}b${i}c`, 'Condition')),
+            d ? h('div.line', null, params(x, d, `${k}b${i}p`)) : rawBox(x || {}, `${k}b${i}raw`, put)]; })()),
+        lab('Then goes to', nextPick(ev, b, n, `${k}b${i}next`, 'Choose…'))))),
+      h('button', { onclick: () => edit(() => { const b = { id: C.unique('result_' + (bs.length + 1), bs.map(x => x.id)) }; if (s.weighted) b.weight = 50; else b.condition = { type: 'planet_count_at_least', ...clone(C.CONDS.planet_count_at_least.def) }; (s.branches = s.branches || []).push(b); }) }, '+ Add result'), h('div', { style: 'height:14px' }),
+      lab(s.weighted ? 'If the game cannot roll' : 'If none is true', nextPick(ev, s, n, k + 'fb', 'Choose…', 'fallback', 'Otherwise goes to'))];
+  }
+  const tokens = (o, k, place) => h('div.row', { style: 'margin:-8px 0 12px' }, [['{faction_name}', 'Empire name'], ['{planet_name}', 'Planet name'], ...(place ? [['{system_name}', 'System name']] : [])].map(([t, l]) => h('button.link', { title: 'Insert ' + t, onclick: () => {
     const a = document.querySelector(`[data-k="${k}"]`), v = o.text || '', i = a?.selectionStart ?? v.length, j = a?.selectionEnd ?? i; edit(() => { o.text = v.slice(0, i) + t + v.slice(j); }); const b = document.querySelector(`[data-k="${k}"]`); b?.focus(); b?.setSelectionRange(i + t.length, i + t.length); } }, '+ ' + l)));
   function stepPanel(ev) {
     const n = sel.node, s = ev.steps[n], k = `s.${n}.`;
@@ -910,42 +971,47 @@
     if (s.kind === 'choice' && s.choices?.[sel.choice]) return answerPanel(ev, n, s, s.choices[sel.choice], sel.choice);
     const known = has(C.KINDS, s.kind) ? C.KNOWN.step : ['kind', 'chapter', 'title', 'text'];
     return [editSwitch(ev), n === ev.start ? firstSteps() : null,
-      h('div.lbl', null, 'Kind of step'), h('div.seg', { style: 'margin-bottom:14px' }, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { setKind(s, v); sel.choice = null; }) }, l))),
+      h('div.lbl', null, 'Kind of step'), h('div.kinds', null, Object.entries(C.KINDS).map(([v, l]) => h('button', { class: s.kind === v ? 'on' : '', onclick: () => s.kind !== v && edit(() => { const m = s.months_from; setKind(s, v); if (v === 'research') s.months_from = m; complete(ev, n, v === 'research' ? null : m); sel.choice = null; }) }, l))),
       has(C.KINDS, s.kind) ? null : h('p', null, `Step kind: ${s.kind || 'none'}`),
       slot({ step: n }),
       s.kind === 'wait' ? [h('div.lbl', null, 'Wait for'), h('div.line', { style: 'margin-bottom:12px' }, timeIn(s, 'ticks', k + 'ticks'))] : null,
-      lab(s.kind === 'wait' ? 'Title (optional)' : 'Title', txt(s, 'title', k + 'title', { ph: 'Drifting Cargo', done: autoName })),
-      lab(s.kind === 'wait' ? 'Text (optional)' : 'Text', txt(s, 'text', k + 'text', { area: 1, rows: s.kind === 'wait' ? 2 : 5, ph: 'Patrol ships of {faction_name} have found something…' })), tokens(s, k + 'text'),
-      s.kind === 'action' || s.kind === 'wait' ? lab('Then goes to', nextPick(ev, s, n, k + 'next', 'Choose…')) : null,
+      s.kind === 'research' ? researchBox(ev, n, s, k) : s.kind === 'branch' ? branchBox(ev, n, s, k) : null,
+      s.kind === 'branch' ? null : lab(s.kind === 'wait' ? 'Title (optional)' : 'Title', txt(s, 'title', k + 'title', { ph: 'Drifting Cargo', done: autoName })),
+      s.kind === 'branch' ? null : lab(s.kind === 'wait' ? 'Text (optional)' : 'Text', txt(s, 'text', k + 'text', { area: 1, rows: s.kind === 'wait' ? 2 : 5, ph: 'Patrol ships of {faction_name} have found something…' })), s.kind === 'branch' ? null : tokens(s, k + 'text', C.hasPlace(ev)),
+      ['action', 'wait', 'research'].includes(s.kind) ? lab(s.kind === 'research' ? 'When the work is done' : 'Then goes to', nextPick(ev, s, n, k + 'next', 'Choose…', 'next', s.kind === 'research' ? 'When the work is done' : 'Then goes to')) : null,
+      s.kind === 'research' ? lab('If the ship leaves early', nextPick(ev, s, n, k + 'abandon', 'Choose…', 'abandon', 'If the ship leaves early')) : null,
+      s.kind === 'action' || s.kind === 'end' ? effectsBox(ev, s, k) : null,
+      s.kind === 'end' ? startsBox(ev, n, s, null, k) : null,
       s.kind === 'choice' ? [h('h3', null, 'Answers'), (s.choices || []).map((c, i) => answerRow(ev, n, s, c, i)), h('button', { onclick: () => edit(() => addChoice(ev, n)) }, '+ Add answer')] : null,
       advanced(extraKeys(s, known).length,
         lab('Step name', name(n, k + 'name', rename, 'Step name'), h('p.hint', null, 'Only used inside the file. Links follow when you rename.')),
         ev.chain ? lab('Chapter from this step on (optional)', num(s, 'chapter', k + 'chapter')) : null,
-        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => { const old = ev.steps[ev.start]; if (old && old.chapter && !s.chapter) { s.chapter = old.chapter; delete old.chapter; } ev.start = n; }) }, 'Make this the first step'),
-          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate step')),
+        h('div.row', null, ev.start === n ? h('span.hint', null, 'This is the first step.') : h('button', { onclick: () => edit(() => C.setStart(ev, n)) }, 'Make this the first step'),
+          h('button', { onclick: () => edit(() => { const m = C.unique(C.slug(n + '_copy'), Object.keys(ev.steps)); ev.steps[m] = clone(s); delete ev.steps[m].chapter; if (s.kind === 'research') { const r = C.monthsOf(ev, s) || { min: 2, max: 3 }; C.setMonths(ev, m, r.min, r.max); } if (ev.steps[m].effects) ev.steps[m].effects = ev.steps[m].effects.filter(x => x.type !== 'roll_variable'); sel = { ...sel, node: m, choice: null }; }) }, 'Duplicate step')),
         extras(s, known, k, 'this step')),
       h('div.row', { style: 'margin-top:16px' }, h('button.danger', { disabled: ev.start === n, title: ev.start === n ? 'Make another step the first one before you delete this' : '', onclick: () => {
-        edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o) => { if (x === n) delete o.next; }); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
+        edit(() => { delete ev.steps[n]; C.visitNext(ev.steps, (x, o, f) => { if (x === n) delete o[f]; }); C.dropMonths(ev, s.months_from); sel.node = has(ev.steps, ev.start) ? ev.start : 'entry'; sel.choice = null; }); toast('Step deleted. Undo brings it back.'); } }, 'Delete step'))];
   }
   const evLabel = e => (e.data.chain ? `Chapter ${C.chapterOf(e.data)}: ` : '') + C.evTitle(e.data);
-  const answerLabel = a => `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.text || a.c.id}`;
+  const answerLabel = a => a.i == null ? `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.title || a.step}` : `${a.ev.chain ? `Chapter ${C.chapterOf(a.ev)}` : C.evTitle(a.ev)}: ${a.c.text || a.c.id}`;
   const linkRow = (text, go, off, al) => h('div.linkrow', null, h('button.t', { onclick: go }, text), h('button.x', { title: al, 'aria-label': al, onclick: off }, '✕'));
   /* Later events this answer starts. */
   function startsBox(ev, n, c, i, k) {
+    const what = i == null ? c.title || n : c.text || c.id, it = i == null ? 'ending' : 'answer';
     const a = { uid: sel.uid, ev, c }, on = C.linksFrom(P.events, sel.uid, c), ch = C.chapterOf(ev), same = e => ev.chain && e.data.chain?.id === ev.chain.id;
     const rest = P.events.filter(e => e.uid !== sel.uid && !on.includes(e) && C.needs(e.data).length < 2 && !(same(e) && C.chapterOf(e.data) <= ch)).sort((x, y) => (same(y) ? 1 : 0) - (same(x) ? 1 : 0) || C.chapterOf(x.data) - C.chapterOf(y.data));
-    const outcome = events => c.next ? null : outcomeText(C.outcomes(events, events.find(e => e.uid === sel.uid))[`c:${n}:${i}`], ev), out = outcome(P.events);
+    const outcome = events => c.next ? null : outcomeText(C.outcomes(events, events.find(e => e.uid === sel.uid))[i == null ? `s:${n}` : `c:${n}:${i}`], ev), out = outcome(P.events);
     // What the first option means: how things end when this answer starts nothing.
     let bare = out;
-    if (on.length && !c.next) { const copy = clone(P.events), me = copy.find(e => e.uid === sel.uid); on.forEach(e => C.unlink(copy, { uid: sel.uid, ev: me.data, c: me.data.steps[n].choices[i] }, copy.find(x => x.uid === e.uid))); bare = outcome(copy); }
-    const none = c.next ? (ev.chain ? 'None from this answer' : 'Nothing') : bare?.cls === 'fin' ? bare.text : ev.chain ? 'None from this answer' : 'Nothing';
-    const one = on.length < 2, now = one && on[0], add = e => { edit(() => C.link(P.events, a, e)); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`); };
+    if (on.length && !c.next) { const copy = clone(P.events), me = copy.find(e => e.uid === sel.uid); on.forEach(e => C.unlink(copy, { uid: sel.uid, ev: me.data, c: i == null ? me.data.steps[n] : me.data.steps[n].choices[i] }, copy.find(x => x.uid === e.uid))); bare = outcome(copy); }
+    const none = c.next ? (ev.chain ? 'None from this ' + it : 'Nothing') : bare?.cls === 'fin' ? bare.text : ev.chain ? 'None from this ' + it : 'Nothing';
+    const one = on.length < 2, now = one && on[0], add = e => { edit(() => C.link(P.events, a, e)); toast(`“${what}” now starts ${evLabel(e)}`); };
     const pick = v => {
       const e = P.events.find(y => y.uid === v.replace('also:', ''));
       if (v === '+') { render(); return continueLater(ev, n, i); }
       if (v.startsWith('also:') || !one) return e && add(e);
-      if (!v) { edit(() => C.unlink(P.events, a, now)); return toast(`“${c.text || c.id}” no longer starts ${evLabel(now)}`); }
-      edit(() => { if (now) C.unlink(P.events, a, now); C.link(P.events, a, e); }); toast(`“${c.text || c.id}” now starts ${evLabel(e)}`);
+      if (!v) { edit(() => C.unlink(P.events, a, now)); return toast(`“${what}” no longer starts ${evLabel(now)}`); }
+      edit(() => { if (now) C.unlink(P.events, a, now); C.link(P.events, a, e); }); toast(`“${what}” now starts ${evLabel(e)}`);
     };
     const opts = (list, pre = '') => list.map(e => h('option', { value: pre + e.uid }, evLabel(e))), fresh = `+ New event${ev.chain ? ` for chapter ${ch + 1}` : ''}`;
     return h('div.linkbox', null, h('div.lbl', null, ev.chain ? 'Next chapter' : 'Starts another event later'),
@@ -954,19 +1020,19 @@
         one ? [h('option', { value: '' }, none), opts(now ? [now, ...rest].sort((x, y) => C.chapterOf(x.data) - C.chapterOf(y.data)) : rest), now ? h('optgroup', { label: 'Start as well' }, opts(rest, 'also:'), h('option', { value: '+' }, fresh)) : h('option', { value: '+' }, fresh)]
           : [h('option', { value: '' }, 'Start one more…'), opts(rest), h('option', { value: '+' }, fresh)]),
       now ? h('button.link', { onclick: () => select(now.uid, 'entry') }, 'Open ' + evLabel(now)) : null,
-      out && (out.cls !== 'fin' || on.length) ? h('p.hint', null, 'After this answer: ', h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : !on.length ? '. That chapter can start by itself, because no answer is chosen under its Started by.' : '') : null);
+      out && (out.cls !== 'fin' || on.length) ? h('p.hint', null, `After this ${it}: `, h('span.out', { class: out.cls, style: 'display:inline' }, out.text), out.why ? '. ' + out.why : !on.length ? '. That chapter can start by itself, because no answer is chosen under its Started by.' : '') : null);
   }
   /* Answers in other events that start this one. */
   function startedByBox(e) {
-    const into = C.linksInto(P.events, e), n = C.needs(e.data), ch = C.chapterOf(e.data), chain = e.data.chain;
+    const into = C.linksInto(P.events, e), n = C.needs(e.data), ch = C.chapterOf(e.data), chain = e.data.chain, many = C.wants(e.data).length > n.length;
     const order = x => chain && x.ev.chain?.id === chain.id ? 0 : 1;
     const can = C.answersOf(P.events.filter(x => x !== e)).filter(a => !into.some(y => y.c === a.c) && !(chain && a.ev.chain?.id === chain.id && C.chapterOf(a.ev) >= ch)).sort((x, y) => order(x) - order(y));
     if (!into.length && !can.length && !n.length && !(chain && ch > 1)) return null;
     return h('div.linkbox', null, h('div.lbl', null, 'Started by'),
       into.map(a => linkRow('← ' + answerLabel(a), () => select(a.uid, a.step, a.i), () => edit(() => C.unlink(P.events, a, e)), 'Remove link')),
-      n.length > 1 ? h('p.hint', null, 'This event waits for more than one flag. Change them under Conditions.') : can.length ? h('select', { 'data-k': 'startedby', 'aria-label': 'Started by answer', value: '', onchange: x => { const a = can[x.target.value]; if (a) edit(() => C.link(P.events, a, e)); } },
+      many ? h('p.hint', null, 'This event counts several flags. Change them under Conditions.') : n.length > 1 ? h('p.hint', null, 'This event waits for more than one flag. Change them under Conditions.') : can.length ? h('select', { 'data-k': 'startedby', 'aria-label': 'Started by answer', value: '', onchange: x => { const a = can[x.target.value]; if (a) edit(() => C.link(P.events, a, e)); } },
         h('option', { value: '' }, into.length ? 'Add another answer…' : n.length ? 'Choose an answer…' : 'No answer, it starts by itself'), can.map((a, i) => h('option', { value: i }, answerLabel(a)))) : null,
-      h('p.hint', null, into.length > 1 ? 'Any one of these answers is enough.' : into.length ? 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
+      many ? null : h('p.hint', null, into.length > 1 ? 'Any one of these is enough.' : into.length ? into[0].i == null ? 'The event can only start after the story got here.' : 'The event can only start after the player picks this answer.' : n.length ? 'No answer starts this event, so it never happens.' : 'It follows only the rules below. Pick an answer here if it should wait for one.'));
   }
   const moveUp = (s, i) => edit(() => { s.choices.splice(i - 1, 0, s.choices.splice(i, 1)[0]); if (sel.choice != null) sel.choice = i - 1; });
   const dropAnswer = (s, c, i) => { s.choices.splice(i, 1); if (s.fallback === c.id) { const f = s.choices.find(x => !(x.costs || []).length); if (f) s.fallback = f.id; else delete s.fallback; } sel.choice = null; };
@@ -1012,23 +1078,26 @@
   }
 
   /* ---- play ---- */
-  const names = { f: 'The Solar Union', p: 'Nova Prima' };
-  const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p);
+  const names = { f: 'The Solar Union', p: 'Nova Prima', s: 'Kepler Reach' };
+  const fill = t => (t || '').replaceAll('{faction_name}', names.f).replaceAll('{planet_name}', names.p).replaceAll('{system_name}', names.s);
   const totals = t => { const e = Object.entries(t).filter(([, v]) => v !== 0); return h('div.tot', null, e.length ? e.map(([k, v]) => v === true ? h('span.f', null, k) : h('span', { class: v > 0 ? 'p' : 'm' }, `${k} ${v > 0 ? '+' : '−'}${Math.abs(v)}`)) : h('span.hint', { style: 'margin:0' }, 'No gain or loss')); };
+  const about = t => C.time(t < C.MONTH ? t : Math.round(t / C.MONTH) * C.MONTH); // a science ship can take a half month on average
   function playPanel(ev) {
     // Playing can go on into later chapters, so their texts count too.
     const texts = JSON.stringify(P.events.filter(e => e.data === ev || (ev.chain && e.data.chain?.id === ev.chain.id)).map(e => e.data));
-    const used = [['{faction_name}', 'Empire', 'f'], ['{planet_name}', 'Planet', 'p']].filter(([t]) => texts.includes(t));
+    const used = [['{faction_name}', 'Empire', 'f'], ['{planet_name}', 'Planet', 'p'], ['{system_name}', 'System', 's']].filter(([t]) => texts.includes(t));
     const begin = uid => { const d = P.events.find(e => e.uid === uid).data; return { uid, step: has(d.steps, d.start) ? d.start : null, path: has(d.steps, d.start) ? ['s:' + d.start] : [] }; };
-    const start = uid => { const b = begin(uid); return { ...b, first: uid, played: [uid], paths: { [uid]: b.path }, total: {}, ticks: 0, hist: [] }; };
+    // Steps can give things too, as soon as the story gets there.
+    const gain = (t, uid, n) => C.tally({ ...t }, P.events.find(e => e.uid === uid).data.steps[n] || {});
+    const start = uid => { const b = begin(uid); return { ...b, first: uid, played: [uid], paths: { [uid]: b.path }, total: gain({}, uid, b.step), ticks: 0, hist: [] }; };
     if (!play) { play = start(sel.uid); renderTree(); }
     const s = play.step && has(ev.steps, play.step) ? ev.steps[play.step] : null;
     const show = uid => { const moved = uid !== sel.uid; if (moved) sel = { ...sel, uid, node: 'entry', choice: null }; render(); if (moved && sel.view === 'event') fit();
       const k = play.path[play.path.length - 1], nd = k && document.querySelector(`[data-uid="${uid}"][data-node="${CSS.escape(k)}"]`); nd?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
     const keep = () => { const { hist, ...now } = play; return [...hist, now]; };
-    const go = (next, add = [], t = play.total, w = 0) => { const path = [...play.path, ...add, ...(next ? ['s:' + next] : [])]; play = { ...play, step: next || null, path, paths: { ...play.paths, [play.uid]: path }, total: t, ticks: play.ticks + w, hist: keep() }; show(play.uid); };
-    const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, hist: keep() }; show(uid); };
-    const nx = s ? [...new Set(C.nextsOf(s))] : [];
+    const go = (next, add = [], t = play.total, w = 0) => { const path = [...play.path, ...add, ...(next ? ['s:' + next] : [])]; play = { ...play, step: next || null, path, paths: { ...play.paths, [play.uid]: path }, total: next ? gain(t, play.uid, next) : t, ticks: play.ticks + w, hist: keep() }; show(play.uid); };
+    const goEvent = uid => { const b = begin(uid); play = { ...play, ...b, played: [...play.played, uid], paths: { ...play.paths, [uid]: b.path }, total: gain(play.total, uid, b.step), hist: keep() }; show(uid); };
+    const nx = s ? C.waysOf(ev, s) : [];
     const ended = () => {
       const flags = new Set(Object.keys(play.total).filter(k => k.startsWith('⚑ ')).map(k => k.slice(2))), chapter = e => C.chapterOf(e.data);
       const inChain = e => ev.chain && e.data.chain?.id === ev.chain.id, firstCh = chapter(P.events.find(e => e.uid === play.first)), ch = ev.chain ? Math.max(...C.chaptersOf(ev)) : 0;
@@ -1037,7 +1106,7 @@
       const canSet = { has: f => !maybe.has(f) }, open = []; let shut = [];
       for (const e of P.events) {
         if (play.played.includes(e.uid)) continue;
-        const mine = C.needs(e.data).some(f => flags.has(f)), can = C.canStart(e.data, flags, canSet);
+        const mine = C.wants(e.data).some(f => flags.has(f)), can = C.canStart(e.data, flags, canSet);
         if (can === false) { if (inChain(e) && chapter(e) > ch) shut.push({ e }); }
         else if (mine || (inChain(e) && chapter(e) >= ch)) open.push({ e, can, mine });
       }
@@ -1051,13 +1120,13 @@
     };
     return [
       play.played.length > 1 || ev.chain ? h('div.lbl', null, ev.chain ? `${ev.chain.title}, ${chapterText(ev).toLowerCase()} of ${ev.chain.chapters}` : C.evTitle(ev)) : null,
-      h('div.game', null, s ? [h('div.gt', null, fill(s.title) || (s.kind === 'wait' ? 'Time passes' : play.step)), h('div.gb', null, fill(s.text) || (s.kind === 'wait' ? `${C.time(s.ticks)} go by.` : '')),
+      h('div.game', null, s ? [h('div.gt', null, fill(s.title) || (s.kind === 'wait' ? 'Time passes' : s.kind === 'branch' ? (s.weighted ? 'Chance decides' : 'Depends on the empire') : play.step)), h('div.gb', null, fill(s.text) || (s.kind === 'wait' ? `${C.time(s.ticks)} go by.` : s.kind === 'branch' ? 'The player does not see this. Pick a result to follow it.' : ''), s.kind === 'research' ? h('small.hint', { style: 'display:block' }, `The science ship works for ${monthsText(ev, s)}.`) : null),
         h('div.ga', null, s.kind === 'choice' ? (s.choices || []).map((c, i) => h('button', { onclick: () => go(c.next, [`c:${play.step}:${i}`], C.tally({ ...play.total }, c)) }, c.text || '(no text)', h('small', null, c.preview || ''), (c.costs || []).length ? h('small', null, 'Cost: ' + c.costs.map(x => `${x.amount} ${x.resource}`).join(', ')) : null))
-          : nx.length ? nx.map(x => h('button', { onclick: () => go(x, [], play.total, s.kind === 'wait' ? s.ticks || 0 : 0) }, nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : ended())]
+          : nx.length ? nx.map(([x, w]) => h('button', { onclick: () => go(x, [], play.total, s.kind === 'research' && x === s.abandon ? 0 : C.ticksOf(ev, s)) }, w && s.kind === 'branch' ? [w, h('small', null, ev.steps[x]?.title || x)] : w ? w : nx.length > 1 ? 'Go to ' + (ev.steps[x]?.title || x) : s.kind === 'wait' ? 'Skip ahead' : 'Continue')) : ended())]
         : h('div.ga', { style: 'padding-top:14px' }, ended())),
-      h('h3', null, 'So far' + (play.ticks ? `, ${C.time(play.ticks)} later` : '')), totals(play.total),
+      h('h3', null, 'So far' + (play.ticks ? `, ${about(play.ticks)} later` : '')), totals(play.total),
       h('div.row', { style: 'margin-top:14px' }, h('button', { disabled: !play.hist.length, onclick: () => { const h0 = play.hist; play = { ...h0[h0.length - 1], hist: h0.slice(0, -1) }; show(play.uid); } }, 'Back one step'), h('button', { onclick: () => { play = start(play.first); show(play.uid); } }, 'Start over')),
-      used.length ? h('details', null, h('summary', null, `Simulated ${used.length > 1 ? 'empire and planet names' : used[0][1].toLowerCase() + ' name'} in the preview`),
+      used.length ? h('details', null, h('summary', null, `Simulated ${used.map(u => u[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')} name${used.length > 1 ? 's' : ''} in the preview`),
         used.map(([, l, k]) => lab(l, h('input', { value: names[k], onchange: e => { names[k] = e.target.value; render(); } })))) : null,
       h('p.hint', null, 'The preview skips start rules and waiting times.')];
   }
@@ -1066,7 +1135,7 @@
     const r = C.routes(ev), me = P.events.find(e => e.data === ev);
     const states = C.incoming(P.events, me), after = x => C.follows(P.events, me, x.path, states);
     return [h('h2', null, `${r.list.length}${r.cut ? '+' : ''} way${r.list.length === 1 ? '' : 's'} through`), h('p.hint', { style: 'margin-bottom:12px' }, 'What each set of answers adds up to. Click one to light it up in the tree.'),
-      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${C.time(x.ticks)}` : ''}`), x.loop ? null : outcomeEl(after(x), ev)); }),
+      r.list.map(x => { const on = lit && lit.join() === x.path.join(); return h('button.route', { class: on ? 'on' : '', onclick: () => { lit = on ? null : x.path; render(); } }, h('b', null, x.picks.join(' → ') || 'No choices'), totals(x.total), h('small', null, `${x.end}${x.ticks ? `, after ${about(x.ticks)}` : ''}`), x.loop ? null : outcomeEl(after(x), ev)); }),
       r.cut ? h('p.hint', null, `Only the first ${r.list.length} are listed.`) : null];
   }
   /* ---- json ---- */

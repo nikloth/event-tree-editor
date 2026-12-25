@@ -18,6 +18,18 @@ const Core = (() => {
     set_flag: { label: 'Set flag (remember this)', f: { flag: 'flag' }, def: { flag: '' } },
     clear_flag: { label: 'Remove flag', f: { flag: 'flag' }, def: { flag: '' } },
     notify: { label: 'Send short message', f: { text: 'text' }, def: { text: '' } },
+    // From here on: seen in the game's own event files, not in the public guide.
+    add_modifier: { label: 'Lasting bonus every month', f: { modifier: 'str', value: 'num' }, def: { modifier: 'ScienceIncomeMonthly', value: 2 }, seen: 1 },
+    add_rare_resource: { label: 'Give rare resource', f: { resource: 'str', amount: 'num' }, def: { resource: 'DarkMatter', amount: 50 }, seen: 1 },
+    gain_standing: { label: 'Other empires like you more', f: { opinion: 'str', value: 'num', duration_ticks: 'time' }, def: { opinion: 'GiftReceived', value: 20, duration_ticks: 7200 }, seen: 1 },
+    add_site_marker: { label: 'Leave a marker at the place', f: { marker: 'flag', text: 'text' }, fixed: { on: 'site' }, def: { on: 'site', marker: '', text: '' }, seen: 1 },
+  };
+  /* Values the game's own events use. Others may exist, so a new one is a warning, not an error. */
+  const VALUES = {
+    modifier: { ScienceIncomeMonthly: 'Science each month', InfluenceIncomeMonthly: 'Influence each month', HappinessMonthly: 'Happiness each month' },
+    planet_type: { Barren: 'Barren', Ocean: 'Ocean', Arctic: 'Arctic', gas_giant: 'Gas giant' },
+    origin: { LostColony: 'Lost colony', SeededBiogenesis: 'Seeded biogenesis' },
+    opinion: { GiftReceived: 'Gift received' }, resource: { DarkMatter: 'Dark matter' },
   };
   const CONDS = {
     is_ai_controlled: { label: 'Empire is run by the computer', f: {}, def: {} },
@@ -27,26 +39,34 @@ const Core = (() => {
     planet_count_at_least: { label: 'Planets owned at least', f: { count: 'num' }, def: { count: 3 } },
     at_war: { label: 'Empire is at war', f: {}, def: {} },
     approval_at_least: { label: 'Approval is at least', f: { amount: 'num' }, def: { amount: 50 } },
+    planet_type_is: { label: 'Planet type is', f: { planet_type: 'str' }, def: { planet_type: 'Barren' }, seen: 1 },
+    flags_at_least: { label: 'Empire has several of these flags', f: { count: 'num', flags: 'flags' }, def: { flags: [], count: 2 }, seen: 1 },
+    has_origin: { label: 'Empire has origin', f: { origin: 'str' }, def: { origin: 'LostColony' }, seen: 1 },
   };
   const SCOPES = {
     faction: 'Every month, for each empire',
     planet: "Every month, for each of an empire's planets",
     colony_founded: 'When an empire founds a colony',
     first_contact: 'When an empire meets another',
+    survey: 'When a science ship surveys a planet',
   };
-  const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending' };
+  const KINDS = { choice: 'Decision', action: 'Message', wait: 'Wait', end: 'Ending', research: 'Science ship', branch: 'Chance' };
+  const REPEATS = { once_per_empire: 'Once per empire', repeatable: 'Can happen again', once_per_site: 'Once per planet' };
   const KNOWN = {
-    event: ['schema_version', 'id', 'start', 'entry', 'chain', 'steps'],
-    entry: ['scope', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
+    event: ['schema_version', 'id', 'start', 'entry', 'chain', 'variables', 'targets', 'steps'],
+    entry: ['scope', 'site', 'unmarked', 'chance', 'repeat', 'cooldown_ticks', 'trigger'],
     chain: ['id', 'title', 'chapters', 'labels', 'hints'],
     choice: ['id', 'text', 'preview', 'costs', 'effects', 'next'],
-    step: ['kind', 'chapter', 'title', 'text', 'ticks', 'fallback', 'choices', 'next'],
+    step: ['kind', 'chapter', 'tone', 'title', 'text', 'ticks', 'months_from', 'weighted', 'fallback', 'choices', 'branches', 'effects', 'next', 'abandon'],
+    branch: ['id', 'weight', 'condition', 'next'],
   };
   const STEP_BY_KIND = {
-    choice: ['kind', 'chapter', 'title', 'text', 'fallback', 'choices'],
-    action: ['kind', 'chapter', 'title', 'text', 'next'],
+    choice: ['kind', 'chapter', 'title', 'text', 'fallback', 'choices', 'effects'],
+    action: ['kind', 'chapter', 'tone', 'title', 'text', 'effects', 'next'],
     wait: ['kind', 'chapter', 'title', 'text', 'ticks', 'next'],
-    end: ['kind', 'chapter', 'title', 'text'],
+    end: ['kind', 'chapter', 'tone', 'title', 'text', 'effects'],
+    research: ['kind', 'chapter', 'title', 'text', 'months_from', 'next', 'abandon'],
+    branch: ['kind', 'chapter', 'weighted', 'fallback', 'branches'],
   };
 
   function slug(s, fallback = 'item') {
@@ -83,7 +103,7 @@ const Core = (() => {
     return top && n[top] * 2 >= p.events.length ? top : null;
   }
   const hasCode = (p, id) => { const c = codedPrefix(p); return !!c && String(id).startsWith(c + '_'); };
-  const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); Object.values(o).forEach(x => flagUses(x, cb)); } };
+  const flagUses = (o, cb) => { if (Array.isArray(o)) o.forEach(x => flagUses(x, cb)); else if (isObj(o)) { if (/^(set|clear|has)_flag$/.test(o.type) && typeof o.flag === 'string' && o.flag) cb(o); if (o.type === 'flags_at_least' && Array.isArray(o.flags)) o.flags.forEach((f, i) => cb({ type: 'has_flag', get flag() { return o.flags[i]; }, set flag(v) { o.flags[i] = v; } })); Object.values(o).forEach(x => flagUses(x, cb)); } };
   /* Which ids would change so that all start with `to`. Flags that nothing here sets belong to the game or another mod and stay, unless they carry this mod's code. */
   function planPrefix(p, to) {
     const code = codedPrefix(p), froms = [...new Set([code, p.prefix].filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -139,9 +159,12 @@ const Core = (() => {
     need(isObj(ev), 'an event must be an object');
     need(isObj(ev.steps), '"steps" is missing or is not an object');
     if (has(ev, 'entry')) { need(isObj(ev.entry), 'entry must be an object'); if (has(ev.entry, 'trigger')) trig(ev.entry.trigger); }
+    for (const k of ['variables', 'targets']) if (has(ev, k)) need(isObj(ev[k]), `${k} must be an object`);
     if (has(ev, 'chain')) need(isObj(ev.chain), 'chain must be an object');
     for (const [n, s] of Object.entries(ev.steps)) {
       need(isObj(s), `step ${n} must be an object`);
+      if (has(s, 'effects')) objs(s.effects, `${n}.effects`);
+      if (has(s, 'branches')) { objs(s.branches, `${n}.branches`); s.branches.forEach(b => has(b, 'condition') && trig(b.condition)); }
       if (has(s, 'choices')) {
         objs(s.choices, `${n}.choices`);
         for (const c of s.choices) for (const k of ['costs', 'effects']) if (has(c, k)) objs(c[k], `${n}.${k}`);
@@ -151,11 +174,11 @@ const Core = (() => {
   }
 
   /* ---- walking the story ---- */
-  // Finds every "next" of a step, also inside fields this tool does not know.
+  // Finds every link of a step, also inside fields this tool does not know. The callback gets the target, the object and the field.
   function visitNext(node, cb) {
     if (Array.isArray(node)) node.forEach(n => visitNext(n, cb));
     else if (isObj(node)) for (const k of Object.keys(node)) {
-      if (k === 'next' && typeof node[k] === 'string') { if (node[k]) cb(node[k], node); }
+      if ((k === 'next' || k === 'abandon' || (k === 'fallback' && node.kind === 'branch')) && typeof node[k] === 'string') { if (node[k]) cb(node[k], node, k); }
       else visitNext(node[k], cb);
     }
   }
@@ -167,7 +190,7 @@ const Core = (() => {
   }
   function renameStep(ev, from, to) {
     const steps = {};
-    for (const [k, v] of Object.entries(ev.steps)) { visitNext(v, (n, o) => { if (n === from) o.next = to; }); steps[k === from ? to : k] = v; }
+    for (const [k, v] of Object.entries(ev.steps)) { visitNext(v, (n, o, f) => { if (n === from) o[f] = to; }); steps[k === from ? to : k] = v; }
     ev.steps = steps;
     if (ev.start === from) ev.start = to;
   }
@@ -186,24 +209,29 @@ const Core = (() => {
     const f = new Set();
     events.forEach(({ data }) => {
       eachEffect(data, e => e.flag && f.add(e.flag));
-      walkTrigger(data.entry?.trigger, t => t.flag && f.add(t.flag));
+      walkTrigger(data.entry?.trigger, t => { if (t.flag) f.add(t.flag); if (Array.isArray(t.flags)) t.flags.forEach(x => f.add(x)); });
     });
     return [...f].sort();
   }
   const chapterOf = ev => ev.steps[ev.start]?.chapter || 1;
   /* ---- links: an answer sets a flag, and a later event needs that flag to start ---- */
   function needs(ev) { const f = new Set(); walkTrigger(ev.entry?.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && t.flag) f.add(t.flag); }); return [...f]; }
+  /* Flags of which the event needs a number, such as three of four. */
+  const counted = ev => { const r = []; walkTrigger(ev.entry?.trigger, (t, neg) => { if (t.type === 'flags_at_least' && !neg && Array.isArray(t.flags)) r.push(t); }); return r; };
+  const wants = ev => [...new Set([...needs(ev), ...counted(ev).flatMap(t => t.flags)])];
   const sets = c => (c.effects || []).filter(e => e.type === 'set_flag' && e.flag).map(e => e.flag);
   const answersOf = events => events.flatMap(e => Object.entries(e.data.steps).flatMap(([step, s]) => (s.choices || []).map((c, i) => ({ uid: e.uid, ev: e.data, step, i, c }))));
+  // A step can set flags too, such as an ending. It is listed like an answer, without a number.
+  const settersOf = events => [...answersOf(events), ...events.flatMap(e => Object.entries(e.data.steps).filter(([, s]) => (s.effects || []).some(x => x.type === 'set_flag')).map(([step, s]) => ({ uid: e.uid, ev: e.data, step, i: null, c: s })))];
   /* Answers that start this event. */
-  function linksInto(events, target) { const n = needs(target.data); return answersOf(events.filter(e => e !== target)).filter(a => sets(a.c).some(f => n.includes(f))); }
+  function linksInto(events, target) { const n = wants(target.data); return settersOf(events.filter(e => e !== target)).filter(a => sets(a.c).some(f => n.includes(f))); }
   /* Events that this answer starts. */
-  const linksFrom = (events, uid, c) => { const f = sets(c); return events.filter(e => e.uid !== uid && needs(e.data).some(x => f.includes(x))); };
+  const linksFrom = (events, uid, c) => { const f = sets(c); return events.filter(e => e.uid !== uid && wants(e.data).some(x => f.includes(x))); };
   const swapFlag = (ev, from, to) => walkTrigger(ev.entry.trigger, (t, neg) => { if (t.type === 'has_flag' && !neg && t.flag === from) t.flag = to; });
   function link(events, a, target) {
     if (linksFrom(events, a.uid, a.c).includes(target)) return;
-    const n = needs(target.data), base = slug(`${a.ev.id}_${a.c.id}`), put = f => { (a.c.effects = a.c.effects || []).push({ type: 'set_flag', flag: f }); };
-    const others = f => events.some(e => e !== target && needs(e.data).includes(f)), setters = f => answersOf(events).filter(x => sets(x.c).includes(f));
+    const n = needs(target.data), base = slug(`${a.ev.id}_${a.c.id || a.step || 'done'}`), put = f => { (a.c.effects = a.c.effects || []).push({ type: 'set_flag', flag: f }); };
+    const others = f => events.some(e => e !== target && wants(e.data).includes(f)), setters = f => settersOf(events).filter(x => sets(x.c).includes(f));
     if (n.length) {
       // The event waits for a flag already, so this answer becomes one more way to get it.
       let f = n[0];
@@ -217,14 +245,56 @@ const Core = (() => {
     en.trigger = !t ? cond : t.type === 'all' ? { ...t, children: [cond, ...(t.children || [])] } : { type: 'all', children: [cond, t] };
   }
   function unlink(events, a, target) {
-    for (const f of needs(target.data).filter(x => sets(a.c).includes(x))) {
+    for (const f of wants(target.data).filter(x => sets(a.c).includes(x))) {
       const drop = () => { a.c.effects = a.c.effects.filter(e => !(e.type === 'set_flag' && e.flag === f)); if (!a.c.effects.length) delete a.c.effects; };
-      if (!events.some(e => e !== target && needs(e.data).includes(f))) { drop(); continue; }
+      if (!events.some(e => e !== target && wants(e.data).includes(f))) { drop(); continue; }
+      if (!needs(target.data).includes(f)) { counted(target.data).forEach(t => { t.flags = t.flags.filter(x => x !== f); }); continue; }
       // Another event still uses this flag: give the target its own, set by the remaining answers.
       const nf = unique(slug(target.data.id + '_start'), allFlags(events));
-      answersOf(events).filter(x => x.c !== a.c && sets(x.c).includes(f)).forEach(x => x.c.effects.push({ type: 'set_flag', flag: nf }));
+      settersOf(events).filter(x => x.c !== a.c && sets(x.c).includes(f)).forEach(x => x.c.effects.push({ type: 'set_flag', flag: nf }));
       swapFlag(target.data, f, nf);
     }
+  }
+
+  /* ---- how long a science ship works: a variable that the first step rolls ---- */
+  const rollsOf = ev => Object.values(ev.steps).flatMap(s => (s.effects || []).filter(e => e.type === 'roll_variable'));
+  const monthsOf = (ev, s) => rollsOf(ev).find(e => e.variable === s.months_from) || null;
+  const usesVar = (ev, v, but) => Object.values(ev.steps).some(s => s !== but && s.months_from === v);
+  function setMonths(ev, n, min, max) {
+    const s = ev.steps[n]; let roll = s.months_from && !usesVar(ev, s.months_from, s) ? monthsOf(ev, s) : null;
+    if (!roll) {
+      ev.variables = ev.variables || {}; s.months_from = unique(slug(n), Object.keys(ev.variables)); ev.variables[s.months_from] = 0;
+      const first = ev.steps[ev.start] || s; roll = { type: 'roll_variable', variable: s.months_from }; (first.effects = first.effects || []).push(roll);
+    }
+    roll.min = min; roll.max = max;
+  }
+  /* Removes the variables of a step that is gone. Only ones it used itself, and that nothing else mentions. */
+  function dropMonths(ev, v) {
+    if (!v) return;
+    const rest = clone(ev); Object.values(rest.steps).forEach(s => { if (s.effects) s.effects = s.effects.filter(e => !(e.type === 'roll_variable' && e.variable === v)); }); delete rest.variables;
+    if (JSON.stringify(rest).includes(JSON.stringify(v))) return;
+    Object.values(ev.steps).forEach(s => { if (!s.effects) return; s.effects = s.effects.filter(e => !(e.type === 'roll_variable' && e.variable === v)); if (!s.effects.length) delete s.effects; });
+    if (ev.variables) { delete ev.variables[v]; if (!Object.keys(ev.variables).length) delete ev.variables; }
+  }
+  /* The rolls belong in the first step, so they move along when another step becomes the first. */
+  function setStart(ev, n) {
+    const old = ev.steps[ev.start], next = ev.steps[n], isRoll = e => e.type === 'roll_variable', rolls = (old?.effects || []).filter(isRoll);
+    if (old && old !== next && rolls.length) { old.effects = old.effects.filter(e => !isRoll(e)); if (!old.effects.length) delete old.effects; next.effects = [...rolls, ...(next.effects || [])]; }
+    if (old && old.chapter && !next.chapter) { next.chapter = old.chapter; delete old.chapter; }
+    ev.start = n;
+  }
+  /* Where the event happens. A survey names its planet by itself, a monthly event needs a place. */
+  const PLACE = '{"site":{"required":true}}';
+  const hasPlace = ev => ev.entry?.scope === 'survey' || !!ev.entry?.site;
+  function fixPlace(ev) {
+    if (hasPlace(ev)) { ev.targets = ev.targets || {}; ev.targets.site = ev.targets.site || { required: true }; }
+    else if (JSON.stringify(ev.targets) === PLACE) delete ev.targets;
+  }
+  function setScope(ev, v) {
+    const en = ev.entry; en.scope = v;
+    if (v === 'survey') { en.repeat = 'once_per_site'; en.unmarked = true; delete en.cooldown_ticks; delete en.site; }
+    else { delete en.unmarked; if (en.repeat === 'once_per_site') delete en.repeat; if (v !== 'faction') delete en.site; }
+    fixPlace(ev);
   }
 
   /* All chapters an event tells: the one it opens in, and any a later step moves on to. */
@@ -247,6 +317,10 @@ const Core = (() => {
       case 'set_flag': return '⚑ set flag';
       case 'clear_flag': return '⚐ clear flag';
       case 'notify': return '✉ message';
+      case 'add_modifier': return `+${e.value ?? '?'} ${VALUES.modifier[e.modifier] || e.modifier}`;
+      case 'add_rare_resource': return `+${a} ${VALUES.resource[e.resource] || e.resource}`;
+      case 'gain_standing': return `Standing +${e.value ?? '?'}`;
+      case 'add_site_marker': return 'Map marker';
       default: return e.type || '?';
     }
   }
@@ -261,6 +335,11 @@ const Core = (() => {
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
       if (m) out.push(`${m[2][0].toUpperCase() + m[2].slice(1)} ${m[1] === 'increase' ? 'rises' : 'falls'} by ${e.amount}.`);
     }
+    for (const e of fx) {
+      if (e.type === 'add_modifier') out.push(`Gain ${e.value} ${VALUES.modifier[e.modifier] || e.modifier}.`);
+      if (e.type === 'add_rare_resource') out.push(`Gain ${e.amount} ${VALUES.resource[e.resource] || e.resource}.`);
+      if (e.type === 'gain_standing') out.push('Other empires think better of you.');
+    }
     if (fx.some(e => e.type === 'set_flag')) out.push('This may be remembered.');
     return out.join(' ') || 'Nothing happens.';
   }
@@ -269,6 +348,9 @@ const Core = (() => {
     (choice.costs || []).forEach(c => add(c.resource, -c.amount));
     (choice.effects || []).forEach(e => {
       if (e.type === 'add_resource') add(e.resource, e.amount);
+      if (e.type === 'add_modifier') add(VALUES.modifier[e.modifier] || e.modifier, e.value);
+      if (e.type === 'add_rare_resource') add(VALUES.resource[e.resource] || e.resource, e.amount);
+      if (e.type === 'gain_standing') add('Standing', e.value);
       const m = /^(increase|decrease)_(approval|stability)$/.exec(e.type);
       if (m) add(m[2] === 'approval' ? 'Approval' : 'Stability', m[1] === 'increase' ? e.amount : -e.amount);
       if (e.type === 'set_flag') total['⚑ ' + e.flag] = true;
@@ -276,6 +358,20 @@ const Core = (() => {
     });
     return total;
   }
+  /* The ways on from a step that is not a decision, with words for each. */
+  function waysOf(ev, s) {
+    if (s.kind === 'research') return [[s.next, 'The work is done'], [s.abandon, 'The ship leaves early']].filter(([n]) => n);
+    if (s.kind === 'branch') {
+      const bs = (s.branches || []).filter(b => b.next), sum = bs.reduce((n, b) => n + (Number(b.weight) || 0), 0), out = bs.map(b => [b.next, s.weighted ? `${Math.round((Number(b.weight) || 0) / (sum || 1) * 100)}% chance` : 'If ' + condText(b.condition)]);
+      if (s.fallback && !(s.weighted && bs.some(b => b.next === s.fallback))) out.push([s.fallback, 'Otherwise']);
+      return out;
+    }
+    return [...new Set(nextsOf(s))].map(n => [n, '']);
+  }
+  const condText = t => !isObj(t) ? '?' : t.type === 'negate' ? 'not: ' + condText(t.children?.[0]) : ['all', 'any'].includes(t.type) ? (t.children || []).map(condText).join(t.type === 'all' ? ' and ' : ' or ')
+    : [(CONDS[t.type]?.label || t.type || '?').replace(/^./, x => x.toLowerCase()), ...Object.keys(CONDS[t.type]?.f || {}).map(k => k === 'tick' ? time(t[k]) : VALUES[k]?.[t[k]] || [].concat(t[k] ?? '?').join(', '))].join(' ');
+  /* What passes in a step. A science ship takes the middle of its shortest and longest time. */
+  const ticksOf = (ev, s) => { if (s.kind === 'wait') return Number(s.ticks) || 0; const m = s.kind === 'research' && monthsOf(ev, s); return m ? (Number(m.min) + Number(m.max)) / 2 * MONTH || 0 : 0; };
   /* Every way through one event. Path keys match the tree's node keys. */
   function routes(ev, max = 200) {
     const out = []; let cut = false;
@@ -285,7 +381,7 @@ const Core = (() => {
       if (!has(ev.steps, name)) return finish('Broken link: ' + name);
       const s = ev.steps[name], here = [...path, 's:' + name];
       if (seen.includes(name)) { finish('Loops back to ' + (s.title || name), here); out[out.length - 1].loop = true; return; }
-      const seen2 = [...seen, name];
+      const seen2 = [...seen, name]; total = tally({ ...total }, s);
       if (s.kind === 'choice') {
         (s.choices || []).forEach((c, i) => {
           const p = [...here, `c:${name}:${i}`], k = [...picks, c.text || c.id], t = tally({ ...total }, c);
@@ -294,8 +390,8 @@ const Core = (() => {
           else finish('Ends after the answer', p, k, t);
         });
       } else {
-        const n = [...new Set(nextsOf(s))], t = ticks + (s.kind === 'wait' ? Number(s.ticks) || 0 : 0);
-        if (n.length) n.forEach(x => go(x, here, picks, total, t, seen2));
+        const n = waysOf(ev, s), t = ticks + ticksOf(ev, s), early = x => s.kind === 'research' && x === s.abandon && x !== s.next;
+        if (n.length) n.forEach(([x, w]) => go(x, here, w && n.length > 1 && !(s.kind === 'research' && x === s.next) ? [...picks, w] : picks, total, early(x) ? ticks : t, seen2));
         else { ticks = t; finish(s.title || name, here); }
       }
     })(ev.start, [], [], {}, 0, []);
@@ -311,6 +407,7 @@ const Core = (() => {
         case 'any': return kids.includes(true) ? true : kids.includes(null) ? null : false;
         case 'negate': return kids[0] == null ? null : !kids[0];
         case 'has_flag': return flags.has(t.flag) ? true : canSet.has(t.flag) ? false : null;
+        case 'flags_at_least': { const l = t.flags || [], yes = l.filter(f => flags.has(f)).length, may = l.filter(f => !flags.has(f) && !canSet.has(f)).length; return yes >= t.count ? true : yes + may < t.count ? false : null; }
         case 'is_ai_controlled': return false;
         default: return null;
       }
@@ -322,9 +419,10 @@ const Core = (() => {
   /* The flags an empire has after taking this path through an event. */
   function flagsAfter(ev, path, flags) {
     const f = new Set(flags);
-    for (const k of path) if (k.startsWith('c:')) {
+    const run = l => (l || []).forEach(e => { if (e.type === 'set_flag') f.add(e.flag); if (e.type === 'clear_flag') f.delete(e.flag); });
+    for (const k of path) if (k.startsWith('s:')) run(ev.steps[k.slice(2)]?.effects); else if (k.startsWith('c:')) {
       const at = k.lastIndexOf(':'), c = ev.steps[k.slice(2, at)].choices[+k.slice(at + 1)];
-      (c.effects || []).forEach(e => { if (e.type === 'set_flag') f.add(e.flag); if (e.type === 'clear_flag') f.delete(e.flag); });
+      run(c.effects);
     }
     return f;
   }
@@ -342,7 +440,7 @@ const Core = (() => {
     for (const x of chain) {
       const own = states.get(x);
       // The first chapter, or an event that can start without the earlier ones.
-      if (!own.size && (lost || chapterOf(x.data) === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(needs(x.data)); own.set(stateKey(f), f); }
+      if (!own.size && (lost || chapterOf(x.data) === first || canStart(x.data, new Set(), known) !== false)) { const f = new Set(wants(x.data)); own.set(stateKey(f), f); }
       if (x === e) { if (!own.size) return incoming(events, e, true); break; } // nothing leads here: show what would happen if something did
       const later = chain.filter(y => chapterOf(y.data) > lastChapter(x.data)); if (!later.length) continue;
       const done = new Set(), ends = routes(x.data, 500).list.filter(q => !q.loop);
@@ -350,7 +448,7 @@ const Core = (() => {
         const f = flagsAfter(x.data, q.path, f0), k = stateKey(f); if (done.has(k)) continue; done.add(k);
         for (const y of later) {
           const can = canStart(y.data, f, known), m = states.get(y); if (can === false || m.size >= 100) continue;
-          const g = can === null ? withFlags(f, needs(y.data).filter(n => !known.has(n))) : f; m.set(stateKey(g), g);
+          const g = can === null ? withFlags(f, wants(y.data).filter(n => !known.has(n))) : f; m.set(stateKey(g), g);
         }
       }
     }
@@ -363,10 +461,10 @@ const Core = (() => {
     for (const s of states) {
       const f = flagsAfter(ev, path, s); let sure = false;
       for (const x of events) {
-        if (x === e || !(needs(x.data).some(n => mine.has(n)) || (chain.includes(x) && chapterOf(x.data) > ch))) continue;
+        if (x === e || !(wants(x.data).some(n => mine.has(n)) || (chain.includes(x) && chapterOf(x.data) > ch))) continue;
         const can = canStart(x.data, f, known); if (can === false) continue;
         // Other start rules, such as war or a planet count, decide when it starts. Only an unknown flag makes it unsure.
-        o.next.add(x); o.goes = true; if (needs(x.data).every(n => f.has(n))) sure = true;
+        o.next.add(x); o.goes = true; if (needs(x.data).every(n => f.has(n)) && counted(x.data).every(t => t.flags.filter(n => f.has(n)).length >= t.count)) sure = true;
       }
       if (!sure) o.ends = true;
     }
@@ -378,7 +476,7 @@ const Core = (() => {
     const map = {}, states = incoming(events, e), done = new Set();
     for (const x of routes(e.data, 500).list) {
       if (x.loop || !x.path.length) continue;
-      const key = x.path[x.path.length - 1], same = key + '|' + x.path.filter(k => k.startsWith('c:')).join(); if (done.has(same)) continue; done.add(same);
+      const key = x.path[x.path.length - 1], same = key + '|' + x.path.filter(k => k.startsWith('c:') || e.data.steps[k.slice(2)]?.effects).join(); if (done.has(same)) continue; done.add(same);
       const o = map[key] = map[key] || { next: new Set(), ends: false, goes: false }, f = follows(events, e, x.path, states);
       o.goes = o.goes || f.goes; o.ends = o.ends || f.ends; f.next.forEach(n => o.next.add(n));
     }
@@ -396,7 +494,8 @@ const Core = (() => {
     const ev = clone(src);
     const drop = (o, ks) => ks.forEach(k => { if (o[k] === '' || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; });
     for (const n of Object.keys(ev.steps)) {
-      const s = ev.steps[n]; drop(s, ['title', 'text', 'next']);
+      const s = ev.steps[n]; drop(s, ['title', 'text', 'next', 'abandon', 'effects']);
+      if (s.branches) s.branches = s.branches.map(b => ordered(b, KNOWN.branch));
       if (s.choices) s.choices = s.choices.map(c => { drop(c, ['preview', 'next', 'costs', 'effects']); return ordered(c, KNOWN.choice); });
       ev.steps[n] = ordered(s, KNOWN.step);
     }
@@ -485,7 +584,7 @@ const Core = (() => {
       for (const k of Object.keys(o)) if (!known.includes(k)) {
         const c = known.find(x => x === k.toLowerCase());
         if (c) err(`${what}: "${k}" must be written "${c}".`, at);
-        else warn(`${what}: field "${k}" is not in the public guide. The game stops on fields it does not know.`, at);
+        else warn(`${what}: this tool does not know the field "${k}". The game stops on fields it does not know.`, at);
       }
     };
     const nulls = (v, at, path = '') => {
@@ -494,12 +593,14 @@ const Core = (() => {
     };
     const params = (o, defs, what, at) => {
       const d = has(defs, o.type) ? defs[o.type] : null;
-      if (!d) return o.type ? warn(`${what}: "${o.type}" is not in the public guide. Test it in the game.`, at) : err(`${what} has no type.`, at);
-      fields(o, ['type', ...Object.keys(d.f)], what, at);
+      if (!d) return o.type ? warn(`${what}: this tool does not know "${o.type}". Test it in the game.`, at) : err(`${what} has no type.`, at);
+      fields(o, ['type', ...Object.keys(d.f), ...Object.keys(d.fixed || {})], what, at); if (d.seen) seenUse.add(at.uid);
       for (const [k, t] of Object.entries(d.f)) {
         if (t === 'res' && !RES.includes(o[k])) err(`${what}: "${o[k] ?? ''}" is not a resource.`, at);
         if ((t === 'num' || t === 'time') && !posInt(o[k])) err(`${what}: ${k} must be a whole number above 0.`, at);
-        if (t === 'flag') idOk(o[k], `${what}: the flag`, at);
+        if (t === 'flag') idOk(o[k], `${what}: the ${k}`, at);
+        if (t === 'flags') { if (!Array.isArray(o[k]) || !o[k].length) err(`${what}: add the flags to count.`, at); else { o[k].forEach(x => idOk(x, `${what}: the flag`, at)); if (o.count > o[k].length) err(`${what}: it asks for ${o.count} flags but lists only ${o[k].length}.`, at); } }
+        if (t === 'str') { if (!o[k]) err(`${what}: ${k.replace('_', ' ')} is missing.`, at); else if (!has(VALUES[k], o[k])) warn(`${what}: "${o[k]}" is not a ${k.replace('_', ' ')} this tool has seen in the game. Check the spelling, capital letters too.`, at); }
         if (t === 'text' && !o[k]) err(`${what}: write a text.`, at);
       }
     };
@@ -515,7 +616,7 @@ const Core = (() => {
     if (!p.events.length) warn('The mod has no events yet.', mod);
     if (!p.preview) add('info', 'No preview.png yet. You only need one to publish.', mod);
 
-    const setFlags = new Set(); p.events.forEach(e => eachEffect(e.data, x => x.type === 'set_flag' && setFlags.add(x.flag)));
+    const seenUse = new Set(), setFlags = new Set(); p.events.forEach(e => eachEffect(e.data, x => x.type === 'set_flag' && setFlags.add(x.flag)));
     const chains = {}, ids = {};
     for (const { uid, data: ev } of p.events) {
       const at = { uid, entry: true };
@@ -530,7 +631,12 @@ const Core = (() => {
         fields(en, KNOWN.entry, 'Start rules', at);
         if (!has(SCOPES, en.scope)) err(`Start rules: unknown scope "${en.scope ?? ''}".`, at);
         if (has(en, 'chance') && !(posInt(en.chance) && en.chance <= 1000)) err('Chance must be between 0.1% and 100%.', at);
-        if (has(en, 'repeat') && !['once_per_empire', 'repeatable'].includes(en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
+        if (has(en, 'repeat') && !has(REPEATS, en.repeat)) err(`Unknown repeat "${en.repeat}".`, at);
+        if (en.scope === 'survey' || en.site) {
+          seenUse.add(uid);
+          if (!ev.targets?.site) err('The event needs its place under "targets". Choose Checked again to add it.', at);
+        }
+        if (en.repeat === 'once_per_site' && en.scope !== 'survey') err('"Once per planet" is only for events that start with a survey.', at);
         if (en.repeat === 'repeatable' && !posInt(en.cooldown_ticks)) err('A repeatable event needs a cooldown.', at);
         if (en.repeat !== 'repeatable' && has(en, 'cooldown_ticks')) warn('The cooldown is only for repeatable events.', at);
         walkTrigger(en.trigger, (t, neg) => {
@@ -542,6 +648,8 @@ const Core = (() => {
           } else {
             params(t, CONDS, 'Condition', at);
             if (t.type === 'has_flag' && !neg && ID_RE.test(t.flag || '') && !setFlags.has(t.flag)) warn(`No answer sets the flag "${t.flag}", so this event cannot start. Choose an answer under Started by.`, at);
+            if (t.type === 'flags_at_least' && !neg && Array.isArray(t.flags) && t.flags.filter(f => setFlags.has(f)).length < t.count) warn('Too few of these flags are ever set, so this event cannot start.', at);
+            if (t.type === 'planet_type_is' && !['survey', 'planet', 'colony_founded'].includes(en.scope)) warn('A planet type only makes sense for an event that is about a planet.', at);
           }
         });
       }
@@ -553,7 +661,7 @@ const Core = (() => {
         if (chains[c.id] && chains[c.id] !== key) err(`Chain "${c.id}" has different details in another event. They must be the same.`, at);
         chains[c.id] = chains[c.id] || key;
         const ch = chapterOf(ev), from = linksInto(p.events, p.events.find(e => e.uid === uid));
-        if (ch > 1 && !needs(ev).length) warn(`No answer leads to chapter ${ch}, so it can start before the earlier chapters. Choose one under Started by.`, at);
+        if (ch > 1 && !wants(ev).length) warn(`No answer leads to chapter ${ch}, so it can start before the earlier chapters. Choose one under Started by.`, at);
         else if (ch > 1 && from.length && from.every(a => a.ev.chain?.id === c.id && chapterOf(a.ev) >= ch)) warn(`Chapter ${ch} is only started by the same or a later chapter.`, at);
       }
       const names = Object.keys(ev.steps), seen = reachable(ev);
@@ -564,7 +672,7 @@ const Core = (() => {
         idOk(n, 'The step name', sa);
         if (!seen.has(n)) warn('Nothing leads to this step, so the player never sees it.', sa);
         const kind = has(KINDS, s.kind) ? s.kind : null;
-        if (!kind) { s.kind ? warn(`Step kind "${s.kind}" is not in the public guide. Test it in the game.`, sa) : err('The step has no kind.', sa); }
+        if (!kind) { s.kind ? warn(`This tool does not know the step kind "${s.kind}". Test it in the game.`, sa) : err('The step has no kind.', sa); }
         else fields(s, STEP_BY_KIND[kind], 'Step', sa);
         visitNext(s, x => { if (!has(ev.steps, x)) err(`"Goes to" points to "${x}", which does not exist.`, sa); });
         if (has(s, 'chapter')) {
@@ -572,10 +680,38 @@ const Core = (() => {
           else if (!ev.chain) err('A chapter needs a chain. Add the event to a chain or clear the chapter.', sa);
           else if (s.chapter > ev.chain.chapters) err(`Chapter ${s.chapter} is higher than the chain's ${ev.chain.chapters} chapters.`, sa);
         }
-        if (en && !['planet', 'colony_founded'].includes(en.scope) && JSON.stringify(s).includes('{planet_name}')) warn('{planet_name} is only documented for events that are checked per planet.', sa);
-        if (kind && kind !== 'wait' && !s.title && !s.text) warn('The step has no title or text.', sa);
+        if (en && !['planet', 'colony_founded', 'survey'].includes(en.scope) && JSON.stringify(s).includes('{planet_name}')) warn('{planet_name} is only documented for events that are checked per planet.', sa);
+        if (en && !hasPlace(ev) && JSON.stringify(s).includes('{system_name}')) warn('{system_name} needs an event with a place, such as one that starts with a survey.', sa);
+        if (kind && kind !== 'wait' && kind !== 'branch' && !s.title && !s.text) warn('The step has no title or text.', sa);
         if ((kind === 'action' || kind === 'wait') && !s.next) err('Choose which step comes next.', sa);
         if (kind === 'wait' && !posInt(s.ticks)) err('Set how long to wait.', sa);
+        if (kind === 'choice' || kind === 'action' || kind === 'end') (s.effects || []).forEach(e => {
+          if (e.type !== 'roll_variable') return e.type === 'remove_resource' ? err('remove_resource is refused in events. Use a cost instead.', sa) : params(e, EFFECTS, 'Effect', sa);
+          fields(e, ['type', 'variable', 'min', 'max'], 'Roll', sa);
+          if (!has(ev.variables || {}, e.variable)) err(`The roll uses "${e.variable}", which is not in the event's variables.`, sa);
+          if (!posInt(e.min) || !posInt(e.max) || e.min > e.max) err('The shortest time must be 1 month or more, and not longer than the longest.', sa);
+        });
+        if (s.effects?.some(e => e.type !== 'roll_variable')) seenUse.add(uid);
+        if (s.effects?.some(e => e.type === 'add_site_marker') || (s.choices || []).some(c => (c.effects || []).some(e => e.type === 'add_site_marker'))) { if (!hasPlace(ev)) err('A marker needs a place. Only events that start with a survey, or have a place, can use it.', sa); }
+        if (kind === 'research') {
+          seenUse.add(uid);
+          if (!s.next) err('Choose which step comes when the work is done.', sa);
+          if (!s.abandon) err('Choose what happens if the ship leaves early.', sa);
+          if (!s.months_from || !has(ev.variables || {}, s.months_from) || !monthsOf(ev, s)) err('Set how many months the ship works.', sa);
+          if (!hasPlace(ev)) err('The science ship needs a place to work. In Start rules, set Checked to “When a science ship surveys a planet”.', sa);
+          if (n === ev.start) warn('Start with a decision or a message. The game rolls the number of months there first.', sa);
+        }
+        if (kind === 'branch') {
+          seenUse.add(uid); const bs = s.branches || [], bid = {};
+          if (!bs.length) err('Add at least one result.', sa);
+          if (!s.fallback) err('Choose where it goes otherwise.', sa);
+          bs.forEach((b, i) => {
+            const w = `Result ${i + 1}`; fields(b, KNOWN.branch, w, sa); idOk(b.id, `${w}: the id`, sa); if (bid[b.id]) err(`Two results use the id "${b.id}".`, sa); bid[b.id] = 1;
+            if (!b.next) err(`${w}: choose where it goes.`, sa);
+            if (s.weighted ? !posInt(b.weight) : has(b, 'weight')) err(s.weighted ? `${w}: the chance must be a whole number above 0.` : `${w}: a chance only works when results go by chance.`, sa);
+            if (!s.weighted) { if (!b.condition) err(`${w}: choose a condition.`, sa); else walkTrigger(b.condition, t => { if (!['all', 'any', 'negate'].includes(t.type)) params(t, CONDS, w, sa); }); }
+          });
+        }
         if (kind === 'choice') {
           const cs = s.choices || [], cids = {};
           if (!cs.length) err('A decision needs at least one answer.', sa);
@@ -600,11 +736,12 @@ const Core = (() => {
         }
       }
     }
+    seenUse.forEach(uid => add('info', "Uses parts taken from the game's own events. The public guide does not explain them, so test this event in the game.", { uid, entry: true }));
     const rank = { error: 0, warn: 1, info: 2 };
     return out.sort((a, b) => rank[a.lvl] - rank[b.lvl]);
   }
 
-  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, SCOPES, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
-    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, answersOf, linksInto, linksFrom, link, unlink,
+  return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
+    visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
     ordered, cleanEvent, testVersion, pretty, modFiles, zip, unzip, validate };
 })();

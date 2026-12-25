@@ -41,29 +41,27 @@ const Examples = (() => {
       }],
     },
     {
-      key: 'expedition', name: 'Science expedition', about: 'Send a full team, send a small crew or stay home. How you prepare decides what comes back.',
-      shows: 'Two waits that lead to different results, a big reward for an early cost, and a risk that is told before the player picks it.',
+      key: 'expedition', name: 'Science expedition', about: 'A science ship finds something on a survey, stays to work on it, and chance decides how it ends.',
+      shows: 'A start by survey, work for a science ship, a result that depends on chance, and endings that give something. These parts come from the game itself, not from the public guide.',
       events: [{
         schema_version: 1, id: 'example_buried_archive', start: 'signal',
-        entry: { scope: 'faction', chance: 50, trigger: { type: 'all', children: [human, { type: 'tick_at_least', tick: 360 }] } },
+        entry: { scope: 'survey', unmarked: true, repeat: 'once_per_site', chance: 250, trigger: { type: 'planet_type_is', planet_type: 'Barren' } },
+        variables: { digging: 0, opening: 0 }, targets: { site: { required: true } },
         steps: {
-          signal: { kind: 'choice', title: 'Signal Under the Ice', text: 'A research vessel of {faction_name} has picked up a signal from beneath the ice of a dead moon. It repeats every eleven hours, and it is not natural.', fallback: 'ignore', choices: [
-            { id: 'full_team', text: 'Send a full team with survey drones', preview: 'Costs 200 Energy. They return in half a year, well prepared.', costs: cost('Energy', 200), next: 'full_away' },
-            { id: 'small_crew', text: 'Send the small crew we have', preview: 'Free, but risky. They return in three months.', next: 'small_away' },
-            { id: 'ignore', text: 'Log it and move on', preview: 'Nothing happens.', next: 'logged' }] },
-          full_away: { kind: 'wait', ticks: 360, title: 'Expedition Under Way', text: 'The drones are mapping the ice.', next: 'archive' },
-          archive: { kind: 'choice', title: 'The Buried Archive', text: 'The drones found a safe way down. Below the ice lies an archive, older than any known empire, with its power still on.', fallback: 'study', choices: [
-            { id: 'study', text: 'Study it where it stands', preview: 'Gain 1000 Science.', effects: [gain('Science', 1000)], next: 'studied' },
-            { id: 'strip', text: 'Bring the hull home', preview: 'Gain 400 Alloy. Approval falls by 5.', effects: [gain('Alloy', 400), { type: 'decrease_approval', amount: 5 }], next: 'stripped' }] },
-          small_away: { kind: 'wait', ticks: 180, title: 'Expedition Under Way', text: 'The crew reports thin ice.', next: 'trapped' },
-          trapped: { kind: 'choice', title: 'Trapped Below', text: 'Without drones, the crew did not see the crack in time. The ice has closed above them, and they have air for a few weeks.', fallback: 'abandon', choices: [
-            { id: 'rescue', text: 'Launch a rescue', preview: 'Costs 300 Energy. Gain 300 Science from their notes.', costs: cost('Energy', 300), effects: [gain('Science', 300)], next: 'rescued' },
-            { id: 'abandon', text: 'It is too dangerous', preview: 'Approval falls by 15.', effects: [{ type: 'decrease_approval', amount: 15 }], next: 'lost' }] },
-          studied: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.' },
-          stripped: { kind: 'end', title: 'Silence on the Moon', text: 'The hull is stronger than anything our yards can make. The signal has stopped.' },
-          rescued: { kind: 'end', title: 'Everyone Home', text: 'The crew is safe, and their notes describe a door in the ice. Nobody has volunteered to go back yet.' },
-          lost: { kind: 'end', title: 'Eleven Names', text: 'The names of the crew are read aloud in the capital. The signal still repeats, every eleven hours.' },
-          logged: { kind: 'end', title: 'A Line in the Log', text: 'The vessel flies on. The signal becomes one line in a very long report.' },
+          signal: { kind: 'choice', title: 'Signal Under the Dust', text: 'Your science ship has picked up a signal from deep below {planet_name}. It repeats every eleven hours, and it is not natural.', fallback: 'ignore', choices: [
+            { id: 'stay', text: 'Stay and dig', preview: 'Your science ship stays and works here for a few months.', next: 'digging' },
+            { id: 'ignore', text: 'Log it and move on', preview: 'Nothing happens.', next: 'left' }],
+          effects: [{ type: 'roll_variable', variable: 'digging', min: 2, max: 3 }, { type: 'roll_variable', variable: 'opening', min: 3, max: 4 }] },
+          digging: { kind: 'research', title: 'Digging Down', text: 'The drones cut a shaft through the rock. The signal gets louder.', months_from: 'digging', next: 'archive', abandon: 'left' },
+          archive: { kind: 'choice', title: 'The Buried Archive', text: 'At the bottom lies an archive with its power still on. One door is sealed from the inside.', fallback: 'copy', choices: [
+            { id: 'copy', text: 'Copy what we can read', preview: 'Gain 400 Science.', effects: [gain('Science', 400)], next: 'copied' },
+            { id: 'open', text: 'Open the sealed door', preview: 'More months of work. It may pay well or go badly.', next: 'opening' }] },
+          opening: { kind: 'research', title: 'The Sealed Door', text: 'The door was built to be opened slowly. Your crew takes its time.', months_from: 'opening', next: 'behind', abandon: 'left' },
+          behind: { kind: 'branch', weighted: true, fallback: 'lesson', branches: [{ id: 'good', weight: 65, next: 'lesson' }, { id: 'bad', weight: 35, next: 'collapse' }] },
+          lesson: { kind: 'end', title: 'Eleven Hours', text: 'The signal was a lesson, repeated for anyone who would listen. Now somebody has.', effects: [gain('Science', 900), { type: 'increase_approval', amount: 10 }] },
+          collapse: { kind: 'end', title: 'The Shaft Falls In', text: 'The door was holding up the roof. Everyone got out, but the archive did not.', effects: [gain('Science', 100), { type: 'decrease_approval', amount: 15 }] },
+          copied: { kind: 'end', title: 'A Good Day of Work', text: 'The copies fill a library. The door stays shut, and the signal goes on.' },
+          left: { kind: 'end', title: 'A Line in the Log', text: 'The ship flies on. The signal becomes one line in a very long report.' },
         },
       }],
     },
