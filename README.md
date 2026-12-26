@@ -4,7 +4,7 @@
 
 Make [mods for ORION](https://www.loworbitgames.com/modding/) without writing files by hand: events as a branching tree, empires, technologies, crises and the interface. Export a mod the game can load. Everything is optional, so a mod can be a single event or just an empire. This is a fan-made tool, not made or endorsed by LowOrbitGames.
 
-> **This tool is vibe coded.** All of its code was written by an AI, [Claude](https://claude.com/claude-code). It is tested, but it can still have mistakes. If you don't like that, or feel unsure about it, please don't use it.
+> **This tool is vibe coded.** All of its code was written by AI. It is tested, but it can still have mistakes. If you don't like that, or feel unsure about it, please don't use it.
 
 ## Start
 
