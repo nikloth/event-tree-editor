@@ -257,7 +257,9 @@ const Parts = (() => {
     if (d.logo) { const l = d.logo.at !== 'title', size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { ...logoLine(d.logo), ...size } : size); if (l && d.logo.at !== 'none') set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
-    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) }); }
+    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) });
+      // The name of the system stands at the bottom in the middle. Where the alerts reach the middle, also on a smaller screen, it goes above them. They are 82 high.
+      const [a, x, y] = alertsBox(d); if (Whole.barsOf(d).time !== 'top' && a > 5 && y < 120 && (a === 7 || x + o.w > 550)) set('SpeedControls', 'hud_system_banner', { OffsetY: -(y + 82 + 8) }); }
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });

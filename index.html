@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="d7ab10fe81c8">
+<meta name="app-version" content="128403a7bc9e">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#14171b;--panel:#1b1f24;--raise:#262b32;--field:#111417;--line:#343b44;--line2:#4d5763;--text:#e9edf1;--muted:#a6b0bb;--on:#223b55;--main:#2c6cb0;
@@ -1439,6 +1439,10 @@ const Whole = (() => {
       3: 'ClaimMap claim_map_header; DefenseStationInspector selection_panel_header; EmpireComms comms_review_header; FleetCombat combat_header; FleetInspector selection_panel_header; MapLayers overlay_header; SectorCreation sector_creation_header; SectorMapEditor sector_map_header; ShipParts ship_parts_header; StationInspector selection_panel_header; SystemOverview system_header; UnitInspector selection_panel_header', 8: 'ResearchCards research_header; StoryWindow story_window_header' })) for (const w of l.split('; ')) own(...w.split(' '), { PadTop: Number(air), PadRight: Number(air) + 2, PadBottom: Number(air) });
     // These two lie on the map without a window behind them, so what is on the map would show through.
     own('ShipDesigner', 'ship_designer_header ship_designer_left ship_designer_right', { Background: c.back }); own('ShipDesigner', 'ship_designer_footer', { Background: c.pane }); own('Operations', 'ops_header', { Background: c.back });
+    // The name of the system you look at, a black square at the bottom of the map.
+    own('SpeedControls', 'hud_system_plate', { Background: c.pane + 'E6', Round: Math.round(12 * k) });
+    // The text at the upper left of the map: where you are is white and a bit larger, the kind of view before it stays quiet.
+    own('NavigationBar', 'hud_map_strip', { HeightValue: 30 }); own('NavigationBar', 'hud_map_view', { TextColor: c.quiet }); own('NavigationBar', 'hud_map_layers', { TextColor: c.white, FontSize: 2.4286 });
     // These are gray to draw lines between their boxes. With space between the boxes that would be a gray strip.
     own('ResearchCard', 'card_art', { Background: '#00000000' }); // its square corners would cover the round ones of the row
     own('Biosecurity', 'bio_head', { Background: c.pane }); for (const l of 'AssetTradeView window_asset_trade; AssetTradeWindow asset_trade_body; CommerceDeliveriesView commerce_routes_view; CommercePolicyView commerce_policy_view; DiplomacyNegotiation window_diplomacy_negotiation; DiplomacyPeace peace_window; DiplomaticAgreements window_diplomatic_agreement; InternalCommerceView internal_market_view; MarketCharterView window_market_founding; PeacePayments obligation_window; WarSupport window_war_support'.split('; ')) own(...l.split(' '), { Background: c.back });
@@ -1762,7 +1766,9 @@ const Parts = (() => {
     if (d.logo) { const l = d.logo.at !== 'title', size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { ...logoLine(d.logo), ...size } : size); if (l && d.logo.at !== 'none') set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
-    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) }); }
+    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) });
+      // The name of the system stands at the bottom in the middle. Where the alerts reach the middle, also on a smaller screen, it goes above them. They are 82 high.
+      const [a, x, y] = alertsBox(d); if (Whole.barsOf(d).time !== 'top' && a > 5 && y < 120 && (a === 7 || x + o.w > 550)) set('SpeedControls', 'hud_system_banner', { OffsetY: -(y + 82 + 8) }); }
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
@@ -3188,7 +3194,8 @@ const Blueprints = (() => {
       h('div.two', null, lab('Place', pick(o.at, Object.entries(Parts.ALERTS_AT), v => { const [corner, x, y] = Parts.alertsBox(d); setAlerts(d, v === 'own' ? { at: v, corner, x, y } : { at: v }); }, 'p.alerts.at', 'Place of the alerts')), lab('Width (pixels)', h('input.num', { type: 'number', min: 240, max: 900, step: 10, 'data-k': 'p.alerts.w', 'aria-label': 'Width of the alerts', value: o.w, onchange: e => setAlerts(d, { w: Number(e.target.value) || 480 }) }))),
       about ? h('p.hint', { style: 'margin:0 0 8px' }, about) : null, o.at === 'own' ? placeFields([o.corner, o.x, o.y], (corner, x, y) => setAlerts(d, { corner, x, y }), 'p.alerts.', 'Alerts') : null,
       h('div.lbl', null, 'Background'), swatch(o.bg, 'Background of the alerts', 'p.alerts.bg', v => setAlerts(d, { bg: v || undefined }), LOOK.Background),
-      h('div.row', { style: 'margin:10px 0 0' }, h('button', { 'data-k': 'p.alerts.more', onclick: () => { goWin('TransmissionHud'); } }, 'Change its parts…'))];
+      h('div.row', { style: 'margin:10px 0 0' }, h('button', { 'data-k': 'p.alerts.more', onclick: () => { goWin('TransmissionHud'); } }, 'Change its parts…')),
+      h('label.opt', { style: 'margin:12px 0 0' }, h('input', { type: 'checkbox', 'data-k': 'p.nosystem', checked: !!d.win?.SpeedControls?.hud_system_banner?.Remove, onchange: e => edit(() => { const w = d.win = d.win || {}, s = w.SpeedControls = w.SpeedControls || {}; if (e.target.checked) s.hud_system_banner = { Remove: true }; else { delete s.hud_system_banner; if (!Object.keys(s).length) delete w.SpeedControls; } }) }), h('span', null, 'Hide the system name at the bottom', h('small', null, 'It shows when you look at one system, and is also in the upper left corner.')))];
   }
   const lookParts = d => [d.accent || d.menuText || d.scroll || d.font || d.font2 || d.round || d.shape === 'square' || Object.values(d.styles || {}).some(v => Object.keys(v).length) ? 'Look' : '', d.first || d.order || d.hide?.length || d.badge || d.fx || d.bare || d.nofade || d.logo || d.texts || (d.win?.MainMenu && !P.wins?.MainMenu) ? 'Main menu' : '', d.panel || d.alerts || iconsOf(d).length ? 'Map' : '', d.panels?.length ? 'Panels' : '', Object.keys(d.win || {}).some(w => P.wins?.[w] || w !== 'MainMenu') ? 'Windows' : ''].filter(Boolean);
   function partRows(item, badge) {
