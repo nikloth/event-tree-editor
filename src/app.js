@@ -56,7 +56,7 @@
   const dropMany = () => { many = new Set(); manyEv = new Set(); };
   const validate = p => [...C.validate(p), ...Parts.validate(p)];
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
-  const freeze = () => { const { preview, pics, extra, wins, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, wins, sel: { ...sel } }; };
+  const freeze = () => { const { preview, pics, extra, wins, seen, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, wins, sel: { ...sel } }; };
 
   /* Every change goes through here. key groups typing into one undo step. */
   function edit(fn, { key = null, light = false } = {}) {
@@ -74,8 +74,8 @@
   }
   function travel(from, to) {
     if (!from.length) return;
-    to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
+    to.push(freeze()); const s = from.pop(), rev = P.rev, seen = s.seen || P.seen; if (s.seen) to[to.length - 1].seen = P.seen;
+    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), ...(seen ? { seen } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const ago = t => new Date(t).toDateString() === new Date().toDateString() ? clock(t) : when(t);
@@ -118,9 +118,9 @@
   }
   async function snapshot(label, auto) {
     if (!db || !P) return false;
-    const list = await snapsOf(P.id);
+    P.seen = seenNow(P); const list = await snapsOf(P.id);
     lastSnap = Date.now();
-    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
+    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0, seen: 0 });
     if (auto && list[0] && body(list[0].data) === body(P)) return false;
     await putSnap(P, label, auto);
     const old = tooMany(list.filter(s => s.auto), 39);
@@ -134,7 +134,7 @@
   /* ---- project file on disk ---- */
   // This and the database name keep the tool's first name: changing them would lose people's saved mods.
   const FORMAT = 'orion-event-manager';
-  const projectText = p => { const { rev, binned, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: d }, null, 2); };
+  const projectText = p => { const { rev, binned, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: { ...d, seen: seenNow(p) } }, null, 2); };
   const safeName = s => (s || 'mod').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'mod';
   function download(name, blob) {
     const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
@@ -142,7 +142,7 @@
   }
   async function saveFile(asNew) {
     if (!P) return;
-    const p = P, name = safeName(p.folder) + '.orion-project.json';
+    const p = P, name = safeName(p.folder) + '.orion-project.json'; p.seen = seenNow(p); // what teammates get
     let did = false;
     if (window.showSaveFilePicker) {
       try {
@@ -320,7 +320,7 @@
       h('table.tbl', null, list.map((s, i) => h('tr', null,
         h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${contents(s.data)}`), h('div.hint', null, list[i + 1] ? (changesFrom(list[i + 1].data, s.data) || 'Nothing new') + ' since the one before' : 'The oldest one')),
         h('td.acts', null,
-          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
+          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent, seen: P.seen }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => { d.close(); insideDialog(s); } }, 'Look inside'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
@@ -364,12 +364,12 @@
   const copy = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.', true));
 
   /* ================= import ================= */
-  function pickFiles(folder) {
-    const i = h('input', { type: 'file', multiple: '' }); if (folder) i.webkitdirectory = true; else i.accept = '.json,.zip';
-    i.onchange = async () => importFiles(await Promise.all([...i.files].map(async f => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) }))));
+  function pickFiles(folder, mix) {
+    const i = h('input', { type: 'file', multiple: mix ? null : '' }); if (folder) i.webkitdirectory = true; else i.accept = '.json,.zip';
+    i.onchange = async () => importFiles(await Promise.all([...i.files].map(async f => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) }))), mix);
     i.click();
   }
-  async function importFiles(files) {
+  async function importFiles(files, mix) {
     const bad = [], blocked = [], evs = [], parts = [], extra = {}; let manifest = null, root = '', png = null, proj = null, other = 0, kept = 0; const manifest0 = f => { try { return f && C.parseLoose(new TextDecoder().decode(f.data)); } catch { return null; } };
     try {
       let all = [];
@@ -397,17 +397,20 @@
     } catch (e) { return toast('Could not read the file: ' + e.message, true); }
     if (bad.length) dialogClose('Some files could not be read', bad);
     if (blocked.length) dialogClose('Left out to keep you safe', ['These do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
+    if (mix && !proj) return bad.length ? null : toast('That is not a project file. Ask your teammate to press Save file and send you the file it makes.', true);
+    if (mix && P) return combineDialog(proj, files[0].name);
     if (proj) {
       const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
       if (have?.binned) { await putSnap(have, 'Before opening a file', false); proj.rev = have.rev; proj.sent = { ...proj.sent, ...have.sent }; await openProject(proj, true); return changed(); }
       if (have) {
-        const a = await ask(`"${proj.manifest.name}" is already here`, `The one in this browser was changed ${when(have.updated)}, the file ${when(proj.updated)}.`, [['Cancel', null], ['Open as a copy', 'copy'], ['Replace with the file', 'rep', 1]]);
+        const a = await ask(`"${proj.manifest.name}" is already here`, `The one in this browser was changed ${when(have.updated)}, the file ${when(proj.updated)}.`, [['Cancel', null], ['Open as a copy', 'copy'], ['Replace with the file', 'rep'], ['Combine them…', 'mix', 1]]);
         if (!a) return;
+        if (a === 'mix') { if (saveT) await autosave(); await saving; if (P?.id !== proj.id) await openProject(await tx('projects', 'readonly', o => o.get(proj.id)), true); return combineDialog(proj, files[0].name); }
         if (a === 'rep') {
           if (saveT) await autosave(); await saving;
           const now = await tx('projects', 'readonly', o => o.get(proj.id));
           await putSnap(now, 'Before opening a file', false);
-          proj.rev = now.rev; proj.sent = { ...proj.sent, ...now.sent }; await openProject(proj, true); changed(); return;
+          proj.rev = now.rev; proj.sent = { ...proj.sent, ...now.sent }; proj.seen = mixSeen(now.seen, proj.seen); await openProject(proj, true); changed(); return;
         }
         proj.id = C.uid(); proj.manifest.name += ' (copy)';
       }
@@ -443,6 +446,7 @@
       if (why) out.push(`${slot}: ${why}`); return !why;
     }));
     if (p.extra) p.extra = Object.fromEntries(Object.entries(p.extra).filter(([n, b]) => { const d = typeof b === 'string' && raw(b), why = d ? C.badFile(n, d) : 'cannot be read'; if (why) out.push(`${n}: ${why}`); return !why; }));
+    if (p.seen !== undefined) p.seen = isObj(p.seen) ? Object.fromEntries(Object.entries(p.seen).filter(([k, v]) => !(k in Object.prototype) && Array.isArray(v)).map(([k, v]) => [k, v.filter(q => typeof q === 'string' && q.length < 20).slice(-60)])) : {};
     // Names that JavaScript uses itself would break the page.
     const own = o => { for (const k of Object.keys(o)) if (k in Object.prototype) delete o[k]; };
     if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; out.push(...Parts.cleanLook(x.data)); }
@@ -658,7 +662,8 @@
   function importMenu() {
     const d = dialog('Import', h('div', null,
       h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'JSON files of events, empires, technologies and crises are added to this mod. A project file or a mod ZIP opens as its own mod.')),
-      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
+      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.')),
+      P ? h('button.pick', { onclick: () => { d.close(); pickFiles(false, true); } }, 'Combine with a teammate', h('small', null, 'Brings the work of a teammate into this mod. Choose the project file they made with Save file. You see what changed and choose what to take.')) : null), [h('button', { onclick: () => d.close() }, 'Cancel')]);
   }
   const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. Vibe coded with AI. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
@@ -1611,7 +1616,7 @@
   async function backupBeforeNewVersion() {
     let last = null; try { last = localStorage.getItem('orion-version'); } catch {}
     if (!db || last === VERSION) return;
-    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
+    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0, seen: 0 });
     for (const p of (await getAll('projects')).filter(p => !p.binned)) {
       const list = await snapsOf(p.id);
       if (!list[0] || body(list[0].data) !== body(p)) await putSnap(p, UPDATE_LABEL, false);

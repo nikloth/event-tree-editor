@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="4e55cbb670bc">
+<meta name="app-version" content="314b0d384134">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -271,6 +271,8 @@ details.wins{margin:0;border-bottom:1px solid var(--line)}details.wins>summary{c
 .winlist{display:grid;gap:2px;padding-bottom:8px}.winrow{display:flex;gap:8px;align-items:center;text-align:left;white-space:normal;background:none;border-color:transparent;padding:5px 10px}.winrow:hover{background:var(--raise)}.winrow.on{background:#17343d;border-color:var(--cyan)}.winrow small{color:var(--muted);flex:none}.winrow .n{color:var(--orange)}
 .pagepick select{width:auto;max-width:190px;padding:3px 6px;font-size:13px}.pagepick>span{color:var(--muted);font-size:13px}
 .lookform .styles thead th{font-size:12.5px;overflow-wrap:normal}.lookform .styles th[scope=row] button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+/* combining with a teammate */
+.mix{margin:14px 0}.mix h3{margin:0;font-size:15px}.mix .hint{margin:2px 0 6px}.mixrow{border-top:1px solid var(--line);padding:8px 0}.mixrow small{display:block;color:var(--muted)}.mixrow select{width:auto;flex:none}.mixrow b{overflow-wrap:anywhere}.differ summary{color:var(--cyan);font-size:13px;padding:4px 0}.differ td{overflow-wrap:anywhere;vertical-align:top;font-size:13px}
 </style>
 </head>
 <body>
@@ -2116,7 +2118,7 @@ const Blueprints = (() => {
   const dropMany = () => { many = new Set(); manyEv = new Set(); };
   const validate = p => [...C.validate(p), ...Parts.validate(p)];
   const curEv = () => P && P.events.find(e => e.uid === sel.uid);
-  const freeze = () => { const { preview, pics, extra, wins, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, wins, sel: { ...sel } }; };
+  const freeze = () => { const { preview, pics, extra, wins, seen, ...rest } = P; return { json: JSON.stringify(rest), preview, pics, extra, wins, sel: { ...sel } }; };
 
   /* Every change goes through here. key groups typing into one undo step. */
   function edit(fn, { key = null, light = false } = {}) {
@@ -2134,8 +2136,8 @@ const Blueprints = (() => {
   }
   function travel(from, to) {
     if (!from.length) return;
-    to.push(freeze()); const s = from.pop(), rev = P.rev;
-    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
+    to.push(freeze()); const s = from.pop(), rev = P.rev, seen = s.seen || P.seen; if (s.seen) to[to.length - 1].seen = P.seen;
+    P = { ...JSON.parse(s.json), preview: s.preview, ...(s.pics ? { pics: s.pics } : {}), ...(s.extra ? { extra: s.extra } : {}), ...(s.wins ? { wins: s.wins } : {}), ...(seen ? { seen } : {}), rev, sent: P.sent }; keepSentIds(); sel = s.sel; lastKey = null; dropMany(); changed(); render();
   }
   function status(t, bad) { saveState = t; saveBad = !!bad; const e = $('#top .status'); if (e) { e.textContent = statusText(); e.classList.toggle('bad', saveBad); } }
   const ago = t => new Date(t).toDateString() === new Date().toDateString() ? clock(t) : when(t);
@@ -2178,9 +2180,9 @@ const Blueprints = (() => {
   }
   async function snapshot(label, auto) {
     if (!db || !P) return false;
-    const list = await snapsOf(P.id);
+    P.seen = seenNow(P); const list = await snapsOf(P.id);
     lastSnap = Date.now();
-    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
+    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0, seen: 0 });
     if (auto && list[0] && body(list[0].data) === body(P)) return false;
     await putSnap(P, label, auto);
     const old = tooMany(list.filter(s => s.auto), 39);
@@ -2194,7 +2196,7 @@ const Blueprints = (() => {
   /* ---- project file on disk ---- */
   // This and the database name keep the tool's first name: changing them would lose people's saved mods.
   const FORMAT = 'orion-event-manager';
-  const projectText = p => { const { rev, binned, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: d }, null, 2); };
+  const projectText = p => { const { rev, binned, ...d } = p; return JSON.stringify({ format: FORMAT, formatVersion: 1, saved: new Date().toISOString(), project: { ...d, seen: seenNow(p) } }, null, 2); };
   const safeName = s => (s || 'mod').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'mod';
   function download(name, blob) {
     const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
@@ -2202,7 +2204,7 @@ const Blueprints = (() => {
   }
   async function saveFile(asNew) {
     if (!P) return;
-    const p = P, name = safeName(p.folder) + '.orion-project.json';
+    const p = P, name = safeName(p.folder) + '.orion-project.json'; p.seen = seenNow(p); // what teammates get
     let did = false;
     if (window.showSaveFilePicker) {
       try {
@@ -2380,7 +2382,7 @@ const Blueprints = (() => {
       h('table.tbl', null, list.map((s, i) => h('tr', null,
         h('td', null, h('b', null, s.label), h('div.hint', null, `${when(s.time)} · ${contents(s.data)}`), h('div.hint', null, list[i + 1] ? (changesFrom(list[i + 1].data, s.data) || 'Nothing new') + ' since the one before' : 'The oldest one')),
         h('td.acts', null,
-          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
+          h('button', { onclick: async () => { d.close(); await snapshot('Before restore', false); edit(() => { const rev = P.rev; P = { ...clone(s.data), rev, sent: P.sent, seen: P.seen }; keepSentIds(); if (!curEv()) selectFirst(); }); toast('Backup restored.', false, true); } }, 'Restore'), ' ',
           h('button', { onclick: () => { d.close(); insideDialog(s); } }, 'Look inside'), ' ',
           h('button', { onclick: () => download(`${safeName(P.folder)}-${new Date(s.time).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.orion-project.json`, new Blob([projectText(s.data)])) }, 'Download'), ' ',
           h('button.x', { title: 'Delete backup', 'aria-label': 'Delete backup', onclick: async () => { await tx('snaps', 'readwrite', o => o.delete(s.id)); d.close(); backupsDialog(); } }, '✕')))))),
@@ -2424,12 +2426,12 @@ const Blueprints = (() => {
   const copy = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.', true));
 
   /* ================= import ================= */
-  function pickFiles(folder) {
-    const i = h('input', { type: 'file', multiple: '' }); if (folder) i.webkitdirectory = true; else i.accept = '.json,.zip';
-    i.onchange = async () => importFiles(await Promise.all([...i.files].map(async f => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) }))));
+  function pickFiles(folder, mix) {
+    const i = h('input', { type: 'file', multiple: mix ? null : '' }); if (folder) i.webkitdirectory = true; else i.accept = '.json,.zip';
+    i.onchange = async () => importFiles(await Promise.all([...i.files].map(async f => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) }))), mix);
     i.click();
   }
-  async function importFiles(files) {
+  async function importFiles(files, mix) {
     const bad = [], blocked = [], evs = [], parts = [], extra = {}; let manifest = null, root = '', png = null, proj = null, other = 0, kept = 0; const manifest0 = f => { try { return f && C.parseLoose(new TextDecoder().decode(f.data)); } catch { return null; } };
     try {
       let all = [];
@@ -2457,17 +2459,20 @@ const Blueprints = (() => {
     } catch (e) { return toast('Could not read the file: ' + e.message, true); }
     if (bad.length) dialogClose('Some files could not be read', bad);
     if (blocked.length) dialogClose('Left out to keep you safe', ['These do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
+    if (mix && !proj) return bad.length ? null : toast('That is not a project file. Ask your teammate to press Save file and send you the file it makes.', true);
+    if (mix && P) return combineDialog(proj, files[0].name);
     if (proj) {
       const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
       if (have?.binned) { await putSnap(have, 'Before opening a file', false); proj.rev = have.rev; proj.sent = { ...proj.sent, ...have.sent }; await openProject(proj, true); return changed(); }
       if (have) {
-        const a = await ask(`"${proj.manifest.name}" is already here`, `The one in this browser was changed ${when(have.updated)}, the file ${when(proj.updated)}.`, [['Cancel', null], ['Open as a copy', 'copy'], ['Replace with the file', 'rep', 1]]);
+        const a = await ask(`"${proj.manifest.name}" is already here`, `The one in this browser was changed ${when(have.updated)}, the file ${when(proj.updated)}.`, [['Cancel', null], ['Open as a copy', 'copy'], ['Replace with the file', 'rep'], ['Combine them…', 'mix', 1]]);
         if (!a) return;
+        if (a === 'mix') { if (saveT) await autosave(); await saving; if (P?.id !== proj.id) await openProject(await tx('projects', 'readonly', o => o.get(proj.id)), true); return combineDialog(proj, files[0].name); }
         if (a === 'rep') {
           if (saveT) await autosave(); await saving;
           const now = await tx('projects', 'readonly', o => o.get(proj.id));
           await putSnap(now, 'Before opening a file', false);
-          proj.rev = now.rev; proj.sent = { ...proj.sent, ...now.sent }; await openProject(proj, true); changed(); return;
+          proj.rev = now.rev; proj.sent = { ...proj.sent, ...now.sent }; proj.seen = mixSeen(now.seen, proj.seen); await openProject(proj, true); changed(); return;
         }
         proj.id = C.uid(); proj.manifest.name += ' (copy)';
       }
@@ -2503,6 +2508,7 @@ const Blueprints = (() => {
       if (why) out.push(`${slot}: ${why}`); return !why;
     }));
     if (p.extra) p.extra = Object.fromEntries(Object.entries(p.extra).filter(([n, b]) => { const d = typeof b === 'string' && raw(b), why = d ? C.badFile(n, d) : 'cannot be read'; if (why) out.push(`${n}: ${why}`); return !why; }));
+    if (p.seen !== undefined) p.seen = isObj(p.seen) ? Object.fromEntries(Object.entries(p.seen).filter(([k, v]) => !(k in Object.prototype) && Array.isArray(v)).map(([k, v]) => [k, v.filter(q => typeof q === 'string' && q.length < 20).slice(-60)])) : {};
     // Names that JavaScript uses itself would break the page.
     const own = o => { for (const k of Object.keys(o)) if (k in Object.prototype) delete o[k]; };
     if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; out.push(...Parts.cleanLook(x.data)); }
@@ -2718,7 +2724,8 @@ const Blueprints = (() => {
   function importMenu() {
     const d = dialog('Import', h('div', null,
       h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'JSON files of events, empires, technologies and crises are added to this mod. A project file or a mod ZIP opens as its own mod.')),
-      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
+      h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.')),
+      P ? h('button.pick', { onclick: () => { d.close(); pickFiles(false, true); } }, 'Combine with a teammate', h('small', null, 'Brings the work of a teammate into this mod. Choose the project file they made with Save file. You see what changed and choose what to take.')) : null), [h('button', { onclick: () => d.close() }, 'Cancel')]);
   }
   const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. Vibe coded with AI. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
@@ -3699,6 +3706,131 @@ const Blueprints = (() => {
     : atRisk() ? h('div.risk', null, h('span', null, fileAt ? 'Your newest changes are only in this browser.' : 'This mod is only in this browser. If its data is cleared, the mod is gone.'), canFolder() ? h('button', { 'data-k': 'risk.go', onclick: pickFolder }, 'Choose a backup folder…') : null, h('button', { 'data-k': 'risk.save', onclick: () => saveFile(false).then(renderTop) }, 'Save file'), h('button', { 'data-k': 'risk.later', onclick: () => { try { localStorage.setItem('orion-later', Date.now() + DAY); } catch {} renderTop(); } }, 'Not today')) : null;
   setInterval(() => { if (atRisk() && !document.querySelector('.risk') && !document.querySelector('dialog')) renderTop(); }, 30e3);
 
+  /* ================= combining with a teammate =================
+     A project remembers fingerprints of the versions it has seen (P.seen). With those of the other file it is clear who changed what: if they have seen my version, theirs is newer. */
+  const SEEN = 60, canon = v => JSON.stringify(v, (k, x) => isObj(x) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x);
+  function print(s) { // a short fingerprint of a text (cyrb53)
+    let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+  /* An interface is compared in pieces, so one can work on the menu while another does the windows. */
+  const LOOK_GROUPS = { look: 'Look and colors', styles: 'Styles and buttons', menu: 'Main menu', panels: 'Panels', map: 'Map and icons' }, GROUP_OF = { styles: 'styles', first: 'menu', order: 'menu', hide: 'menu', badge: 'menu', badgeCorner: 'menu', bare: 'menu', nofade: 'menu', fx: 'menu', panels: 'panels', panel: 'map', panelCorner: 'map' };
+  const bare0 = v => v == null || v === '' || v === false || (typeof v === 'object' && !Object.keys(v).length), picGroup = slot => slot.startsWith('box-') ? 'panels' : slot.startsWith('map-') ? 'map' : 'look';
+  const picsOf = (p, uid) => Object.entries(p.pics || {}).filter(([k]) => k.startsWith(uid + ':')).map(([k, v]) => [k.slice(uid.length + 1), v]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  function lookPieces(p, x) {
+    const out = Object.fromEntries(Object.keys(LOOK_GROUPS).map(g => [g, {}])), d = x.data;
+    for (const [k, v] of Object.entries(d)) if (!['name', 'win'].includes(k) && !bare0(v) && !(k === 'badgeCorner' && !d.badge) && !(k === 'panelCorner' && !d.panel)) out[GROUP_OF[k] || 'look'][k] = v;
+    if (!bare0(d.win?.MainMenu)) out.menu.win = d.win.MainMenu; for (const [slot, v] of picsOf(p, x.uid)) (out[picGroup(slot)].pictures ||= {})[slot] = v;
+    return [...Object.entries(out).map(([g, v]) => ({ key: `${x.uid}#${g}`, look: g, uid: x.uid, kind: 'Interface', name: LOOK_GROUPS[g], raw: v, empty: bare0(v) })),
+      ...Object.entries(d.win || {}).filter(([w, v]) => w !== 'MainMenu' && !bare0(v)).map(([w, v]) => ({ key: `${x.uid}#win:${w}`, win: w, uid: x.uid, kind: 'Interface', name: 'Window: ' + humanName(w), raw: v }))];
+  }
+  function piecesOf(p) {
+    const l = [{ key: 'mod', kind: 'Mod', name: 'Mod details', raw: { ...p.manifest, folder: p.folder, ...(p.preview ? { picture: p.preview } : {}) } },
+      ...p.events.map(e => ({ key: e.uid, ev: e, kind: 'Event', name: C.evTitle(e.data) || e.data.id, raw: e.data })),
+      ...Parts.list(p).flatMap(x => x.kind === 'interface' ? lookPieces(p, x) : [{ key: x.uid, part: x, kind: Parts.KINDS[x.kind].label, name: Parts.title(x), raw: { ...x.data, ...(picsOf(p, x.uid).length ? { pictures: Object.fromEntries(picsOf(p, x.uid)) } : {}) } }]),
+      ...Object.entries(p.extra || {}).map(([n, v]) => ({ key: 'file:' + n, file: n, kind: 'File', name: n, raw: v }))];
+    l.forEach(t => { t.print = print(canon(t.raw)); }); return l;
+  }
+  function mixSeen(a = {}, b = {}) { const out = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!(k in Object.prototype)) out[k] = [...new Set([...(a[k] || []), ...(b[k] || [])])].slice(-SEEN); return out; }
+  const seenNow = p => mixSeen(p.seen, Object.fromEntries(piecesOf(p).map(t => [t.key, [t.print]])));
+
+  /* Things that are the same although they were made apart: the same event id, the same key, the one interface. Theirs get the name mine has. */
+  function pairUp(mine, their) {
+    const p = clone(their), move = (from, to) => {
+      const swap = k => k === from ? to : k.startsWith(from + ':') || k.startsWith(from + '#') ? to + k.slice(from.length) : k, keys = o => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [swap(k), v]));
+      if (p.pics) p.pics = keys(p.pics); if (p.seen) p.seen = keys(p.seen); if (p.sent) p.sent = keys(p.sent);
+    };
+    const pair = (mineL, theirL, same) => { const a = new Set(mineL.map(x => x.uid)), b = new Set(theirL.map(x => x.uid)); for (const t of theirL) if (!a.has(t.uid)) { const m = mineL.find(m => !b.has(m.uid) && same(m, t)); if (m) { move(t.uid, m.uid); b.add(m.uid); t.uid = m.uid; } } };
+    pair(mine.events, p.events, (m, t) => m.data.id === t.data.id);
+    pair(Parts.list(mine), Parts.list(p), (m, t) => m.kind === t.kind && (m.kind === 'interface' || (t.base ? m.base === t.base : !m.base && !!t.data.Key && m.data.Key === t.data.Key)));
+    return p;
+  }
+  /* What to do with each difference. new, theirs: take it. both: choose. mine: I changed it after they had it. left: I deleted it. gone: they no longer have it. */
+  function compareMods(mine, their) {
+    const a = new Map(piecesOf(mine).map(t => [t.key, t])), sa = mine.seen || {}, sb = their.seen || {}, rows = [], knew = (s, t) => (s[t.key] || []).includes(t.print), before = (s, t) => (s[t.key] || []).some(q => q !== t.print); let same = 0, only = 0;
+    for (const t of piecesOf(their)) {
+      const m = a.get(t.key); a.delete(t.key);
+      if (!m) { if (!t.empty) rows.push({ t, is: sa[t.key]?.length ? 'left' : 'new' }); continue; }
+      if (m.print === t.print) { same++; continue; }
+      const they = knew(sb, m) || (m.empty && !before(sa, m)), me = knew(sa, t) || (t.empty && !before(sb, t));
+      rows.push({ t, m, is: t.key === 'mod' && mine.id !== their.id ? 'mine' : they === me ? 'both' : they ? 'theirs' : 'mine' });
+    }
+    a.forEach(m => { if (m.empty) return; if (sb[m.key]?.length && !m.look) rows.push({ m, is: 'gone' }); else only++; });
+    return { rows, same, only };
+  }
+
+  /* ---- what differs, in words ---- */
+  function differences(m, t) {
+    const out = [], say = v => v === undefined ? 'nothing' : typeof v === 'string' ? (/^data:|^[\w+/=]{200,}$/.test(v) ? 'another picture or file' : `“${v.length > 70 ? v.slice(0, 70) + '…' : v}”`) : typeof v === 'object' ? (Array.isArray(v) ? amount(v.length, 'thing') : 'added') : String(v);
+    const walk = (a, b, at) => {
+      if (canon(a) === canon(b)) return; const deep = v => v && typeof v === 'object';
+      if (deep(a) && deep(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const step = (a[k] || b[k])?.title && at[at.length - 1] === 'steps' ? `“${(a[k] || b[k]).title}”` : Array.isArray(a) ? String(Number(k) + 1) : k; walk(a[k], b[k], [...at.filter(q => q !== 'steps'), step]); } }
+      else out.push([at.map(q => q.replace(/_/g, ' ')).join(' › ') || 'All of it', say(a), say(b)]);
+    };
+    walk(m.raw, t.raw, []); return out;
+  }
+
+  /* ---- taking it over ---- */
+  function takePiece(from, r, how) {
+    const { t } = r, uid = (t || r.m).uid;
+    const lookPart = () => { let x = Parts.of(P, 'interface')[0]; if (!x) { x = Parts.make(P, 'interface', 'Interface'); x.uid = uid; P.parts = [...Parts.list(P), x]; } return x; };
+    const put = (list, all, id, x) => { const i = list.findIndex(y => y.uid === id); if (i >= 0) list[i] = x; else if (r.is === 'new') list.push(x); else list.splice(Math.min(list.length, all.findIndex(y => y.uid === id)), 0, x); };
+    if (r.is === 'gone') {
+      const m = r.m; if (m.ev) P.events = P.events.filter(e => e.uid !== m.key); else if (m.part) { P.parts = Parts.list(P).filter(x => x.uid !== m.key); if (P.pics) P.pics = Object.fromEntries(Object.entries(P.pics).filter(([k]) => !k.startsWith(m.key + ':'))); }
+      else if (m.win) { const x = lookPart(); delete x.data.win[m.win]; if (!Object.keys(x.data.win).length) delete x.data.win; } else if (m.file) { P.extra = { ...P.extra }; delete P.extra[m.file]; } return;
+    }
+    if (t.key === 'mod') return bringBack(from, t);
+    if (t.file) { P.extra = { ...P.extra, [t.file]: from.extra[t.file] }; return; }
+    if (t.ev) {
+      const e = clone(t.ev); if (how === 'both') { e.uid = C.uid(); e.auto = false; const s = e.data.steps[e.data.start]; if (s?.title) s.title += ' (theirs)'; }
+      const others = P.events.filter(x => x.uid !== e.uid).map(x => x.data.id); if (others.includes(e.data.id)) e.data.id = C.unique(e.data.id, others);
+      else if (how !== 'both' && from.sent?.[e.uid] && !P.sent?.[e.uid]) P.sent = { ...P.sent, [e.uid]: from.sent[e.uid] };
+      how === 'both' ? P.events.push(e) : put(P.events, from.events, e.uid, e); return;
+    }
+    const swapPics = (id, mine) => { P.pics = { ...Object.fromEntries(Object.entries(P.pics || {}).filter(([k]) => !(k.startsWith(id + ':') && mine(k.slice(id.length + 1))))), ...Object.fromEntries(picsOf(from, uid || id).filter(([s]) => mine(s)).map(([s, v]) => [id + ':' + s, v])) }; if (!Object.keys(P.pics).length) delete P.pics; };
+    if (t.part) { const x = clone(t.part), l = [...Parts.list(P)]; put(l, Parts.list(from), x.uid, x); P.parts = l; swapPics(x.uid, () => true); return; }
+    const x = lookPart(), d = x.data, src = Parts.list(from).find(y => y.uid === uid).data, win = w => { if (src.win?.[w]) d.win = { ...d.win, [w]: clone(src.win[w]) }; else if (d.win) { delete d.win[w]; if (!Object.keys(d.win).length) delete d.win; } if (from.wins?.[w] && !P.wins?.[w]) P.wins = { ...P.wins, [w]: from.wins[w] }; };
+    if (t.win) return win(t.win);
+    const fields = Object.keys({ ...d, ...src }).filter(k => !['name', 'win'].includes(k) && (GROUP_OF[k] || 'look') === t.look); fields.forEach(k => { if (src[k] === undefined) delete d[k]; else d[k] = clone(src[k]); }); if (t.look === 'menu') { win('MainMenu'); d.hide ||= []; }
+    swapPics(x.uid, s => picGroup(s) === t.look);
+  }
+  /* The chapters of a story share a title and a length. Theirs count when every chapter we both have came from them. */
+  function mendChains(from, took) {
+    for (const id of new Set(from.events.filter(e => took.has(e.uid) && e.data.chain).map(e => e.data.chain.id))) {
+      const theirs = from.events.find(e => e.data.chain?.id === id).data.chain, mine = P.events.filter(e => e.data.chain?.id === id), kept = mine.find(e => !took.has(e.uid)), left = mine.filter(e => !took.has(e.uid) && from.events.some(x => x.uid === e.uid)).length;
+      const c = { ...clone(kept && left ? kept.data.chain : theirs), chapters: Math.max(...mine.map(e => e.data.chain.chapters || 1)) }; mine.forEach(e => { e.data.chain = clone(c); });
+    }
+  }
+
+  function combineDialog(their, fileName) {
+    const from = pairUp(P, their), { rows, same, only } = compareMods(P, from), of = k => rows.filter(r => r.is === k), pickOf = new Map(rows.map(r => [r, ['new', 'theirs'].includes(r.is) ? 'theirs' : 'mine']));
+    const nameOf = r => (r.m || r.t).name || 'No name', kindOf = r => (r.m || r.t).kind + (r.m && r.t && r.m.name !== r.t.name ? `, theirs is called “${r.t.name}”` : '');
+    const detail = r => { if (!r.m || !r.t) return null; const box = h('details.differ', { ontoggle: e => { if (!e.target.open || box.children.length > 1) return; const l = differences(r.m, r.t); box.append(h('table.tbl', null, h('thead', null, h('tr', null, ['Where', 'Yours', 'Theirs'].map(x => h('th', null, x)))), h('tbody', null, l.slice(0, 12).map(([a, b, c]) => h('tr', null, h('td.hint', null, a), h('td', null, b), h('td', null, c))))), ...(l.length > 12 ? [h('p.hint', null, `And ${l.length - 12} more.`)] : [])); } }, h('summary', null, 'What differs')); return box; };
+    const tick = (r, label) => h('div.mixrow', null, h('label.row.nw', null, h('input', { type: 'checkbox', 'aria-label': `${label}: ${nameOf(r)}`, checked: pickOf.get(r) === 'theirs', onchange: e => { pickOf.set(r, e.target.checked ? 'theirs' : 'mine'); count(); } }), h('span.grow', null, h('b', null, nameOf(r)), h('small', null, kindOf(r)))), detail(r));
+    const choose = r => h('div.mixrow', null, h('div.row.nw', null, h('span.grow', null, h('b', null, nameOf(r)), h('small', null, kindOf(r))), pick('mine', [['mine', 'Keep mine'], ['theirs', 'Take theirs'], ...(r.t.ev && !r.t.ev.data.chain ? [['both', 'Keep both']] : [])], v => { pickOf.set(r, v); count(); }, null, `What to do with ${nameOf(r)}`)), detail(r));
+    const part = (k, title, hint, row) => { const l = of(k); return l.length ? h('section.mix', { 'data-mix': k }, h('div.row', null, h('h3.grow', null, `${title} (${l.length})`), l.length > 2 ? h('button', { onclick: e => { const on = [...pickOf].some(([r, v]) => r.is === k && v !== 'theirs'), s = e.currentTarget.closest('section'); l.forEach(r => pickOf.set(r, on ? 'theirs' : 'mine')); s.querySelectorAll('input').forEach(i => { i.checked = on; }); s.querySelectorAll('select').forEach(i => { i.value = on ? 'theirs' : 'mine'; }); count(); } }, k === 'both' ? 'Theirs or mine for all' : 'All or none') : null), h('p.hint', null, hint), l.map(row)) : null; };
+    const go = h('button.primary', { 'data-k': 'mix.go', onclick: () => run() }), count = () => { const n = [...pickOf.values()].filter(v => v !== 'mine').length; go.textContent = n ? `Combine ${amount(n, 'change')}` : 'Keep mine as it is'; };
+    const old = of('mine');
+    const d = dialog('Combine with a teammate', h('div', null, h('p', null, `${fileName}${their.updated ? `, last changed ${when(their.updated)}` : ''}.${their.id !== P.id ? ` It is another mod, “${their.manifest.name}”. What you take is added to yours.` : ''}`),
+      rows.length ? null : h('p', null, 'Nothing to combine. Your mod already has everything in this file.'),
+      part('both', 'You both changed', 'Choose which one to use.', choose), part('new', 'New from them', 'Untick what you do not want.', r => tick(r, 'Add')), part('theirs', 'Changed by them', 'You did not change these since they got them.', r => tick(r, 'Take theirs')),
+      part('left', 'You do not have these any more', 'They still have them. Tick what you want back.', r => tick(r, 'Bring back')), part('gone', 'They do not have these any more', 'Tick what you want to delete from yours too.', r => tick(r, 'Delete')),
+      old.length ? h('details.more', null, h('summary', null, `Yours is kept (${old.length})`), h('p.hint', null, their.id === P.id ? 'You changed these after they got them. Tick to take their version anyway.' : 'Tick to take their version instead.'), old.map(r => tick(r, 'Take theirs'))) : null,
+      h('p.hint', null, [same ? `${amount(same, 'thing is', 'things are')} the same.` : '', only ? `${amount(only, 'thing is', 'things are')} only in yours and ${only === 1 ? 'stays' : 'stay'}.` : '', 'A backup is made first.'].filter(Boolean).join(' '))),
+    [h('button', { onclick: () => d.close() }, 'Cancel'), rows.length ? go : null]);
+    const run = async () => {
+      go.disabled = true; const take = rows.filter(r => pickOf.get(r) !== 'mine'), was = P.seen || {}, before = P; d.close();
+      const seen = mixSeen(mixSeen(seenNow(P), from.seen), Object.fromEntries(piecesOf(from).map(t => [t.key, [t.print]])));
+      if (!take.length) { P.seen = seen; autosave(); return toast('Your mod stays as it is.'); }
+      await snapshot('Before combining', false).catch(() => {}); if (P !== before) return toast('Another mod was opened, so nothing was combined.', true);
+      edit(() => { const took = new Set(); take.forEach(r => { takePiece(from, r, pickOf.get(r)); if (r.t?.ev && pickOf.get(r) === 'theirs') took.add(r.t.key); }); mendChains(from, took); keepSentIds(); P.seen = seen; dropMany(); if ((sel.view === 'event' && !curEv()) || (sel.view === 'part' && !curPart())) selectFirst(); });
+      undo[undo.length - 1].seen = was; // undoing it also forgets what was seen, so the file can be combined again
+      const red = validate(P).filter(x => x.lvl === 'error').length; toast(`Combined ${amount(take.length, 'change')}.${red ? ` ${amount(red, 'thing')} to fix, see Problems.` : ''}`, false, true);
+    };
+    count(); return d;
+  }
+
 
   /* ================= drawing: tree ================= */
   // Trees grow downwards: "level" is the row, "cc" the middle of a box from left to right.
@@ -4585,7 +4717,7 @@ const Blueprints = (() => {
   async function backupBeforeNewVersion() {
     let last = null; try { last = localStorage.getItem('orion-version'); } catch {}
     if (!db || last === VERSION) return;
-    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0 });
+    const body = p => JSON.stringify({ ...p, rev: 0, updated: 0, seen: 0 });
     for (const p of (await getAll('projects')).filter(p => !p.binned)) {
       const list = await snapsOf(p.id);
       if (!list[0] || body(list[0].data) !== body(p)) await putSnap(p, UPDATE_LABEL, false);

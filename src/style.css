@@ -260,3 +260,5 @@ details.wins{margin:0;border-bottom:1px solid var(--line)}details.wins>summary{c
 .winlist{display:grid;gap:2px;padding-bottom:8px}.winrow{display:flex;gap:8px;align-items:center;text-align:left;white-space:normal;background:none;border-color:transparent;padding:5px 10px}.winrow:hover{background:var(--raise)}.winrow.on{background:#17343d;border-color:var(--cyan)}.winrow small{color:var(--muted);flex:none}.winrow .n{color:var(--orange)}
 .pagepick select{width:auto;max-width:190px;padding:3px 6px;font-size:13px}.pagepick>span{color:var(--muted);font-size:13px}
 .lookform .styles thead th{font-size:12.5px;overflow-wrap:normal}.lookform .styles th[scope=row] button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+/* combining with a teammate */
+.mix{margin:14px 0}.mix h3{margin:0;font-size:15px}.mix .hint{margin:2px 0 6px}.mixrow{border-top:1px solid var(--line);padding:8px 0}.mixrow small{display:block;color:var(--muted)}.mixrow select{width:auto;flex:none}.mixrow b{overflow-wrap:anywhere}.differ summary{color:var(--cyan);font-size:13px;padding:4px 0}.differ td{overflow-wrap:anywhere;vertical-align:top;font-size:13px}

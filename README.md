@@ -42,6 +42,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
 - **Ids you choose:** ids start with the mod's name. You can use your author name instead, or both, and add a short random code so mods by different people do not clash. Change it any time before you publish, in **Mod details**. The rest of an event's id follows its title until you export the mod. If you build your own mod from an example, rename it and change its ids there first.
 - **Export to ORION:** a ZIP to unpack in the game's `Mods` folder. The test version removes the chance and the earliest start time, so events start sooner. **Wait** steps and other conditions stay. Technologies are cheap in it, and an extra event starts your crisis early.
+- **Combine with a teammate:** each of you works in your own copy and sends the other a project file (**Save file**). Under **Import**, the tool shows what is new, what they changed and what you both changed, and you choose what to take. The interface is compared piece by piece, so one can do the main menu while another does the windows. Nothing goes through a server.
 - **Import:** JSON files, mod ZIPs, mod folders and project files. Files the tool has no form for stay in the mod as they are. You can also drop files on the page.
 
 ## Saving
