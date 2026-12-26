@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="f9fefade0d2d">
+<meta name="app-version" content="34dd7172638b">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#14171b;--panel:#1b1f24;--raise:#262b32;--field:#111417;--line:#343b44;--line2:#4d5763;--text:#e9edf1;--muted:#a6b0bb;--on:#223b55;--main:#2c6cb0;
@@ -196,7 +196,7 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 /* the interface part: controls next to a drawing of the game */
 #view.form{container:form/inline-size}#view .partform.look{max-width:none}.lookbox{margin-bottom:22px}.lookbox .hint{max-width:none}
 .lookform>section>.sec{font-size:14px;font-weight:600;margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}.lookform>section>.sec:first-child{margin-top:0;padding-top:0;border:0}
-#lookscreen{container-type:inline-size;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#07090c;user-select:none}
+#lookscreen{position:relative;container-type:inline-size;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#07090c;user-select:none}
 .scr{--u:calc(100cqw * var(--zoom,1) / 1920);position:relative;width:100%;height:100%;font-family:"Chakra Petch",Bahnschrift,"Segoe UI",system-ui,sans-serif;color:#d6e0e8;background:radial-gradient(ellipse at 70% 40%,#1b2733 0,#0b1016 45%,#06080b 100%)}
 .mh{position:absolute;inset:0 0 auto;height:calc(37*var(--u));border-bottom:1px solid #26313a;text-align:right;padding:0 calc(24*var(--u));font-size:calc(15*var(--u));line-height:calc(37*var(--u));color:#93a5b1}
 .rail{position:absolute;left:0;top:calc(37*var(--u));bottom:0;width:calc(368*var(--u));padding-top:calc(10*var(--u));display:flex;flex-direction:column;align-items:center;gap:calc(var(--mig,6)*var(--u));overflow:hidden;background:#07080ad9;border-right:1px solid #26313a}
@@ -289,7 +289,11 @@ body.nomod main{grid-template-columns:minmax(0,1fr)}body.nomod :is(#side,#right,
 body.noright:not(.nomod) main,body.noright.big:has(.lookbox:not(.off)) main{--rw:40px}body.noright #right{overflow:hidden;grid-template-rows:auto auto;align-content:start}body.noright :is(#tour,#panel,#edge){display:none!important}body.noright #foldright{position:static;margin:8px auto 0;grid-row:1}body.noright #tabs{grid-row:2;flex-direction:column;padding:6px 0;border:0;overflow:hidden;align-items:center}body.noright #tabs button{writing-mode:vertical-rl;border:0;padding:12px 8px}}
 @media(max-width:820px){#foldleft,#foldright,#edge{display:none}#tabs{padding-right:8px}main{--rw:auto}}
 #lookscreen.zoomed .own{pointer-events:none}
-.gamelogo{position:absolute;box-sizing:border-box;display:flex;align-items:flex-end;justify-content:center;padding-bottom:.9em;line-height:1;border-radius:14%;background:radial-gradient(circle at 50% 42%,#fff 0 5%,transparent 6%),radial-gradient(ellipse 34% 13% at 50% 42%,transparent 92%,#aab 94% 99%,transparent),#000;color:#fff;font-weight:700;letter-spacing:.12em;cursor:grab;touch-action:none}.gamelogo:active{cursor:grabbing;z-index:5}
+.free{position:absolute;cursor:grab;touch-action:none}#lookscreen.zoomed .free{pointer-events:none}.gamelogo{position:absolute;box-sizing:border-box;display:flex;align-items:flex-end;justify-content:center;padding-bottom:.9em;line-height:1;border-radius:14%;background:radial-gradient(circle at 50% 42%,#fff 0 5%,transparent 6%),radial-gradient(ellipse 34% 13% at 50% 42%,transparent 92%,#aab 94% 99%,transparent),#000;color:#fff;font-weight:700;letter-spacing:.12em;cursor:grab;touch-action:none}.gamelogo:active{cursor:grabbing;z-index:5}
+/* 40 of the 1920 by 1080 pixels to a square, with the middle of the screen brighter. */
+.gridlay{position:absolute;inset:0;z-index:5;pointer-events:none;background:linear-gradient(90deg,transparent calc(50% - .5px),#4bb8d1b3 0 calc(50% + .5px),transparent 0),linear-gradient(transparent calc(50% - .5px),#4bb8d1b3 0 calc(50% + .5px),transparent 0),linear-gradient(90deg,#ffffff21 1px,transparent 0) 0 0/calc(40*var(--u)) calc(40*var(--u)),linear-gradient(#ffffff21 1px,transparent 0) 0 0/calc(40*var(--u)) calc(40*var(--u))}
+.spot{position:absolute;box-sizing:border-box;border:1px dashed #9fd8e6;border-radius:14%;pointer-events:none}.spot.on{border:2px solid #4bb8d1;background:#4bb8d133}.nogo{position:absolute;inset:0 auto 0 0;width:calc(368*var(--u));pointer-events:none;background:repeating-linear-gradient(45deg,#ffffff14 0 6px,transparent 0 14px)}#lookscreen.drag .moving{z-index:7;opacity:.85;cursor:grabbing}
+.gametext{font-size:max(7px,calc(12*var(--u)));line-height:1.3;white-space:pre;color:#b9c8d3;z-index:2}.alerts{box-sizing:border-box;overflow:hidden;background:#d96b2662;color:#e6edf3}.alerts b{display:block;font-weight:500;line-height:calc(24*var(--u));padding:0 calc(12*var(--u));border-bottom:1px solid #ffffff26}.alerts div{display:flex;gap:calc(6*var(--u));padding:calc(8*var(--u)) calc(12*var(--u))}.alerts i{width:calc(40*var(--u));height:calc(40*var(--u));border:1px solid var(--ac);background:#0b0f14;box-sizing:border-box}.alerts span{margin-left:auto;padding:0 calc(12*var(--u));line-height:calc(40*var(--u));background:#0b0f14b3}
 </style>
 </head>
 <body>
@@ -1294,10 +1298,10 @@ const Whole = (() => {
     ['bg:white.14 tx:white line:white.40 r:12', 'input InputFigure'],
     ['bg:deep.EB line:white.1F', 'ContextOrderAction DropdownPopupQuiet HudDock HudDockHead MapNote MapNoteSelected'],
     ['bg:white.17 tx:white line:none hov:accent.3D prs:accent.59 sel:accent.47 sline:none r:10', 'FleetCombatControl ButtonSign ButtonQuiet'],
-    ['line:white.1F', 'Box BoxStrong'],
+    ['line:white.1F r:12', 'Box BoxStrong'],
     ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:10', 'CloseButton'],
     ['bg:none line:none r:12', 'HeaderButtonDisabled CommandDisabled TabDisabled RowButtonDisabled'],
-    ['bg:pane.F2 line:none r:12', 'Pane PaneOutline PaneGlass PaneRaised'],
+    ['bg:pane.F2 line:none r:12', 'Pane PaneOutline PaneGlass PaneRaised Card'],
     ['tx:text2', 'ProseText LabelText Prose Body'],
     ['bg:none line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'RowButton SetupTile CommandOk'],
     ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:12', 'RowButtonSelected SetupTileSelected RowSelected RowActive RailSelected ChoiceSelectedInfo SetupTabSelected SetupChoiceSelected'],
@@ -1349,17 +1353,18 @@ const Whole = (() => {
     ['line:accent.5E sline:accent.5E r:12', 'ResearchTreeButton'],
     ['tx:accent', 'BodyAmber DisplayAmber LabelAmber LabelAmberStrong LabelInfo HoverPopupHeading HoverPopupAccent HeroAmber HeroInfo LargeAmberStrong ValueAmber LabelInfoStrong ProseAmber BodyAmberStrong BodyInfoStrong FigureAmber ValueAmberStrong ProseInfo ProseAmberStrong ProseInfoStrong BodyInfo HeadingAmber LargeInfo LoadingChip LoadingEyebrow MenuTagline ValueInfo HeadlineAmber CountBadge ValueInfoStrong LargeAmber LargeInfoStrong FigureInfo HeadingInfo TitleAmber TitleInfo NameAmber NameInfo HeadlineInfo DisplayInfo'],
     ['bg:accent line:accent sel:accent sline:accent', 'ConvictionExtreme'],
-    ['tx:accent line:accent sline:accent', 'ConvictionHeld AlertChipAmber AlertChipInfo DevChoiceSelected ContactChipInfo'],
+    ['tx:accent line:accent sline:accent', 'ConvictionHeld DevChoiceSelected ContactChipInfo'],
     ['sel:accent bg:white.24', 'MeterAmber MeterInfo'],
     ['bg:accent.12 line:accent sel:accent.12 sline:accent hov:accent.12', 'DragBox'],
-    ['line:accent sline:accent', 'VictoryRowHighlight OptionOn OptionOnPicked RowUnstableSelected BoxAmber DevWindow LoadingTag OrderRowHover WarBadgeExhausted ResearchNodeResearching'],
+    ['line:accent sline:accent', 'VictoryRowHighlight OptionOn OptionOnPicked RowUnstableSelected DevWindow LoadingTag OrderRowHover WarBadgeExhausted ResearchNodeResearching'],
     ['sel:accent', 'FleetMeterPlanned FleetMeterExtra MeterAmberDim'],
     ['bg:accent sel:accent hov:accent', 'FillAmber FillInfo MeterVersus HudBadge LoadingFocus RuleAmber'],
-    ['bg:accent.62', 'Card'],
+    ['tx:accent line:accent sline:accent r:10', 'AlertChipAmber AlertChipInfo'],
+    ['line:accent sline:accent r:12', 'BoxAmber'],
     ['bg:accent line:accent sel:accent sline:accent hov:accent r:12', 'DevButtonPrimary'],
     ['bg:accent sel:accent hov:accent r:12', 'DevTabSelected'],
     ['bg:accent', 'LoadingLaneCharting'],
-    ['line:accent', 'BoxInfo'],
+    ['line:accent r:12', 'BoxInfo'],
     ['bg:accent line:accent sel:accent', 'CardActionPrimary MapChipHover'],
     ['tx:accent line:accent', 'MapLabelSelected'],
     ['line:accent.BF sline:accent.BF', 'ResearchNodeAvailable'],
@@ -1373,6 +1378,8 @@ const Whole = (() => {
     ['bg:accent.47 r:10', 'ChoiceSelected'],
     ['bg:field.F2 line:white.4D r:10', 'Input Dropdown'],
     ['bg:white.24', 'MeterText MeterOk MeterAlert MeterMuted'],
+    ['r:12', 'BoxOk BoxAlert'],
+    ['r:10', 'AlertChip AlertChipOk AlertChipAlert'],
   ];
   const SPACE = {
     flat: 'ShipDesigner ship_designer_window',
@@ -1407,6 +1414,8 @@ const Whole = (() => {
       for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
     }
     // These two rows touch the edge of the screen, so their ends are square like the bars around them.
+    // The headings between the buttons of the menu bar, which are gray on dark in the game.
+    for (const [w, n] of [['NavigationBar', 'nav_group_map'], ['NavigationBar', 'nav_group_mgmt'], ['ShortcutStrip', 'nav_group_aux']]) Object.assign(win[w] = win[w] || {}, { [n]: { Background: c.accent + '26', Round: 0 }, [n + '_text']: { TextColor: c.white } });
     for (const [w, n] of [['ResourceBar', 'topbar_capacity_strip'], ['Outliner', 'outliner_footer']]) (win[w] = win[w] || {})[n] = { ...win[w][n], Round: 0 };
     return { styles, win };
   }
@@ -1618,8 +1627,24 @@ const Parts = (() => {
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
   /* The square ORION logo of the main menu: next to the title as in the game, or at an edge of the part right of the buttons. */
-  // The box it is in, with the title, gets as large as the room right of the buttons less 166 at the top, 72 at the right and 188 at the bottom. The distances make up for that.
-  const LOGO_AT = { topright: [2, 32, -126], right: [5, 32, 11], bottomright: [8, 32, 148], bottom: [7, 0, 148] }, logoOf = d => { const o = plain(d.logo) ? d.logo : {}; return { at: o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size: good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200 }; };
+  /* Where the logo of the main menu is on a screen of 1920 by 1080: a corner or side as in CORNERS, and the distance from it, inwards. */
+  const LOGO_AT = { topright: [2, 40, 77], right: [5, 40, 5], bottomright: [8, 40, 67], bottom: [7, 184, 67] }, MENU_WIDE = 368;
+  const logoOf = d => { const o = plain(d.logo) ? d.logo : {}, own = o.at === 'own' && has(CORNERS, o.corner) && good(o.x) && good(o.y), size = good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200, X = o.corner % 3, Y = Math.floor(o.corner / 3), to = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, v)));
+    return { at: own || o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size, ...(own ? { corner: Number(o.corner), x: X === 1 ? to(o.x, MENU_WIDE - 960 + size / 2, 960 - size / 2) : X ? to(o.x, 0, 1920 - MENU_WIDE - size) : to(o.x, MENU_WIDE, 1920 - size), y: Y === 1 ? to(o.y, size / 2 - 540, 540 - size / 2) : to(o.y, 0, 1080 - size) } : {}) }; };
+  /* A place of your own on the screen: a corner or side and the distance from it. */
+  const ownBox = o => plain(o) && o.at === 'own' && has(CORNERS, o.corner) && good(o.x) && good(o.y) ? { at: 'own', corner: Number(o.corner), x: Math.round(Math.max(o.corner % 3 === 1 ? -900 : 0, Math.min(1900, o.x))), y: Math.round(Math.max(Math.floor(o.corner / 3) === 1 ? -500 : 0, Math.min(1060, o.y))) } : null;
+  const pin = ([a, x, y]) => ({ Floating: true, FloatAnchor: a, OffsetX: a % 3 === 2 ? -x || 0 : x, OffsetY: a > 5 ? -y || 0 : y });
+  /* The small texts of the main menu, and where the game has them. A text with the ActionId of one of the game shows the same, so a moved one is a new text, with the old one gone. */
+  const TEXTS = { version: { name: 'Version', part: 'main_menu_build', role: 'Label', text: 'VERSION 0.3.2', box: [2, 79, 10] }, hash: { name: 'Game hash', part: 'main_menu_game_hash', role: 'Label', text: 'GAME HASH / 1A2B3C', box: [8, 12, 6] }, early: { name: 'Early access', role: 'LabelText', text: 'EARLY ACCESS   0.3.2', box: [0, 441, 206] } };
+  const textsOf = d => { const out = {}; for (const [k, o] of Object.entries(plain(d.texts) ? d.texts : {})) { if (!has(TEXTS, k)) continue; const v = o?.at === 'none' ? { at: 'none' } : ownBox(o); if (v) { if (k === 'early' && v.at === 'own' && typeof o.text === 'string' && o.text.trim()) v.text = o.text.slice(0, 80); out[k] = v; } } return out; };
+  /* The box with alerts on the map. The panel of a ship or planet is 372 wide and opens in the corner next to the menu. */
+  const ALERTS_AT = { game: 'As in the game', panel: 'Bottom, next to the ship panel', corner: 'Bottom, in the corner', lists: 'Bottom, below the lists', own: 'Your own place' };
+  const alertsOf = d => { const o = plain(d.alerts) ? d.alerts : {}, own = ownBox(o), out = own || { at: has(ALERTS_AT, o.at) && o.at !== 'own' ? o.at : 'game' }; out.w = good(o.w) ? Math.round(Math.min(900, Math.max(240, o.w))) : 480; if (typeof o.bg === 'string' && HEX.test(o.bg)) out.bg = o.bg; return out; };
+  const alertsBox = d => { const o = alertsOf(d), y = Whole.heights(d).low + 8, right = Whole.barsOf(d).side === 'right', side = (a, x) => [right ? (a === 6 ? 8 : 6) : a, x, y]; if (o.at === 'own') return [o.corner, o.x, o.y];
+    return { panel: () => side(6, 453), corner: () => side(6, 73), lists: () => side(8, 8), game: () => { const p = Whole.places(d).TransmissionHud?.notification_strip; return p ? [p.FloatAnchor, Math.abs(p.OffsetX), Math.abs(p.OffsetY)] : [0, 73, 128]; } }[o.at](); };
+  const logoBox = o => o.at === 'own' ? [o.corner, o.x, o.y] : LOGO_AT[o.at] || [0, 939, 364 - o.size];
+  // In the file it counts from the box it is in, with the title. That gets as large as the room right of the buttons: 440 to 1848, and 203 to 865.
+  const logoLine = o => { const [a, x, y] = logoBox(o); return { FloatAnchor: a, OffsetX: [x - 440, x - 184, 72 - x][a % 3], OffsetY: [y - 203, y + 6, 215 - y][Math.floor(a / 3)] }; };
   /* ---- a look from someone else ----
      Colors and numbers go into the drawing of the look, so anything else in their place is taken out. Gives back what was taken out. */
   const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, plain = o => !!o && typeof o === 'object' && !Array.isArray(o), good = Number.isFinite;
@@ -1630,7 +1655,7 @@ const Parts = (() => {
     const objects = (o, k, each) => { if (o[k] === undefined) return; if (!plain(o[k])) return void delete o[k]; for (const n of Object.keys(o[k])) plain(o[k][n]) ? each(o[k][n]) : delete o[k][n]; };
     const lists = (o, k, each) => { if (o[k] === undefined) return; if (!Array.isArray(o[k])) return void delete o[k]; o[k] = o[k].filter(plain); o[k].forEach(each); };
     check(d, ['accent', 'menuText']); if (d.fx !== undefined) plain(d.fx) ? check(d.fx, ['traceColor', 'glowColor']) : delete d.fx;
-    if (d.whole !== undefined) { const o = d.whole; if (plain(o)) { check(o, ['back', 'accent']); if (!good(o.solid)) delete o.solid; for (const k of ['space', 'menu']) o[k] = !!o[k]; } else delete d.whole; } if (d.logo !== undefined) d.logo = logoOf(d); if (d.bars !== undefined) d.bars = plain(d.bars) ? Whole.barsOf(d) : {};
+    if (d.whole !== undefined) { const o = d.whole; if (plain(o)) { check(o, ['back', 'accent']); if (!good(o.solid)) delete o.solid; for (const k of ['space', 'menu']) o[k] = !!o[k]; } else delete d.whole; } if (d.logo !== undefined) d.logo = logoOf(d); if (d.texts !== undefined) { d.texts = textsOf(d); if (!Object.keys(d.texts).length) delete d.texts; } if (d.alerts !== undefined) d.alerts = alertsOf(d); if (d.bars !== undefined) d.bars = plain(d.bars) ? Whole.barsOf(d) : {};
     objects(d, 'styles', s => check(s, Object.keys(STYLE_COLORS)));
     objects(d, 'win', w => { for (const n of Object.keys(w)) plain(w[n]) ? check(w[n], ['Background', 'TextColor', 'BorderColor', 'Glow']) : delete w[n]; });
     lists(d, 'panels', n => { check(n, ['bg', 'line']); lists(n, 'items', t => check(t, ['color', 'bg', 'line'])); });
@@ -1702,9 +1727,10 @@ const Parts = (() => {
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
     if (d.nofade) set('MainMenu', 'main_menu_navigation', { GradientMode: 0, GradientA: 0 });
-    if (d.logo) { const l = LOGO_AT[d.logo.at], size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { FloatAnchor: l[0], OffsetX: l[1], OffsetY: l[2], ...size } : size); if (l) set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
+    if (d.logo) { const l = d.logo.at !== 'title', size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { ...logoLine(d.logo), ...size } : size); if (l && d.logo.at !== 'none') set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
+    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) }); }
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
@@ -1715,6 +1741,9 @@ const Parts = (() => {
     // ORION leaves out a whole file when it does not take one line of it, so the logo has a file of its own.
     if (d.logo) for (const n of ['Image', 'main_menu_identity']) if (menu?.[n]) { logo[n] = menu[n]; delete menu[n]; }
     if (Object.keys(logo).length) out.push([`UI/Layout/${pre}_logo.json`, json({ Prefabs: { MainMenu: logo } })]);
+    const moved = {}; for (const [k, o] of Object.entries(textsOf(d))) { const t = TEXTS[k]; if (t.part) { moved[t.part] = { Remove: true }; delete menu?.[t.part]; } else moved.main_menu_overview = { Text: ' ' };
+      if (o.at === 'own') (moved.window_main_menu = moved.window_main_menu || { Add: [] }).Add.push({ Name: `${pre}_${k}`, ...(t.part ? { ActionId: t.part } : {}), Type: 1, Text: o.text || t.text, StyleRole: t.role, ...pin([o.corner, o.x, o.y]) }); }
+    if (Object.keys(moved).length) out.push([`UI/Layout/${pre}_texts.json`, json({ Prefabs: { MainMenu: moved } })]);
     if (menu && Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
     if (Object.keys(wins).length) out.push([`UI/Layout/${pre}_windows.json`, json({ Prefabs: wins })]);
     // ---- panels and pictures
@@ -1879,7 +1908,7 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { LOGO_AT, logoOf, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { LOGO_AT, logoOf, logoBox, TEXTS, textsOf, ALERTS_AT, alertsOf, alertsBox, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();
 </script>
@@ -3070,23 +3099,66 @@ const Blueprints = (() => {
   const under = x => x.base ? 'Changed from the game' : x.kind === 'interface' ? lookParts(x.data).join(', ') || 'Nothing changed yet' : Object.values(Parts.KINDS).filter(k => k.group === Parts.KINDS[x.kind].group).length > 1 ? Parts.KINDS[x.kind].label : `${x.data.Category || ''}, tier ${x.data.Tier || 1}`;
   const iconsOf = d => { const x = Parts.of(P, 'interface').find(y => y.data === d); return x ? Parts.MAP_ICONS.filter(n => P.pics?.[Parts.picKey(x, 'map-' + n)]) : []; };
   /* The square logo of the game in the main menu. The picture itself is not in the tool, so the preview has a stand-in. */
-  const LOGO_NAMES = [['title', 'Next to the title'], ['topright', 'Top right'], ['right', 'Right'], ['bottomright', 'Bottom right'], ['bottom', 'Bottom'], ['none', 'Hidden']];
-  const setLogo = (d, v, light) => edit(() => { const o = { ...Parts.logoOf(d), ...v }; if (o.at === 'title' && o.size === 200) delete d.logo; else d.logo = o; }, light ? { key: 'p.logo.size', light } : {});
+  const LOGO_NAMES = [['title', 'Next to the title'], ['topright', 'Top right'], ['right', 'Right'], ['bottomright', 'Bottom right'], ['bottom', 'Bottom'], ['own', 'Your own place'], ['none', 'Hidden']];
+  const setLogo = (d, v, light) => edit(() => { const o = Parts.logoOf({ logo: { ...Parts.logoOf(d), ...v } }); if (o.at === 'title' && o.size === 200) delete d.logo; else d.logo = o; }, light ? { key: 'p.logo.size', light } : {});
   function logoForm(d) {
     const o = Parts.logoOf(d);
-    return [h('h2.sec', null, 'Logo'), h('div.two', null, lab('Place', pick(o.at, LOGO_NAMES, v => setLogo(d, { at: v }), 'p.logo.at', 'Place of the logo')),
+    return [h('h2.sec', null, 'Logo'), h('div.two', null, lab('Place', pick(o.at, LOGO_NAMES, v => { const [corner, x, y] = Parts.logoBox(o.at === 'none' ? { at: 'bottomright' } : o); setLogo(d, v === 'own' ? { at: v, corner, x, y } : { at: v }); }, 'p.logo.at', 'Place of the logo')),
       o.at === 'none' ? null : h('div', null, h('div.lbl', null, 'Size: ', h('span', null, String(o.size))), h('input', { type: 'range', min: 60, max: 320, step: 10, value: o.size, 'data-k': 'p.logo.size', 'aria-label': 'Size of the logo', oninput: e => { setLogo(d, { size: Number(e.target.value) }, true); e.target.previousSibling.lastChild.textContent = e.target.value; }, onchange: () => render() }))),
-      h('p.hint', { style: 'margin:0 0 10px' }, 'The square ORION logo. You can also drag it in the preview.')];
+      o.at === 'own' ? placeFields(Parts.logoBox(o), (corner, x, y) => setLogo(d, { corner, x, y }), 'p.logo.', 'Logo') : null, h('p.hint', { style: 'margin:0 0 10px' }, 'The square ORION logo. You can also drag it in the preview.')];
+  }
+  /* Where something is in the preview. Without a size it is as large as its text. */
+  const boxStyle = ([a, x, y], wide, high = wide) => { const u = v => `calc(${v} * var(--u))`, one = (t, v, lo, hi, size) => t === 1 ? `${lo}:calc(50% + ${u(v - (size || 0) / 2)})` : `${t ? hi : lo}:${u(v)}`; return `${wide ? `width:${u(wide)};` : ''}${high ? `height:${u(high)};` : ''}${one(a % 3, x, 'left', 'right', wide)};${one(Math.floor(a / 3), y, 'top', 'bottom', high)}`; };
+  const homeOf = ([a], wide, high = wide) => `translate(${a % 3 === 1 && !wide ? '-50%' : 0},${Math.floor(a / 3) === 1 && !high ? '-50%' : 0})`;
+  /* Drags something of the game to any place. Its usual places show as outlines, and it sticks to them and to the grid. */
+  function dragFree(e, { box, wide, high, screen, spots = [], left = 0, late, done }) {
+    let from = null, spot = null; const own = e.style.transform, home = own || homeOf(box, wide, high); if (!own) e.setAttribute('style', `${boxStyle(box, wide, high)};transform:${home};${e.getAttribute('style') || ''}`); e.classList.add('free');
+    const end = () => { from = null; document.querySelectorAll('#lookscreen :is(.guide,.spot,.nogo)').forEach(g => g.remove()); $('#lookscreen').classList.remove('drag'); e.classList.remove('moving'); };
+    return Object.assign(e, {
+      onpointerdown: v => { if (v.button) return; v.preventDefault(); if (!late) e.setPointerCapture(v.pointerId); from = [v.clientX, v.clientY, e.getBoundingClientRect(), snapLines(e, screen)]; spot = null; },
+      onpointermove: v => { if (!from) return; const st = $('#lookscreen'), s = st.getBoundingClientRect(), u = s.width / 1920, b = from[2], move = [v.clientX - from[0], v.clientY - from[1]];
+        if (!st.classList.contains('drag')) { if (!v.buttons) { from = null; return; } if (Math.hypot(...move) < 4) return; if (late) e.setPointerCapture(v.pointerId); // a click still reaches the part of a window under the pointer
+          st.classList.add('drag'); e.classList.add('moving'); e.before(...(left ? [h('div.nogo')] : []), ...spots.map(([k, q]) => h('div.spot', { 'data-at': k, style: boxStyle(q, wide, high) }))); }
+        st.querySelectorAll('.guide').forEach(g => g.remove()); spot = null;
+        if (!v.altKey) { for (const q of st.querySelectorAll('.spot')) { const r = q.getBoundingClientRect(), far = [r.left - b.left, r.top - b.top]; if (Math.hypot(v.clientX - from[0] - far[0], v.clientY - from[1] - far[1]) < 30 * u) { spot = q.dataset.at; move.splice(0, 2, ...far); } } if (!spot) stick(move, b, from[3], st); }
+        st.querySelectorAll('.spot').forEach(q => q.classList.toggle('on', q.dataset.at === spot));
+        move[0] = Math.min(s.right - b.right, Math.max(s.left + left * u - b.left, move[0])); move[1] = Math.min(s.bottom - b.bottom, Math.max(s.top - b.top, move[1])); e.style.transform = `translate(${move[0]}px,${move[1]}px) ${home}`; },
+      onpointercancel: () => { end(); e.style.transform = home; },
+      onpointerup: () => { if (!from) return; const moved = e.classList.contains('moving'), b = e.getBoundingClientRect(); end(); e.style.transform = home; if (!moved) return; justMoved = true; const [corner, x, y] = fixedTo(b); done(spot ? { at: spot } : { at: 'own', corner, x, y }); } });
+  }
+  /* The same place in numbers. */
+  function placeFields([a, x, y], put, key, name = '') {
+    const X = a % 3, Y = Math.floor(a / 3), dist = (k, l, n, f) => lab(l, h('input.num', { type: 'number', step: 1, 'data-k': key + k, 'aria-label': (name && name + ': ') + l, value: Math.round(n), onchange: e => { const q = Math.round(Number(e.target.value)); if (Number.isFinite(q)) f(q); } }));
+    return h('div.three', null, lab('Fixed to', pick(String(a), opts(Parts.CORNERS), q => put(Number(q), Number(q) % 3 === 1 ? 0 : 20, Math.floor(Number(q) / 3) === 1 ? 0 : 20), key + 'corner', (name && name + ': ') + 'Fixed to')), dist('fromx', ['From the left', 'From the middle, sideways', 'From the right'][X], x, q => put(a, q, y)), dist('fromy', ['From the top', 'From the middle, down', 'From the bottom'][Y], y, q => put(a, x, q)));
   }
   function menuLogo(d) {
-    const o = Parts.logoOf(d); if (o.at === 'none') return null; const u = v => `calc(${v} * var(--u))`, spot = { title: `left:${u(939)};top:${u(364 - o.size)}`, topright: `right:${u(40)};top:${u(77)}`, right: `right:${u(40)};top:calc(50% - ${u(o.size / 2 - 5)})`, bottomright: `right:${u(40)};bottom:${u(67)}`, bottom: `left:calc(50% + ${u(184 - o.size / 2)});bottom:${u(67)}` }[o.at]; let from = null;
-    const e = h('div.gamelogo', { title: 'The logo of the game: drag to another place', 'aria-hidden': 'true', style: `width:${u(o.size)};height:${u(o.size)};font-size:${u(o.size / 7)};${spot}`,
-      onpointerdown: v => { if (v.button) return; v.preventDefault(); e.setPointerCapture(v.pointerId); from = [v.clientX, v.clientY]; }, onpointermove: v => { if (from) e.style.transform = `translate(${v.clientX - from[0]}px,${v.clientY - from[1]}px)`; }, onpointercancel: () => { from = null; e.style.transform = ''; },
-      onpointerup: v => { if (!from) return; const moved = Math.hypot(v.clientX - from[0], v.clientY - from[1]) > 4, r = $('#lookscreen').getBoundingClientRect(), b = e.getBoundingClientRect(), x = (b.left + b.width / 2 - r.left) / r.width, y = (b.top + b.height / 2 - r.top) / r.height; from = null; e.style.transform = ''; if (!moved) return;
-        const near = Object.entries({ title: [.54, .24], topright: [.92, .16], right: [.92, .5], bottomright: [.92, .85], bottom: [.6, .85] }).sort((p, q) => Math.hypot(p[1][0] - x, p[1][1] - y) - Math.hypot(q[1][0] - x, q[1][1] - y))[0][0]; if (near !== o.at) { lookTab = 'menu'; setLogo(d, { at: near }); } } }, 'ORION');
-    return e;
+    const o = Parts.logoOf(d); if (o.at === 'none') return null;
+    return dragFree(h('div.gamelogo', { title: 'The logo of the game: drag to another place', 'aria-hidden': 'true', style: `font-size:calc(${o.size / 7} * var(--u))` }, 'ORION'), { box: Parts.logoBox(o), wide: o.size, screen: 'MainMenu', left: 368, spots: ['title', ...Object.keys(Parts.LOGO_AT)].map(k => [k, Parts.logoBox({ at: k, size: o.size })]), done: v => { lookTab = 'menu'; setLogo(d, v); } });
   }
-  const lookParts = d => [d.accent || d.menuText || d.font || d.font2 || d.round || d.shape === 'square' || Object.values(d.styles || {}).some(v => Object.keys(v).length) ? 'Look' : '', d.first || d.order || d.hide?.length || d.badge || d.fx || d.bare || d.nofade || d.logo || (d.win?.MainMenu && !P.wins?.MainMenu) ? 'Main menu' : '', d.panel || iconsOf(d).length ? 'Map' : '', d.panels?.length ? 'Panels' : '', Object.keys(d.win || {}).some(w => P.wins?.[w] || w !== 'MainMenu') ? 'Windows' : ''].filter(Boolean);
+  /* ---- the small texts of the main menu ---- */
+  const setText = (d, k, v) => edit(() => { const o = { ...d.texts }; if (v) o[k] = { ...o[k], ...v }; else delete o[k]; const t = Parts.textsOf({ texts: o }); if (Object.keys(t).length) d.texts = t; else delete d.texts; });
+  const textBox = (d, k) => { const o = Parts.textsOf(d)[k]; return o?.at === 'own' ? [o.corner, o.x, o.y] : Parts.TEXTS[k].box; };
+  const menuTexts = d => Object.entries(Parts.TEXTS).map(([k, t]) => { const o = Parts.textsOf(d)[k]; return o?.at === 'none' ? null : dragFree(h('div.gametext', { title: `${t.name}: drag to another place`, 'aria-hidden': 'true', 'data-text': k }, o?.text || t.text), { box: textBox(d, k), screen: 'MainMenu', spots: [], done: v => { lookTab = 'menu'; setText(d, k, v); } }); });
+  function textsForm(d) {
+    return [h('h2.sec', null, 'Small texts of the game'), h('p.hint', { style: 'margin:0 0 8px' }, 'You can also drag them in the preview.'), Object.entries(Parts.TEXTS).map(([k, t]) => { const o = Parts.textsOf(d)[k], [corner, x, y] = textBox(d, k);
+      return [lab(t.name, pick(o?.at || 'game', [['game', 'As in the game'], ['own', 'Your own place'], ['none', 'Hidden']], v => setText(d, k, v === 'game' ? null : v === 'own' ? { at: v, corner, x, y } : { at: v }), 'p.text.' + k, 'Place of ' + t.name)),
+        o?.at !== 'own' ? null : h('div.group', null, placeFields([corner, x, y], (a, x, y) => setText(d, k, { corner: a, x, y }), `p.text.${k}.`, t.name), t.part ? null : lab('Text', h('input', { 'data-k': 'p.text.early.text', value: o.text || '', placeholder: t.text, onchange: e => setText(d, k, { text: e.target.value }) }), h('p.hint', null, 'The game has this as a fixed text, so change the number here after an update of ORION.'))) ]; })];
+  }
+  /* ---- the alerts on the map ---- */
+  const setAlerts = (d, v, light) => edit(() => { const o = Parts.alertsOf({ alerts: { ...Parts.alertsOf(d), ...v } }); if (o.at === 'game' && o.w === 480 && !o.bg) delete d.alerts; else d.alerts = o; }, light ? { key: 'p.alerts.' + light, light: true } : {});
+  function mapAlerts(d) {
+    const o = Parts.alertsOf(d), at = k => [k, Parts.alertsBox({ bars: d.bars, alerts: { at: k } })], bg = d.win?.TransmissionHud?.notification_strip?.Background || o.bg || d.styles?.Card?.Background;
+    return dragFree(h('div.alerts', { title: 'Alerts: drag to another place', 'aria-hidden': 'true', style: `${bg ? `background:${bg};` : ''}font-size:calc(11 * var(--u));border-radius:calc(${d.shape === 'square' ? 0 : d.round || 0} * var(--u))` }, h('b', null, 'ALERTS'), h('div', null, h('i'), h('i'), h('span', null, 'CLEAR'))), { box: Parts.alertsBox(d), wide: o.w, high: 82, screen: 'Campaign', spots: ['game', 'panel', 'corner', 'lists'].map(at), done: v => { lookTab = 'bars'; setAlerts(d, v); } });
+  }
+  function alertsForm(d) {
+    const o = Parts.alertsOf(d), about = { panel: 'Clear of the panel that opens when you select a ship or a planet.', corner: 'The panel of a ship or a planet opens here too, so one covers the other while something is selected.', lists: 'The lists grow with your empire and can reach it. In multiplayer the chat opens here too.' }[o.at];
+    return [h('h2.sec', null, 'Alerts'), h('p.hint', { style: 'margin:0 0 8px' }, 'The box that says something happened. Choose a place, or drag it in the preview. It is a window of its own, so it cannot go inside the lists.'),
+      h('div.two', null, lab('Place', pick(o.at, Object.entries(Parts.ALERTS_AT), v => { const [corner, x, y] = Parts.alertsBox(d); setAlerts(d, v === 'own' ? { at: v, corner, x, y } : { at: v }); }, 'p.alerts.at', 'Place of the alerts')), lab('Width (pixels)', h('input.num', { type: 'number', min: 240, max: 900, step: 10, 'data-k': 'p.alerts.w', 'aria-label': 'Width of the alerts', value: o.w, onchange: e => setAlerts(d, { w: Number(e.target.value) || 480 }) }))),
+      about ? h('p.hint', { style: 'margin:0 0 8px' }, about) : null, o.at === 'own' ? placeFields([o.corner, o.x, o.y], (corner, x, y) => setAlerts(d, { corner, x, y }), 'p.alerts.', 'Alerts') : null,
+      h('div.lbl', null, 'Background'), swatch(o.bg, 'Background of the alerts', 'p.alerts.bg', v => setAlerts(d, { bg: v || undefined }), LOOK.Background),
+      h('div.row', { style: 'margin:10px 0 0' }, h('button', { 'data-k': 'p.alerts.more', onclick: () => { goWin('TransmissionHud'); } }, 'Change its parts…'))];
+  }
+  const lookParts = d => [d.accent || d.menuText || d.font || d.font2 || d.round || d.shape === 'square' || Object.values(d.styles || {}).some(v => Object.keys(v).length) ? 'Look' : '', d.first || d.order || d.hide?.length || d.badge || d.fx || d.bare || d.nofade || d.logo || d.texts || (d.win?.MainMenu && !P.wins?.MainMenu) ? 'Main menu' : '', d.panel || d.alerts || iconsOf(d).length ? 'Map' : '', d.panels?.length ? 'Panels' : '', Object.keys(d.win || {}).some(w => P.wins?.[w] || w !== 'MainMenu') ? 'Windows' : ''].filter(Boolean);
   function partRows(item, badge) {
     const groups = [...new Set(Object.values(Parts.KINDS).map(k => k.group))], l = Parts.list(P);
     const row = x => { const on = sel.view === 'part' && sel.part === x.uid, el = item(on, () => selectPart(x.uid), Parts.title(x), under(x), badge(p => p.part === x.uid), { 'data-part': x.uid, 'data-k': 'part.' + x.uid });
@@ -3233,7 +3305,8 @@ const Blueprints = (() => {
     const color = (f, l, g) => h('div', null, h('div.lbl', null, l), swatch(m[f], `${Parts.MENU[k]}: ${l.toLowerCase()}`, 'p.one.' + f, v => set(f, v), g)), num = (f, l, ph) => lab(l, h('input', { type: 'number', min: 0, max: 200, placeholder: ph, value: m[f] ?? '', 'data-k': 'p.one.' + f, 'aria-label': `${Parts.MENU[k]}: ${l.toLowerCase()}`, oninput: e => edit(() => set(f, e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0)), { key: 'p.one.' + f, light: true }) }));
     return [h('h2.sec', null, 'Only this button: ' + Parts.MENU[k]), h('div.three', null, color('Background', 'Background', LOOK.Background), color('TextColor', 'Text', LOOK.Text), color('BorderColor', 'Border', LOOK.Border), color('Glow', 'Glow', accentOf(d)), num('Line', 'Border width', '1'), num('Round', 'Corners', String(d.round || 0)), num('HeightValue', 'Height', String(d.fx?.height || 60)))];
   }
-  let panelOpen = 0, lookTab = 'design', lookBig = false, panelClip = null, lookOld = false, lookZoom = true;
+  let panelOpen = 0, lookTab = 'design', lookBig = false, panelClip = null, lookOld = false, lookZoom = true, lookGrid = false; try { lookGrid = localStorage.getItem('orion-grid') === '1'; } catch {}
+  const GRID = 40; // 48 by 27 squares on the screen
   const LOOK_TABS = { design: 'Look', styles: 'Styles', buttons: 'Buttons', menu: 'Menu', bars: 'Bars', win: 'Windows', panels: 'Panels', map: 'Icons' };
   /* The settings beside the preview, one subject at a time. Each subject shows its own screen. */
   function openTab(k) {
@@ -3410,7 +3483,7 @@ const Blueprints = (() => {
           h('div.row', { style: 'margin-bottom:8px' }, h('button', { 'data-k': 'p.textonly', onclick: () => edit(() => textOnly(d)) }, 'Text without boxes')), h('p.hint', { style: 'margin:0 0 8px' }, 'Takes away the background, border and glow of the buttons, and the bars. The color when pointed at stays. Change each part under Buttons.'),
           menuBack(d), h('label.opt', null, h('input', { type: 'checkbox', 'data-k': 'p.bare', checked: !!d.bare, onchange: e => edit(() => { if (e.target.checked) d.bare = true; else delete d.bare; }) }), h('span', null, 'Hide the boxes under the buttons', h('small', null, 'The last save, the guide and the version.'))),
           h('label.opt', null, h('input', { type: 'checkbox', 'data-k': 'p.nofade', checked: !!d.nofade, onchange: e => edit(() => { if (e.target.checked) d.nofade = true; else delete d.nofade; }) }), h('span', null, 'Remove the dark fade behind the menu', h('small', null, 'The game darkens the picture behind the buttons, most at the bottom.'))),
-          logoForm(d),
+          logoForm(d), textsForm(d),
           h('h2.sec', null, 'Order'), h('div.lbl', null, 'Buttons from top to bottom'), h('div.order', null, Parts.menuOrder(d).map((k, i, l) => { const off = (d.hide || []).includes(k), go = (to, s) => h('button.x', { 'data-k': `p.ord.${s}.${k}`, title: s === 'up' ? 'Move up' : 'Move down', 'aria-label': `Move ${Parts.MENU[k]} ${s}`, disabled: to < 0 || to >= l.length, onclick: () => moveItem(d, k, to) }, s === 'up' ? '↑' : '↓'); return h('div.line', { class: off ? 'off' : '', 'data-ord': k }, h('span.grow', null, Parts.MENU[k]), Parts.HIDEABLE.includes(k) ? h('label.row.nw', null, h('input', { type: 'checkbox', 'data-k': 'p.hide.' + k, 'aria-label': 'Hide ' + Parts.MENU[k], checked: off, onchange: e => edit(() => { d.hide = (d.hide || []).filter(v => v !== k); if (e.target.checked) d.hide.push(k); }) }), h('span', null, 'Hide')) : null, go(i - 1, 'up'), go(i + 1, 'down')); })), d.order || d.first ? h('button.link', { 'data-k': 'p.ord.reset', onclick: () => edit(() => { delete d.order; d.first = ''; }) }, 'Order as in the game') : null,
         h('h2.sec', null, 'Effects on the menu buttons'), h('p.hint', { style: 'margin:0 0 8px' }, 'The light and the glow work in ORION 0.3.2. They are not in the guide of the game, so an update can change them.'), fxForm(d),
         ), sec('map',
@@ -3448,6 +3521,8 @@ const Blueprints = (() => {
       onpointerup: e => { const row = e.currentTarget; if (from == null) return; const l = rows().map(x => x.dataset.mi), t = to; end(); row.classList.remove('moving'); row.style.transform = ''; if (t == null) return; justMoved = true; picked = 'mi:' + k; lookTab = 'menu'; const rest = Parts.menuOrder(d).filter(v => v !== k); moveItem(d, k, t < l.length ? rest.indexOf(l[t]) : rest.indexOf(l[l.length - 1]) + 1); },
       onpointercancel: e => { e.currentTarget.classList.remove('moving'); e.currentTarget.style.transform = ''; end(); } };
   }
+  // A window that fills the picture is not at its place on the screen, so the squares would be wrong there.
+  const gridOn = () => lookGrid && !(lookAt.startsWith('w:') && lookZoom);
   function lookBox() {
     if (lookAt.startsWith('w:') && sketchReady && !winKnown(lookAt.slice(2))) lookAt = 'menu';
     const show = on => { lookOn = on; try { localStorage.setItem('orion-look', on ? '1' : '0'); } catch {} render(); };
@@ -3456,7 +3531,7 @@ const Blueprints = (() => {
     const flip = (k, on, l, title, fn) => h('button.wide', { 'data-k': 'look.' + k, 'aria-pressed': String(!!on), class: on ? 'on' : '', title, onclick: fn }, l);
     return h('div.lookbox', null, h('div.row', { style: 'margin-bottom:8px' }, h('div.seg.wrap', { role: 'group', 'aria-label': 'Preview' }, [['menu', 'Main menu'], ['map', 'Galaxy map'], ['win', 'Example']].map(([k, l]) => h('button', { 'data-k': 'look.' + k, 'aria-pressed': String(lookAt === k), class: lookAt === k ? 'on' : '', title: k === 'win' ? 'A small window with one of everything' : null, onclick: () => { lookAt = k; if (k === 'win') { if (!['buttons', 'styles'].includes(lookTab)) lookTab = 'design'; } else if (['menu', 'map', 'win'].includes(lookTab) || (lookTab === 'bars' && k !== 'map')) lookTab = k; render(); } }, l))),
         h('div.row.nw.winpick', null, h('select', { 'data-k': 'look.wins', 'aria-label': 'Window of the game', value: W ? 'w:' + W : '', class: W ? 'on' : '', onchange: e => { if (e.target.value) goWin(e.target.value.slice(2)); } }, W ? null : h('option', { value: '' }, 'A window of the game…'), changed.length ? h('optgroup', { label: 'Changed in this mod' }, changed.map(opt)) : null, winGroups().map(([g, l]) => h('optgroup', { label: g }, l.map(opt)))), W ? [h('button', { 'data-k': 'look.prev', title: 'Previous window', 'aria-label': 'Previous window', onclick: () => stepWin(-1) }, '‹'), h('button', { 'data-k': 'look.next', title: 'Next window', 'aria-label': 'Next window', onclick: () => stepWin(1) }, '›')] : null)),
-      h('div.row.looktools', null, flip('old', lookOld, 'Compare', 'Shows how the game has it, without your changes', () => { lookOld = !lookOld; render(); }), W && !isPiece(W) ? flip('zoom', !lookZoom, 'Whole screen', 'Shows how big it is and where it is on the screen', () => { lookZoom = !lookZoom; render(); }) : null, W ? pagePicker(W) : null, h('span.grow'),
+      h('div.row.looktools', null, flip('old', lookOld, 'Compare', 'Shows how the game has it, without your changes', () => { lookOld = !lookOld; render(); }), W && !isPiece(W) ? flip('zoom', !lookZoom, 'Whole screen', 'Shows how big it is and where it is on the screen', () => { lookZoom = !lookZoom; render(); }) : null, W ? pagePicker(W) : null, lookAt === 'win' || (W && isPiece(W)) ? null : flip('grid', gridOn(), 'Grid', 'Shows squares of 40 pixels. What you drag sticks to them, unless you hold Alt.', () => { lookGrid = !gridOn(); if (lookGrid) lookZoom = false; try { localStorage.setItem('orion-grid', lookGrid ? '1' : '0'); } catch {} render(); }), h('span.grow'),
         flip('big', lookBig, 'Larger', 'Hides the list on the left, so the preview gets more room', e => { lookBig = !lookBig; document.body.classList.toggle('big', lookBig); e.currentTarget.classList.toggle('on', lookBig); e.currentTarget.setAttribute('aria-pressed', lookBig); }), h('button', { 'data-k': 'look.off', onclick: () => show(false) }, 'Hide preview')),
       h('div', { id: 'lookscreen', 'data-k': 'look.screen', tabindex: -1, role: 'group', 'aria-label': 'Preview' }), h('div', { id: 'lookfoot' }));
   }
@@ -3514,16 +3589,16 @@ const Blueprints = (() => {
     const oneLook = k => { const m = d.win?.MainMenu?.[k] || {}, n = m.Round ?? d.styles?.[k === 'button_continue' ? 'menusel' : k === 'button_quit' ? 'menuquit' : 'menu']?.Round, cut = d.shape === 'cut'; return [m.Background && `background:${m.Background}`, m.TextColor && `color:${m.TextColor}`, m.BorderColor && `border-color:${m.BorderColor}`, m.Line != null && `border-width:${m.Line ? `max(1px,calc(${m.Line}*var(--u)))` : 0}`, m.Glow && `--gc:${m.Glow};--gs:18;--ga:100%`, n != null && (cut ? `--cut:calc(${n}*var(--u))` : `border-radius:calc(${n}*var(--u));clip-path:none`), m.HeightValue && `height:calc(${m.HeightValue}*var(--u))`].filter(Boolean).join(';'); };
     const grab = k => h('button.act.mv', { 'data-k': 'look.move.' + k, title: 'Drag, or use the arrow keys', 'aria-label': `Move ${Parts.MENU[k]} with the arrow keys`, onkeydown: e => { const s = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!s) return; e.preventDefault(); e.stopPropagation(); const n = order[order.indexOf(k) + s]; if (n) moveItem(d, k, Parts.menuOrder(d).indexOf(n)); } }, '⠿');
     const row = k => h(k === 'main_menu_discord' ? 'div.disc' : 'div.mi', { class: (k === 'button_continue' ? 'sel' : k === 'button_quit' ? 'quit' : '') + (k === 'main_menu_discord' ? '' : fxc(k) + (d.win?.MainMenu?.[k]?.Glow && !fxc(k).includes('glow') ? ' glow' : '') + (lookTab === 'buttons' && kindsOf(btnKind).includes(k === 'button_continue' ? 'menusel' : k === 'button_quit' ? 'menuquit' : 'menu') ? ' kdon' : '')), 'data-mi': k, 'data-sel': 'mi:' + k, style: [oneLook(k), fx.wave ? `--ts:${Math.round(1000 / Parts.fxSpeed(d, k)) / 1000}s` : ''].filter(Boolean).join(';'), ...dragRow(d, k) }, h('span.grow', null, label[k] || Parts.MENU[k].toUpperCase()), Parts.HIDEABLE.includes(k) ? hide(k) : null, grab(k));
-    const menu = () => [h('div.mh', null, 'VERSION'), h('div.rail', { class: d.nofade ? '' : 'fade' }, order.map(row),
+    const menu = () => [h('div.mh', null, '? HELP'), h('div.rail', { class: d.nofade ? '' : 'fade' }, order.map(row),
       d.bare ? null : h('div.ms', { 'aria-hidden': 'true' }, h('b', null, 'CONTINUE TARGET'), h('span', null, 'AUTOSAVE 3'), h('b', null, 'BUILD'), h('span', null, 'VERSION'))), h('i.planet', { 'aria-hidden': 'true' }),
-      h('div.brand', { 'aria-hidden': 'true' }, h('b', null, 'ORION'), h('i')), menuLogo(d), h('div.mf', { 'aria-hidden': 'true' }, 'GAME HASH'), d.badge ? lookText(d, 'badge', 40, 60) : null, ownPanels(d, x, 'MainMenu')];
+      h('div.brand', { 'aria-hidden': 'true' }, h('b', null, 'ORION'), h('i')), menuLogo(d), h('div.mf', { 'aria-hidden': 'true' }), menuTexts(d), d.badge ? lookText(d, 'badge', 40, 60) : null, ownPanels(d, x, 'MainMenu')];
     const map = () => [h('div.mapart', { 'aria-hidden': 'true' }, [[30, 38, 15], [47, 58, 22], [66, 34, 18], [77, 66, 12]].map(([l, t, w]) => h('span.realm', { style: `left:${l}%;top:${t}%;width:${w}%` })), [[27, 34], [33, 42], [41, 52], [48, 62], [54, 55], [62, 30], [69, 38], [76, 66], [81, 62], [20, 70], [88, 25]].map(([l, t], i) => h('span.star', { class: i === 3 ? 'on' : '', style: `left:${l}%;top:${t}%` }))),
-      ...(realBars(d, x) || [h('div.hud', { 'aria-hidden': 'true' }, h('b', null, 'YOUR EMPIRE'), ['ENR', 'MIN', 'ALY', 'SCI', 'FOD', 'SUP', 'INF'].map(t => h('span', null, h('i'), t))), h('div.hud.cap', { 'aria-hidden': 'true' }, h('b', null, 'CAPACITY'), ['MIL', 'FRT', 'CON', 'RES', 'COL', 'ADM', 'STN'].map(t => h('span', null, h('i'), t))), h('div.spd', { 'aria-hidden': 'true' }, h('span', null, 'SPD'), ['<<', '<', 'PAUSED', '>>', '>>>'].map(t => h('span', { class: t === '>>>' ? 'on' : '' }, t)), h('span', null, 'DATE 2200.10.01'), h('span', null, 'LOG'))]), iconsOf(d).map((n, i) => h('span.mapmark', { title: n, style: `left:${[33, 47, 66, 77, 28, 52, 71, 84, 40][i % 9]}%;top:${[30, 47, 25, 58, 60, 72, 45, 38, 24][i % 9] + (i > 8 ? 7 : 0)}%;--pic:url("${P.pics[Parts.picKey(x, 'map-' + n)]}")` })), d.panel ? lookText(d, 'panel', 60, 60) : null, ownPanels(d, x, 'Campaign')];
+      ...(realBars(d, x) || [h('div.hud', { 'aria-hidden': 'true' }, h('b', null, 'YOUR EMPIRE'), ['ENR', 'MIN', 'ALY', 'SCI', 'FOD', 'SUP', 'INF'].map(t => h('span', null, h('i'), t))), h('div.hud.cap', { 'aria-hidden': 'true' }, h('b', null, 'CAPACITY'), ['MIL', 'FRT', 'CON', 'RES', 'COL', 'ADM', 'STN'].map(t => h('span', null, h('i'), t))), h('div.spd', { 'aria-hidden': 'true' }, h('span', null, 'SPD'), ['<<', '<', 'PAUSED', '>>', '>>>'].map(t => h('span', { class: t === '>>>' ? 'on' : '' }, t)), h('span', null, 'DATE 2200.10.01'), h('span', null, 'LOG'))]), iconsOf(d).map((n, i) => h('span.mapmark', { title: n, style: `left:${[33, 47, 66, 77, 28, 52, 71, 84, 40][i % 9]}%;top:${[30, 47, 25, 58, 60, 72, 45, 38, 24][i % 9] + (i > 8 ? 7 : 0)}%;--pic:url("${P.pics[Parts.picKey(x, 'map-' + n)]}")` })), mapAlerts(d), d.panel ? lookText(d, 'panel', 60, 60) : null, ownPanels(d, x, 'Campaign')];
     const key = act?.dataset?.k; if (lookAt === 'win' || lookAt.startsWith('w:')) { drawWindow(st, d, key); return lookOld ? oldNote(st) : undefined; }
-    st.replaceChildren(h('div.scr', { class: `${lookAt}${d.shape === 'cut' || (!d.shape && !d.round) ? ' cutc' : ''}${[['menu', ' hv'], ['menusel', ' hvs'], ['menuquit', ' hvq']].map(([k, c]) => role(k).Hover ? c : '').join('')}`, style: `font-family:${face(d, d.font || 'ChakraPetch-SemiBold')}` }, lookAt === 'menu' ? menu() : map()));
+    st.replaceChildren(h('div.scr', { class: `${lookAt}${d.shape === 'cut' || (!d.shape && !d.round) ? ' cutc' : ''}${[['menu', ' hv'], ['menusel', ' hvs'], ['menuquit', ' hvq']].map(([k, c]) => role(k).Hover ? c : '').join('')}`, style: `font-family:${face(d, d.font || 'ChakraPetch-SemiBold')}` }, lookAt === 'menu' ? menu() : map(), lookGrid ? h('div.gridlay', { 'aria-hidden': 'true' }) : null));
     const k = lookAt === 'menu' ? 'badge' : 'panel', back = lookAt === 'menu' ? hidden : [];
     $('#lookfoot').replaceChildren(h('div.row', { id: 'lookpick', 'aria-live': 'polite', hidden: true }), h('div.row', null, d[k] ? null : h('button', { 'data-k': 'look.add', onclick: () => { edit(() => { d[k] = k === 'badge' ? 'MY MOD' : 'MY NOTE'; }); const f = document.querySelector(`#lookscreen [data-k="look.${k}"]`); f?.focus(); f?.select(); } }, '+ Text'), h('button', { 'data-k': 'look.addpanel', onclick: () => addPanel(d, lookAt === 'menu' ? 'MainMenu' : 'Campaign') }, '+ Panel'), back.map(b => h('button', { 'data-k': 'look.show.' + b, onclick: () => edit(() => { d.hide = hidden.filter(v => v !== b); }) }, 'Show ' + Parts.MENU[b]))),
-      h('p.hint', { style: 'margin:8px 0 0' }, (lookAt === 'menu' ? 'Click something to select it, and press Delete to remove it. Drag to move it, also the menu buttons. ' : 'The galaxy map, as players see it in a campaign. Your panels stay in front when a window opens, so keep them small. Click a panel or text to select it, and press Delete to remove it. Drag to move it. ') + 'This is a drawing, so the game looks a little different.'));
+      h('p.hint', { style: 'margin:8px 0 0' }, (lookAt === 'menu' ? 'Click something to select it, and press Delete to remove it. Drag to move it, also the menu buttons. ' : 'The galaxy map, as players see it in a campaign. Your panels stay in front when a window opens, so keep them small. Click a panel or text to select it, and press Delete to remove it. Drag to move it. ') + (lookGrid ? 'One square of the grid is 40 pixels. Hold Alt while you drag to place something between the lines. ' : '') + 'This is a drawing, so the game looks a little different.'));
     markPick(); if (lookOld) return oldNote(st);
     if (key && !document.activeElement?.dataset?.k) document.querySelector(`#lookscreen [data-k="${CSS.escape(key)}"], #lookfoot [data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
@@ -3564,7 +3639,7 @@ const Blueprints = (() => {
       tech: ['Something new to research.', [['Say what it does', filled('Description'), 'p.desc'], ['Choose its field and branch', is('Category', 'Branch'), 'p.cat'], ['Choose its tier and research cost', is('Tier', 'ResearchCost'), 'p.tier'], ['Choose a bonus, a ship part or an unlock', (d, w) => is('ModifierTypes', 'ModifierValues', 'IsShipComponent', 'UnlocksPlanetBuildings', 'UnlocksRareResources', 'UnlocksMegastructureTypes')(d, w), 'p.bo0'], ['Add a picture for the card', pic('icon'), 'pic.icon']]],
       crisis: ['A threat that every empire has to answer.', [['Choose the type of crisis', is('Behavior'), 'p.beh'], ['Write an opening line for the report', d => !!d.Variants?.[0]?.trim(), 'p.v0'], ['Write its story', d => !!d.Story, 'p.write'], ['Set the numbers that make it hard or easy', is('BaseWork', 'SiteCount', 'HoldMonths', 'SpreadInterval', 'WaveInterval'), 'p.BaseWork']]],
       invader: ['The enemy of a crisis.', [['Say who they are', filled('Description'), 'p.desc'], ['Choose their faction color and ships', is('Color', 'ShipSet'), 'p.color'], ['Use it in a crisis', d => Parts.of(P, 'crisis').some(c => c.data.ActorFaction === d.Key), () => { const c = Parts.of(P, 'crisis').find(x => x.data.ActorFaction) || Parts.of(P, 'crisis')[0]; if (c) selectPart(c.uid); point(c ? ':is(#view,#panel) [data-k="p.inv"], :is(#view,#panel) [data-k="p.beh"]' : '#side [data-k="newpart"]'); }]]],
-      interface: ['How the game looks. It never changes how it plays.', [['Choose a look or a color', is('accent', 'menuText', 'styles', 'whole'), 'p.look.warm'], ['Restyle every window', d => !!d.whole, 'p.whole'], ['Change the main menu', o => (d => !!(d.first || d.order || d.hide?.length || d.fx || d.bare || d.nofade || d.logo || d.win?.MainMenu))(byHand(o)), 'p.ord.down.button_continue'], ['Design a button', d => (s => BUTTON_KINDS.some(k => s?.[k]))(byHand(d).styles), 'p.btn.primary'], ['Decide where the bars are', d => !!d.bars, 'p.bar.side.right'], ['Change something in a window', d => Object.keys(byHand(d).win || {}).some(w => w !== 'MainMenu'), 'p.winfind'], ['Add a text or a panel of your own', d => !!(d.badge || d.panel || d.panels?.length), 'p.panel.map']]],
+      interface: ['How the game looks. It never changes how it plays.', [['Choose a look or a color', is('accent', 'menuText', 'styles', 'whole'), 'p.look.warm'], ['Restyle every window', d => !!d.whole, 'p.whole'], ['Change the main menu', o => (d => !!(d.first || d.order || d.hide?.length || d.fx || d.bare || d.nofade || d.logo || d.texts || d.win?.MainMenu))(byHand(o)), 'p.ord.down.button_continue'], ['Design a button', d => (s => BUTTON_KINDS.some(k => s?.[k]))(byHand(d).styles), 'p.btn.primary'], ['Decide where the bars are', d => !!d.bars, 'p.bar.side.right'], ['Change something in a window', d => Object.keys(byHand(d).win || {}).some(w => w !== 'MainMenu'), 'p.winfind'], ['Add a text or a panel of your own', d => !!(d.badge || d.panel || d.panels?.length), 'p.panel.map']]],
     };
   })();
   function partTour(box, x) {
@@ -3647,8 +3722,19 @@ const Blueprints = (() => {
   const GUESS = { Pane: { bg: [19, 21, 27, 1], bc: [43, 58, 66, 1] }, Button: { bg: [11, 13, 15, 1], bc: [42, 49, 53, .47], b: [1, 1, 1, 1] }, ButtonPrimary: { bg: [128, 52, 15, 1], bc: [217, 107, 38, 1], fg: [250, 240, 224, 1] }, Heading: { fs: 18 / 7 } };
   /* Lines a panel sticks to while you drag it: the same margin on every side, the middle, and the other panels. */
   function snapLines(e, screen) {
-    const s = $('#lookscreen').getBoundingClientRect(), u = s.width / 1920, menu = screen === 'MainMenu', m = 40, b = Whole.heights(curPart().data), bars = menu ? [37, 27] : [b.top + 1, b.low + 1], X = [[s.left + m * u, ['start']], [s.right - m * u, ['end']], [s.left + s.width / 2, ['mid']]], Y = [[s.top + (m + bars[0]) * u, ['start']], [s.bottom - (m + bars[1]) * u, ['end']], [s.top + s.height / 2, ['mid']]]; if (menu) X.push([s.left + (368 + m) * u, ['start']]);
+    const s = $('#lookscreen').getBoundingClientRect(), u = s.width / 1920; if (lookGrid) { const every = (A, n) => [...Array(n + 1)].map((_, i) => [A + i * GRID * u, ['start', 'end']]); return [[...every(s.left, 1920 / GRID), [s.left + s.width / 2, ['mid']]], [...every(s.top, 1080 / GRID), [s.top + s.height / 2, ['mid']]]]; }
+    const menu = screen === 'MainMenu', m = 40, b = Whole.heights(curPart().data), bars = menu ? [37, 27] : [b.top + 1, b.low + 1], X = [[s.left + m * u, ['start']], [s.right - m * u, ['end']], [s.left + s.width / 2, ['mid']]], Y = [[s.top + (m + bars[0]) * u, ['start']], [s.bottom - (m + bars[1]) * u, ['end']], [s.top + s.height / 2, ['mid']]]; if (menu) X.push([s.left + (368 + m) * u, ['start']]);
     document.querySelectorAll('#lookscreen .own').forEach(o => { if (o === e) return; const b = o.getBoundingClientRect(); X.push([b.left, ['start']], [b.right, ['end']]); Y.push([b.top, ['start']], [b.bottom, ['end']]); }); return [X, Y];
+  }
+  /* Moves to the nearest of those lines and shows it. On the grid there is always one. */
+  function stick(move, b0, lines, st) {
+    const box = st.getBoundingClientRect(), reach = lookGrid ? box.width / 1920 * GRID / 2 + 1 : 6;
+    ['left', 'top'].forEach((side, a) => { const size = a ? b0.height : b0.width, at = b0[side] + move[a]; let best = null; for (const [line, kind] of lines[a]) for (const [part, off] of [['start', 0], ['mid', size / 2], ['end', size]]) if (kind.includes(part)) { const far = line - at - off; if (Math.abs(far) < reach && (!best || Math.abs(far) < Math.abs(best[0]))) best = [far, line]; } if (best) { move[a] += best[0]; st.append(h('div.guide', { style: a ? `top:${best[1] - box.top}px;left:0;right:0;height:1px` : `left:${best[1] - box.left}px;top:0;bottom:0;width:1px` })); } });
+  }
+  /* The nearest corner or side of the screen and the distance from it, so it also fits on a screen of another size. */
+  function fixedTo(r) {
+    const s = $('#lookscreen').getBoundingClientRect(), u = 1920 / s.width, side = (a, b, A, B) => { const mid = (a + b) / 2 - A, t = mid < (B - A) / 3 ? 0 : mid > (B - A) * 2 / 3 ? 2 : 1; return [t, Math.round(u * (t === 0 ? a - A : t === 2 ? B - b : mid - (B - A) / 2))]; };
+    const [X, x] = side(r.left, r.right, s.left, s.right), [Y, y] = side(r.top, r.bottom, s.top, s.bottom); return [X + 3 * Y, X === 1 ? x : Math.max(0, x), Y === 1 ? y : Math.max(0, y)];
   }
   function ownPanels(d, x, screen) {
     const put = drawer(d, x, { whole: true });
@@ -3656,13 +3742,12 @@ const Blueprints = (() => {
       if (n.screen !== screen) return null; const o = slim(Parts.panelFile(P, x, i).Root), it = n.items || []; Object.assign(o, { ...GUESS.Pane, ...o }, n.bg && { hb: n.bg }, n.line && { hl: n.line }); (o.c || []).forEach((k, j) => { Object.entries(GUESS[k.role] || {}).forEach(([a, v]) => { if (k[a] == null || (a === 'fs' && !it[j].size)) k[a] = v; }); { const w = it[j], text = w.t === 'text'; if (text && w.color) k.ht = w.color; if (w.t === 'button') Object.assign(k, w.bg && { hb: w.bg }, w.color && { ht: w.color }, w.line && { hl: w.line }); if (w.t === 'line') k.hb = w.color || '#3D4C55'; } if (it[j].t === 'pic') k.url = P.pics?.[Parts.picKey(x, 'box-' + it[j].id)]; if (it[j].action && it[j].t === 'text' && !k.x) k.x = '…'; });
       const e = put(o, null, 0, []); e.classList.add('own'); [...e.children].forEach((o, j) => { o.dataset.sel = `pn:${i}:${j}`; }); e.dataset.sel = 'pn:' + i; let from = null;
       const grip = h('button.grip', { 'data-k': 'look.pn' + i, title: 'Drag, or use the arrow keys. Shift moves 10 pixels.', 'aria-label': `Move panel ${i + 1} with the arrow keys`,
-        onkeydown: v => { const z = v.shiftKey ? 10 : 1, s = { ArrowLeft: [-z, 0], ArrowRight: [z, 0], ArrowUp: [0, -z], ArrowDown: [0, z] }[v.key]; if (!s) return; v.preventDefault(); v.stopPropagation(); const a = n.at || 0; edit(() => { n.x = (n.x || 0) + (a % 3 === 2 ? -s[0] : s[0]); n.y = (n.y || 0) + (a > 5 ? -s[1] : s[1]); }); } }, '✥');
+        onkeydown: v => { const z = v.shiftKey ? 10 : lookGrid ? GRID : 1, s = { ArrowLeft: [-z, 0], ArrowRight: [z, 0], ArrowUp: [0, -z], ArrowDown: [0, z] }[v.key]; if (!s) return; v.preventDefault(); v.stopPropagation(); const a = n.at || 0; edit(() => { n.x = (n.x || 0) + (a % 3 === 2 ? -s[0] : s[0]); n.y = (n.y || 0) + (a > 5 ? -s[1] : s[1]); }); } }, '✥');
       Object.assign(e, { title: 'Drag to another place',
         onpointerdown: v => { v.preventDefault(); grip.focus({ preventScroll: true }); e.setPointerCapture(v.pointerId); from = [v.clientX, v.clientY, e.style.transform, e.getBoundingClientRect(), snapLines(e, screen)]; $('#lookscreen').classList.add('drag'); }, onpointermove: v => { if (!from) return; const st = $('#lookscreen'); st.querySelectorAll('.guide').forEach(g => g.remove()); const move = [v.clientX - from[0], v.clientY - from[1]]; if (Math.abs(move[0]) + Math.abs(move[1]) < 3) { e.style.transform = from[2]; return; }
-          if (!v.altKey) ['left', 'top'].forEach((side, a) => { const b0 = from[3], size = a ? b0.height : b0.width, at = b0[side] + move[a]; let best = null; for (const [line, kind] of from[4][a]) for (const [part, off] of [['start', 0], ['mid', size / 2], ['end', size]]) if (kind.includes(part)) { const far = line - at - off; if (Math.abs(far) < 6 && (!best || Math.abs(far) < Math.abs(best[0]))) best = [far, line]; } if (best) { move[a] += best[0]; const box = st.getBoundingClientRect(); st.append(h('div.guide', { style: a ? `top:${best[1] - box.top}px;left:0;right:0;height:1px` : `left:${best[1] - box.left}px;top:0;bottom:0;width:1px` })); } });
+          if (!v.altKey) stick(move, from[3], from[4], st);
           e.style.transform = `translate(${move[0]}px,${move[1]}px) ${from[2]}`; },
-        // Fixed to the nearest corner or side, so it also fits on a screen of another size.
-        onpointerup: () => { if (!from) return; document.querySelectorAll('#lookscreen .guide').forEach(g => g.remove()); const still = !/^translate\([^)]*px,[^)]*px\) /.test(e.style.transform); from = null; if (still) { $('#lookscreen').classList.remove('drag'); panelOpen = i; return; } justMoved = true; picked = 'pn:' + i; lookTab = 'panels'; panelOpen = i; $('#lookscreen').classList.remove('drag'); const s = $('#lookscreen').getBoundingClientRect(), r = e.getBoundingClientRect(), u = 1920 / s.width, side = (a, b, A, B) => { const mid = (a + b) / 2 - A, t = mid < (B - A) / 3 ? 0 : mid > (B - A) * 2 / 3 ? 2 : 1; return [t, Math.round(u * (t === 0 ? a - A : t === 2 ? B - b : mid - (B - A) / 2))]; }, [X, dx] = side(r.left, r.right, s.left, s.right), [Y, dy] = side(r.top, r.bottom, s.top, s.bottom); edit(() => { n.at = X + 3 * Y; n.x = X === 1 ? dx : Math.max(0, dx); n.y = Y === 1 ? dy : Math.max(0, dy); }); },
+        onpointerup: () => { if (!from) return; document.querySelectorAll('#lookscreen .guide').forEach(g => g.remove()); const still = !/^translate\([^)]*px,[^)]*px\) /.test(e.style.transform); from = null; if (still) { $('#lookscreen').classList.remove('drag'); panelOpen = i; return; } justMoved = true; picked = 'pn:' + i; lookTab = 'panels'; panelOpen = i; $('#lookscreen').classList.remove('drag'); const [at, X, Y] = fixedTo(e.getBoundingClientRect()); edit(() => { Object.assign(n, { at, x: X, y: Y }); }); },
         onpointercancel: () => { from = null; render(); } });
       let wide = null; const left = (n.at || 0) % 3 === 2, rz = h('div.rz', { class: left ? 'left' : '', title: 'Drag to change the width', 'aria-hidden': 'true', onpointerdown: v => { v.preventDefault(); v.stopPropagation(); $('#lookscreen').focus({ preventScroll: true }); if (!picked?.startsWith(e.dataset.sel)) { picked = e.dataset.sel; markPick(); } rz.setPointerCapture(v.pointerId); wide = e.getBoundingClientRect(); },
         onpointermove: v => { if (!wide) return; const u = 1920 / $('#lookscreen').getBoundingClientRect().width, w = ((n.at || 0) % 3 === 1 ? 2 * (v.clientX - (wide.left + wide.right) / 2) : left ? wide.right - v.clientX : v.clientX - wide.left) * u; rz.w = Math.round(Math.min(1600, Math.max(80, w)) / 5) * 5; e.style.width = rz.w / u + 'px'; },
@@ -3679,6 +3764,10 @@ const Blueprints = (() => {
     if (!W) for (const e of scr.querySelectorAll('[data-role]')) { const k = BUTTON_KINDS.find(k => Parts.rolesOf(k).includes(e.dataset.role)); if (!k) continue; e.classList.add('kd'); if (lookTab === 'buttons' && k === btnKind) e.classList.add('picked'); e.onclick = () => { btnKind = k; if (lookTab === 'buttons') render(); else openTab('buttons'); }; }
     if (W) scr.onclick = e => { const row = e.target.closest('[data-win]'); if (row) return goWin(row.dataset.win); const el = e.target.closest('[data-el]'); if (el) { lookPick = el.dataset.el; drawLook(); } };
     st.replaceChildren(scr); const foot = [];
+    // A window that floats can get another place. Large ones are in a layer as large as the screen and nearly fill it.
+    const float = W && W !== 'MainMenu' && !isPiece(W) && !lookOld && list.find(({ o, deep }) => deep < 2 && o.f && !(o.w?.[0] === 2 && o.w[1] === 100 && o.h?.[0] === 2)), fe = float && scr.querySelector(`[data-el="${CSS.escape(float.o.n)}"]`);
+    if (fe && !lookZoom) dragFree(fe, { box: [0, 0, 0], late: true, screen: 'Campaign', done: v => { lookPick = float.o.n; const [a, x, y] = [v.corner, v.x, v.y]; edit(() => { d.win = d.win || {}; const w = d.win[W] = d.win[W] || {}; w[lookPick] = { ...w[lookPick], FloatAnchor: a, OffsetX: a % 3 === 2 ? -x || 0 : x, OffsetY: a > 5 ? -y || 0 : y }; }); } });
+    if (W && !isPiece(W) && gridOn()) scr.append(h('div.gridlay', { 'aria-hidden': 'true' }));
     if (W && (lookZoom || isPiece(W))) { // fills the picture with what there is to see
       const z = scr.firstChild, a = scr.getBoundingClientRect(), l = [...z.querySelectorAll('[data-p],.ce>span')].filter(e => !e.closest('[data-win]')).map(e => e.getBoundingClientRect()).filter(b => b.width > 1 && b.height > 1 && b.width * b.height < a.width * a.height * .9);
       if (l.length) { const x0 = Math.min(...l.map(b => b.left)), x1 = Math.max(...l.map(b => b.right)), y0 = Math.min(...l.map(b => b.top)), y1 = Math.max(...l.map(b => b.bottom)), k = Math.min(6, a.width * .94 / (x1 - x0), a.height * .9 / (y1 - y0)); if (k > 1.02) z.style.transform = `translate(${a.width / 2 - k * ((x0 + x1) / 2 - a.left)}px,${a.height / 2 - k * ((y0 + y1) / 2 - a.top)}px) scale(${k})`; }
@@ -3689,8 +3778,7 @@ const Blueprints = (() => {
       const color = (f, l, g) => h('div', null, h('div.lbl', null, l), swatch(m[f], l, 'look.f.' + f, v => { const e = d.win = d.win || {}, w = e[W] = e[W] || {}, n = w[lookPick] = w[lookPick] || {}; if (v) n[f] = v; else delete n[f]; if (!Object.keys(n).length) delete w[lookPick]; if (!Object.keys(w).length) delete e[W]; if (!Object.keys(e).length) delete d.win; }, g));
       const num = (f, l, ph, put = v => set(f, v), now = m[f]) => lab(l, h('input.num', { type: 'number', min: 0, 'data-k': 'look.f.' + f, 'aria-label': l, placeholder: ph == null ? '' : String(Math.round(ph)), value: now ?? '', onchange: e => put(e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value)))) })), size = (f, l, [kind, v]) => kind < 2 ? null : num(f, `${l} (${kind === 3 ? 'pixels' : '%'})`, v);
       // Parts that float are fixed to a corner or side of what they are in. The distance counts inwards, so it is the same on every screen.
-      const spot = (o, m) => { const go = shown[lookPick] || {}, was = Whole.places(d)[W]?.[lookPick] || {}, v = (k, i) => m[k] ?? go[k] ?? was[k] ?? o.f[i], a = v('FloatAnchor', 0), inward = (t, n) => t === 2 ? -n || 0 : n, X = a % 3, Y = Math.floor(a / 3), x = inward(X, v('OffsetX', 1)), y = inward(Y, v('OffsetY', 2)), put = (a, x, y) => { lookZoom = false; sets({ FloatAnchor: a, OffsetX: inward(a % 3, x), OffsetY: inward(Math.floor(a / 3), y) }); }, dist = (k, l, n, f) => lab(l, h('input.num', { type: 'number', step: 1, 'data-k': 'look.f.' + k, 'aria-label': l, value: Math.round(n), onchange: e => { const q = Math.round(Number(e.target.value)); if (Number.isFinite(q)) f(q); } }));
-        return h('div.three', null, lab('Fixed to', pick(String(a), opts(Parts.CORNERS), q => put(Number(q), Number(q) % 3 === 1 ? 0 : 20, Math.floor(Number(q) / 3) === 1 ? 0 : 20), 'look.f.corner', 'Fixed to')), dist('fromx', ['From the left', 'From the middle, sideways', 'From the right'][X], x, q => put(a, q, y)), dist('fromy', ['From the top', 'From the middle, down', 'From the bottom'][Y], y, q => put(a, x, q))); };
+      const spot = (o, m) => { const go = shown[lookPick] || {}, was = Whole.places(d)[W]?.[lookPick] || {}, v = (k, i) => m[k] ?? go[k] ?? was[k] ?? o.f[i], a = v('FloatAnchor', 0), inward = (t, n) => t === 2 ? -n || 0 : n, X = a % 3, Y = Math.floor(a / 3), x = inward(X, v('OffsetX', 1)), y = inward(Y, v('OffsetY', 2)), put = (a, x, y) => { lookZoom = false; sets({ FloatAnchor: a, OffsetX: inward(a % 3, x), OffsetY: inward(Math.floor(a / 3), y) }); }; return placeFields([a, x, y], put, 'look.f.'); };
       // ORION 0.3.2 leaves out the whole window when a part moves into a box it is already in, further out.
       const around = box => { let hit = false; Parts.eachEl(box, y => { hit = hit || y === o; }); return hit; };
       const near = at ? at.sibs.filter(x => x.n && x.n !== lookPick) : [], inside = new Set(); if (at) Parts.eachEl(o, y => inside.add(y.n)); const boxes = list.filter(y => !y.o.t && y.o.n && !inside.has(y.o.n) && !(y.o.c || []).includes(o) && (y.o.n === m.MoveInto || !around(y.o))), how = m.MoveInto ? 'MoveInto' : m.After ? 'After' : m.Before ? 'Before' : '';
@@ -3709,7 +3797,7 @@ const Blueprints = (() => {
           o.img ? h('div.line', null, h('span.grow', null, 'Picture ', h('code', null, o.img)), h('button', { 'data-k': 'look.art', onclick: pickArt }, art ? 'Change picture' : 'Replace picture'), art ? h('button', { onclick: () => setArt(null) }, 'Remove') : null) : null],
         mine[lookPick] ? h('button', { 'data-k': 'look.reset', onclick: () => edit(() => { delete d.win[W][lookPick]; if (!Object.keys(d.win[W]).length) delete d.win[W]; if (!Object.keys(d.win).length) delete d.win; }) }, 'Back to how the game has it') : null));
     }
-    $('#lookfoot').replaceChildren(...foot, h('p.hint', { style: 'margin:8px 0 0' }, W ? (has(P.wins || {}, W) ? 'Drawn from your file. The game fills in its own texts, pictures and lists, so some places are empty here.' : `A sketch of ${humanName(W)}${isPiece(W) ? ', a piece the game puts into a window' : ''}. Words, numbers and rows are examples, and the game looks a little different.`) : 'An example window, not one from the game. Press a button in it to design that kind.'));
+    $('#lookfoot').replaceChildren(...foot, h('p.hint', { style: 'margin:8px 0 0' }, W ? (has(P.wins || {}, W) ? 'Drawn from your file. The game fills in its own texts, pictures and lists, so some places are empty here.' : (fe ? (lookZoom ? 'To give this window another place, turn on Whole screen or Grid and drag it. ' : 'Drag the window to give it another place. In ORION it then always opens there. ') : '') + `A sketch of ${humanName(W)}${isPiece(W) ? ', a piece the game puts into a window' : ''}. Words, numbers and rows are examples, and the game looks a little different.`) : 'An example window, not one from the game. Press a button in it to design that kind.'));
     if (key && !document.activeElement?.dataset?.k) document.querySelector(`#lookfoot [data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -3862,6 +3950,7 @@ const Blueprints = (() => {
       h('div.lbl', { id: 'bar-open' }, 'Open windows in the preview'), h('div.seg', { role: 'group', 'aria-labelledby': 'bar-open' }, [['none', 'None'], ['small', 'Small ones'], ['large', 'A large one']].map(([v, t]) => h('button', { 'data-k': 'p.bar.open.' + v, 'aria-pressed': String(barsOpen === v), class: barsOpen === v ? 'on' : '', onclick: () => { barsOpen = v; render(); } }, t))),
       h('div.lbl', { id: 'bar-scale', style: 'margin-top:12px' }, 'UI scale in the preview'), h('div.seg', { role: 'group', 'aria-labelledby': 'bar-scale' }, [75, 100, 120, 150].map(v => h('button', { 'data-k': 'p.bar.scale.' + v, 'aria-pressed': String(barScale === v), class: barScale === v ? 'on' : '', onclick: () => { barScale = v; render(); } }, v + '%'))),
       h('p.hint', { style: 'margin:4px 0 14px' }, barScale > 120 ? 'Large windows do not fit on the screen at this size, also without your mod. The bars still work.' : 'Players choose this in the settings of ORION. At 120%, a large window can touch a bar, as it does in the game itself.'),
+      alertsForm(d),
       d.bars ? h('div.row', { style: 'margin-top:12px' }, h('button', { 'data-k': 'p.bar.reset', onclick: () => edit(() => { delete d.bars; }) }, 'As in the game')) : null,
       h('p.hint', { style: 'margin:14px 0 0' }, 'The menu on the right with the resources and the time at the top was tried in ORION: the map and the panel of a ship look right. Large windows were under the time, and now make room for it, but that is not tried yet. Neither are other places. Start a campaign with your mod and open a few windows before you share it.')];
   }
@@ -4019,7 +4108,7 @@ const Blueprints = (() => {
     return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
   }
   /* An interface is compared in pieces, so one can work on the menu while another does the windows. */
-  const LOOK_GROUPS = { look: 'Look and colors', styles: 'Styles and buttons', menu: 'Main menu', panels: 'Panels', map: 'Map and icons' }, GROUP_OF = { styles: 'styles', first: 'menu', order: 'menu', hide: 'menu', badge: 'menu', badgeCorner: 'menu', bare: 'menu', nofade: 'menu', logo: 'menu', fx: 'menu', panels: 'panels', panel: 'map', panelCorner: 'map' };
+  const LOOK_GROUPS = { look: 'Look and colors', styles: 'Styles and buttons', menu: 'Main menu', panels: 'Panels', map: 'Map and icons' }, GROUP_OF = { styles: 'styles', first: 'menu', order: 'menu', hide: 'menu', badge: 'menu', badgeCorner: 'menu', bare: 'menu', nofade: 'menu', logo: 'menu', texts: 'menu', alerts: 'map', fx: 'menu', panels: 'panels', panel: 'map', panelCorner: 'map' };
   const bare0 = v => v == null || v === '' || v === false || (typeof v === 'object' && !Object.keys(v).length), picGroup = slot => slot.startsWith('box-') ? 'panels' : slot.startsWith('map-') ? 'map' : 'look';
   const picsOf = (p, uid) => Object.entries(p.pics || {}).filter(([k]) => k.startsWith(uid + ':')).map(([k, v]) => [k.slice(uid.length + 1), v]).sort((a, b) => a[0] < b[0] ? -1 : 1);
   function lookPieces(p, x) {

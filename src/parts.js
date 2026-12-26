@@ -152,8 +152,24 @@ const Parts = (() => {
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
   /* The square ORION logo of the main menu: next to the title as in the game, or at an edge of the part right of the buttons. */
-  // The box it is in, with the title, gets as large as the room right of the buttons less 166 at the top, 72 at the right and 188 at the bottom. The distances make up for that.
-  const LOGO_AT = { topright: [2, 32, -126], right: [5, 32, 11], bottomright: [8, 32, 148], bottom: [7, 0, 148] }, logoOf = d => { const o = plain(d.logo) ? d.logo : {}; return { at: o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size: good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200 }; };
+  /* Where the logo of the main menu is on a screen of 1920 by 1080: a corner or side as in CORNERS, and the distance from it, inwards. */
+  const LOGO_AT = { topright: [2, 40, 77], right: [5, 40, 5], bottomright: [8, 40, 67], bottom: [7, 184, 67] }, MENU_WIDE = 368;
+  const logoOf = d => { const o = plain(d.logo) ? d.logo : {}, own = o.at === 'own' && has(CORNERS, o.corner) && good(o.x) && good(o.y), size = good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200, X = o.corner % 3, Y = Math.floor(o.corner / 3), to = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, v)));
+    return { at: own || o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size, ...(own ? { corner: Number(o.corner), x: X === 1 ? to(o.x, MENU_WIDE - 960 + size / 2, 960 - size / 2) : X ? to(o.x, 0, 1920 - MENU_WIDE - size) : to(o.x, MENU_WIDE, 1920 - size), y: Y === 1 ? to(o.y, size / 2 - 540, 540 - size / 2) : to(o.y, 0, 1080 - size) } : {}) }; };
+  /* A place of your own on the screen: a corner or side and the distance from it. */
+  const ownBox = o => plain(o) && o.at === 'own' && has(CORNERS, o.corner) && good(o.x) && good(o.y) ? { at: 'own', corner: Number(o.corner), x: Math.round(Math.max(o.corner % 3 === 1 ? -900 : 0, Math.min(1900, o.x))), y: Math.round(Math.max(Math.floor(o.corner / 3) === 1 ? -500 : 0, Math.min(1060, o.y))) } : null;
+  const pin = ([a, x, y]) => ({ Floating: true, FloatAnchor: a, OffsetX: a % 3 === 2 ? -x || 0 : x, OffsetY: a > 5 ? -y || 0 : y });
+  /* The small texts of the main menu, and where the game has them. A text with the ActionId of one of the game shows the same, so a moved one is a new text, with the old one gone. */
+  const TEXTS = { version: { name: 'Version', part: 'main_menu_build', role: 'Label', text: 'VERSION 0.3.2', box: [2, 79, 10] }, hash: { name: 'Game hash', part: 'main_menu_game_hash', role: 'Label', text: 'GAME HASH / 1A2B3C', box: [8, 12, 6] }, early: { name: 'Early access', role: 'LabelText', text: 'EARLY ACCESS   0.3.2', box: [0, 441, 206] } };
+  const textsOf = d => { const out = {}; for (const [k, o] of Object.entries(plain(d.texts) ? d.texts : {})) { if (!has(TEXTS, k)) continue; const v = o?.at === 'none' ? { at: 'none' } : ownBox(o); if (v) { if (k === 'early' && v.at === 'own' && typeof o.text === 'string' && o.text.trim()) v.text = o.text.slice(0, 80); out[k] = v; } } return out; };
+  /* The box with alerts on the map. The panel of a ship or planet is 372 wide and opens in the corner next to the menu. */
+  const ALERTS_AT = { game: 'As in the game', panel: 'Bottom, next to the ship panel', corner: 'Bottom, in the corner', lists: 'Bottom, below the lists', own: 'Your own place' };
+  const alertsOf = d => { const o = plain(d.alerts) ? d.alerts : {}, own = ownBox(o), out = own || { at: has(ALERTS_AT, o.at) && o.at !== 'own' ? o.at : 'game' }; out.w = good(o.w) ? Math.round(Math.min(900, Math.max(240, o.w))) : 480; if (typeof o.bg === 'string' && HEX.test(o.bg)) out.bg = o.bg; return out; };
+  const alertsBox = d => { const o = alertsOf(d), y = Whole.heights(d).low + 8, right = Whole.barsOf(d).side === 'right', side = (a, x) => [right ? (a === 6 ? 8 : 6) : a, x, y]; if (o.at === 'own') return [o.corner, o.x, o.y];
+    return { panel: () => side(6, 453), corner: () => side(6, 73), lists: () => side(8, 8), game: () => { const p = Whole.places(d).TransmissionHud?.notification_strip; return p ? [p.FloatAnchor, Math.abs(p.OffsetX), Math.abs(p.OffsetY)] : [0, 73, 128]; } }[o.at](); };
+  const logoBox = o => o.at === 'own' ? [o.corner, o.x, o.y] : LOGO_AT[o.at] || [0, 939, 364 - o.size];
+  // In the file it counts from the box it is in, with the title. That gets as large as the room right of the buttons: 440 to 1848, and 203 to 865.
+  const logoLine = o => { const [a, x, y] = logoBox(o); return { FloatAnchor: a, OffsetX: [x - 440, x - 184, 72 - x][a % 3], OffsetY: [y - 203, y + 6, 215 - y][Math.floor(a / 3)] }; };
   /* ---- a look from someone else ----
      Colors and numbers go into the drawing of the look, so anything else in their place is taken out. Gives back what was taken out. */
   const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, plain = o => !!o && typeof o === 'object' && !Array.isArray(o), good = Number.isFinite;
@@ -164,7 +180,7 @@ const Parts = (() => {
     const objects = (o, k, each) => { if (o[k] === undefined) return; if (!plain(o[k])) return void delete o[k]; for (const n of Object.keys(o[k])) plain(o[k][n]) ? each(o[k][n]) : delete o[k][n]; };
     const lists = (o, k, each) => { if (o[k] === undefined) return; if (!Array.isArray(o[k])) return void delete o[k]; o[k] = o[k].filter(plain); o[k].forEach(each); };
     check(d, ['accent', 'menuText']); if (d.fx !== undefined) plain(d.fx) ? check(d.fx, ['traceColor', 'glowColor']) : delete d.fx;
-    if (d.whole !== undefined) { const o = d.whole; if (plain(o)) { check(o, ['back', 'accent']); if (!good(o.solid)) delete o.solid; for (const k of ['space', 'menu']) o[k] = !!o[k]; } else delete d.whole; } if (d.logo !== undefined) d.logo = logoOf(d); if (d.bars !== undefined) d.bars = plain(d.bars) ? Whole.barsOf(d) : {};
+    if (d.whole !== undefined) { const o = d.whole; if (plain(o)) { check(o, ['back', 'accent']); if (!good(o.solid)) delete o.solid; for (const k of ['space', 'menu']) o[k] = !!o[k]; } else delete d.whole; } if (d.logo !== undefined) d.logo = logoOf(d); if (d.texts !== undefined) { d.texts = textsOf(d); if (!Object.keys(d.texts).length) delete d.texts; } if (d.alerts !== undefined) d.alerts = alertsOf(d); if (d.bars !== undefined) d.bars = plain(d.bars) ? Whole.barsOf(d) : {};
     objects(d, 'styles', s => check(s, Object.keys(STYLE_COLORS)));
     objects(d, 'win', w => { for (const n of Object.keys(w)) plain(w[n]) ? check(w[n], ['Background', 'TextColor', 'BorderColor', 'Glow']) : delete w[n]; });
     lists(d, 'panels', n => { check(n, ['bg', 'line']); lists(n, 'items', t => check(t, ['color', 'bg', 'line'])); });
@@ -236,9 +252,10 @@ const Parts = (() => {
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
     if (d.nofade) set('MainMenu', 'main_menu_navigation', { GradientMode: 0, GradientA: 0 });
-    if (d.logo) { const l = LOGO_AT[d.logo.at], size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { FloatAnchor: l[0], OffsetX: l[1], OffsetY: l[2], ...size } : size); if (l) set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
+    if (d.logo) { const l = d.logo.at !== 'title', size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { ...logoLine(d.logo), ...size } : size); if (l && d.logo.at !== 'none') set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
+    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) }); }
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
@@ -249,6 +266,9 @@ const Parts = (() => {
     // ORION leaves out a whole file when it does not take one line of it, so the logo has a file of its own.
     if (d.logo) for (const n of ['Image', 'main_menu_identity']) if (menu?.[n]) { logo[n] = menu[n]; delete menu[n]; }
     if (Object.keys(logo).length) out.push([`UI/Layout/${pre}_logo.json`, json({ Prefabs: { MainMenu: logo } })]);
+    const moved = {}; for (const [k, o] of Object.entries(textsOf(d))) { const t = TEXTS[k]; if (t.part) { moved[t.part] = { Remove: true }; delete menu?.[t.part]; } else moved.main_menu_overview = { Text: ' ' };
+      if (o.at === 'own') (moved.window_main_menu = moved.window_main_menu || { Add: [] }).Add.push({ Name: `${pre}_${k}`, ...(t.part ? { ActionId: t.part } : {}), Type: 1, Text: o.text || t.text, StyleRole: t.role, ...pin([o.corner, o.x, o.y]) }); }
+    if (Object.keys(moved).length) out.push([`UI/Layout/${pre}_texts.json`, json({ Prefabs: { MainMenu: moved } })]);
     if (menu && Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
     if (Object.keys(wins).length) out.push([`UI/Layout/${pre}_windows.json`, json({ Prefabs: wins })]);
     // ---- panels and pictures
@@ -413,6 +433,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { LOGO_AT, logoOf, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { LOGO_AT, logoOf, logoBox, TEXTS, textsOf, ALERTS_AT, alertsOf, alertsBox, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();

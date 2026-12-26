@@ -22,7 +22,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 | Planet buildings | What they make, prices and levels, for everyone or only your empire |
 | Technologies | Research cost, bonuses, weapons, shields and armor, what they unlock, a picture |
 | Crises | One of the eight kinds in the game, an invader of your own, and a story window |
-| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, the logo where you want it, with a glow or a light along the border. One checkbox restyles every window from a few colors, and the menu, the resources and the time can move to another side of the map (new, see [Limits](#limits)). All in a live preview that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
+| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, the logo, the small texts and the alerts where you want them (a grid helps you place them), with a glow or a light along the border. One checkbox restyles every window from a few colors, and the menu, the resources and the time can move to another side of the map (new, see [Limits](#limits)). All in a live preview that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
 
 ## What it does
 

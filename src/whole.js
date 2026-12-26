@@ -16,10 +16,10 @@ const Whole = (() => {
     ['bg:white.14 tx:white line:white.40 r:12', 'input InputFigure'],
     ['bg:deep.EB line:white.1F', 'ContextOrderAction DropdownPopupQuiet HudDock HudDockHead MapNote MapNoteSelected'],
     ['bg:white.17 tx:white line:none hov:accent.3D prs:accent.59 sel:accent.47 sline:none r:10', 'FleetCombatControl ButtonSign ButtonQuiet'],
-    ['line:white.1F', 'Box BoxStrong'],
+    ['line:white.1F r:12', 'Box BoxStrong'],
     ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:10', 'CloseButton'],
     ['bg:none line:none r:12', 'HeaderButtonDisabled CommandDisabled TabDisabled RowButtonDisabled'],
-    ['bg:pane.F2 line:none r:12', 'Pane PaneOutline PaneGlass PaneRaised'],
+    ['bg:pane.F2 line:none r:12', 'Pane PaneOutline PaneGlass PaneRaised Card'],
     ['tx:text2', 'ProseText LabelText Prose Body'],
     ['bg:none line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'RowButton SetupTile CommandOk'],
     ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:12', 'RowButtonSelected SetupTileSelected RowSelected RowActive RailSelected ChoiceSelectedInfo SetupTabSelected SetupChoiceSelected'],
@@ -71,17 +71,18 @@ const Whole = (() => {
     ['line:accent.5E sline:accent.5E r:12', 'ResearchTreeButton'],
     ['tx:accent', 'BodyAmber DisplayAmber LabelAmber LabelAmberStrong LabelInfo HoverPopupHeading HoverPopupAccent HeroAmber HeroInfo LargeAmberStrong ValueAmber LabelInfoStrong ProseAmber BodyAmberStrong BodyInfoStrong FigureAmber ValueAmberStrong ProseInfo ProseAmberStrong ProseInfoStrong BodyInfo HeadingAmber LargeInfo LoadingChip LoadingEyebrow MenuTagline ValueInfo HeadlineAmber CountBadge ValueInfoStrong LargeAmber LargeInfoStrong FigureInfo HeadingInfo TitleAmber TitleInfo NameAmber NameInfo HeadlineInfo DisplayInfo'],
     ['bg:accent line:accent sel:accent sline:accent', 'ConvictionExtreme'],
-    ['tx:accent line:accent sline:accent', 'ConvictionHeld AlertChipAmber AlertChipInfo DevChoiceSelected ContactChipInfo'],
+    ['tx:accent line:accent sline:accent', 'ConvictionHeld DevChoiceSelected ContactChipInfo'],
     ['sel:accent bg:white.24', 'MeterAmber MeterInfo'],
     ['bg:accent.12 line:accent sel:accent.12 sline:accent hov:accent.12', 'DragBox'],
-    ['line:accent sline:accent', 'VictoryRowHighlight OptionOn OptionOnPicked RowUnstableSelected BoxAmber DevWindow LoadingTag OrderRowHover WarBadgeExhausted ResearchNodeResearching'],
+    ['line:accent sline:accent', 'VictoryRowHighlight OptionOn OptionOnPicked RowUnstableSelected DevWindow LoadingTag OrderRowHover WarBadgeExhausted ResearchNodeResearching'],
     ['sel:accent', 'FleetMeterPlanned FleetMeterExtra MeterAmberDim'],
     ['bg:accent sel:accent hov:accent', 'FillAmber FillInfo MeterVersus HudBadge LoadingFocus RuleAmber'],
-    ['bg:accent.62', 'Card'],
+    ['tx:accent line:accent sline:accent r:10', 'AlertChipAmber AlertChipInfo'],
+    ['line:accent sline:accent r:12', 'BoxAmber'],
     ['bg:accent line:accent sel:accent sline:accent hov:accent r:12', 'DevButtonPrimary'],
     ['bg:accent sel:accent hov:accent r:12', 'DevTabSelected'],
     ['bg:accent', 'LoadingLaneCharting'],
-    ['line:accent', 'BoxInfo'],
+    ['line:accent r:12', 'BoxInfo'],
     ['bg:accent line:accent sel:accent', 'CardActionPrimary MapChipHover'],
     ['tx:accent line:accent', 'MapLabelSelected'],
     ['line:accent.BF sline:accent.BF', 'ResearchNodeAvailable'],
@@ -95,6 +96,8 @@ const Whole = (() => {
     ['bg:accent.47 r:10', 'ChoiceSelected'],
     ['bg:field.F2 line:white.4D r:10', 'Input Dropdown'],
     ['bg:white.24', 'MeterText MeterOk MeterAlert MeterMuted'],
+    ['r:12', 'BoxOk BoxAlert'],
+    ['r:10', 'AlertChip AlertChipOk AlertChipAlert'],
   ];
   const SPACE = {
     flat: 'ShipDesigner ship_designer_window',
@@ -129,6 +132,8 @@ const Whole = (() => {
       for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
     }
     // These two rows touch the edge of the screen, so their ends are square like the bars around them.
+    // The headings between the buttons of the menu bar, which are gray on dark in the game.
+    for (const [w, n] of [['NavigationBar', 'nav_group_map'], ['NavigationBar', 'nav_group_mgmt'], ['ShortcutStrip', 'nav_group_aux']]) Object.assign(win[w] = win[w] || {}, { [n]: { Background: c.accent + '26', Round: 0 }, [n + '_text']: { TextColor: c.white } });
     for (const [w, n] of [['ResourceBar', 'topbar_capacity_strip'], ['Outliner', 'outliner_footer']]) (win[w] = win[w] || {})[n] = { ...win[w][n], Round: 0 };
     return { styles, win };
   }
