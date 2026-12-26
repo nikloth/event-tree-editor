@@ -138,7 +138,7 @@
     });
     if (lookFor === 'menu' && lookAt !== 'menu') { lookAt = 'menu'; render(); } else if (lookFor === 'rest' && lookAt === 'menu') { lookAt = 'win'; render(); }
   }
-  function pickSvg(put) { const i = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; const t = await f.text(); if (!/<svg[\s>]/.test(t) || f.size > 1e6) return toast('Choose an SVG picture below 1 MB.', true); put('data:image/svg+xml;base64,' + b64(new TextEncoder().encode(t))); }; i.click(); }
+  function pickSvg(put) { const i = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; const t = await f.text(); if (!/<svg[\s>]/.test(t) || f.size > 1e6) return toast('Choose an SVG picture below 1 MB.', true); if (C.activeSvg(t)) return toast('This SVG has code in it. Save it again as a plain picture first.', true); put('data:image/svg+xml;base64,' + b64(new TextEncoder().encode(t))); }; i.click(); }
   /* A small color field. Without a color it is as in the game. */
   function swatch(now, l, k, put, guess) {
     const tail = now?.length > 7 ? now.slice(7) : '';

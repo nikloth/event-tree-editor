@@ -337,6 +337,7 @@
         return toast('Fix the event ids and the mod folder first: each event becomes a file with that name.', true);
       const root = `${P.folder}/${P.manifest.contentPath}/`, partFiles = Parts.files(P, test).map(([n, d]) => ({ name: root + n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d }));
       if (new Set(partFiles.map(f => f.name.toLowerCase())).size < partFiles.length || partFiles.some(f => /(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(f.name) || /\/\//.test(f.name))) return toast('Fix the problems first: two parts would get the same file, or a name cannot be a file name.', true);
+      const harm = partFiles.map(f => [f.name.slice(root.length), C.badFile(f.name.slice(root.length), f.data)]).filter(f => f[1]); if (harm.length) return dialogClose('Not exported', ['These files do not belong in a mod for ORION. Remove them first, under Mod details or where you added them.', ...harm.map(([n, why]) => `${n}: ${why}`)]);
       download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles]));
       tour().exported = 1; keepTour(); renderTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
@@ -368,21 +369,22 @@
     i.click();
   }
   async function importFiles(files) {
-    const bad = [], evs = [], parts = [], extra = {}; let manifest = null, root = '', png = null, proj = null, other = 0, kept = 0; const manifest0 = f => { try { return f && C.parseLoose(new TextDecoder().decode(f.data)); } catch { return null; } };
+    const bad = [], blocked = [], evs = [], parts = [], extra = {}; let manifest = null, root = '', png = null, proj = null, other = 0, kept = 0; const manifest0 = f => { try { return f && C.parseLoose(new TextDecoder().decode(f.data)); } catch { return null; } };
     try {
       let all = [];
       for (const f of files) all.push(...(/\.zip$/i.test(f.name) ? await C.unzip(f.data.buffer) : [f]));
-      all = all.filter(f => !/(^|\/)(__MACOSX|\.[^/]*)(\/|$)/.test(f.name));
+      all = all.filter(f => !/(^|\/)(__MACOSX|\.(?!\.)[^/]*|Thumbs\.db|desktop\.ini)(\/|$)/.test(f.name));
       const mans = all.filter(f => /(^|\/)orion\.mod\.json$/.test(f.name));
       if (mans.length > 1) return toast('That holds more than one mod. Import one mod folder at a time.', true);
       if (mans[0]) { root = mans[0].name.replace(/[^/]*$/, ''); all = all.filter(f => f.name.startsWith(root)); }
       for (const f of all) {
-        if (/(^|\/)preview\.png$/i.test(f.name)) { png = f.data; continue; }
-        const inside = mans[0] ? f.name.slice(root.length) : f.name, base = (manifest0(mans[0])?.contentPath || 'content') + '/', keep = () => { if (mans[0] && inside.startsWith(base) && f.data.length < 8.4e6 && (kept += f.data.length) < 24e6) extra[inside.slice(base.length)] = b64(f.data); else other++; };
+        if (/(^|\/)preview\.png$/i.test(f.name)) { if (f.data[0] === 0x89 && f.data[1] === 0x50) png = f.data; else blocked.push(`${f.name}: not a PNG picture`); continue; }
+        const inside = mans[0] ? f.name.slice(root.length) : f.name, base = (manifest0(mans[0])?.contentPath || 'content') + '/', keep = () => { const why = mans[0] && C.badFile(inside, f.data); if (why) { blocked.push(`${inside}: ${why}`); return; } if (mans[0] && inside.startsWith(base) && f.data.length < 8.4e6 && (kept += f.data.length) < 24e6) extra[inside.slice(base.length)] = b64(f.data); else other++; };
+        if (mans[0] && !C.goodPath(inside)) { blocked.push(`${inside}: ${C.badFile(inside, f.data)}`); continue; }
         if (!/\.json$/i.test(f.name)) { keep(); continue; }
         try {
           const o = C.parseLoose(new TextDecoder().decode(f.data));
-          if (o && o.format === FORMAT) { proj = o.project; checkProject(proj); proj.sent = proj.sent || {}; }
+          if (o && o.format === FORMAT) { proj = o.project; blocked.push(...checkProject(proj)); proj.sent = proj.sent || {}; }
           else if (/(^|\/)orion\.mod\.json$/.test(f.name)) { if (!isObj(o)) throw new Error('not a mod file'); manifest = o; }
           else if (Parts.kindOf(f.name, o) && !o.steps && o.Key) parts.push({ uid: C.uid(), kind: Parts.kindOf(f.name, o), data: o });
           else if (!o?.steps && Parts.idName[Parts.kindOf(f.name, o)] && has(o, Parts.idName[Parts.kindOf(f.name, o)])) { const kind = Parts.kindOf(f.name, o); parts.push({ uid: C.uid(), kind, data: o, base: mans[0] && inside.startsWith(base) ? inside.slice(base.length) : `${Parts.KINDS[kind].dir}/${f.name.split('/').pop()}` }); }
@@ -393,6 +395,7 @@
       }
     } catch (e) { return toast('Could not read the file: ' + e.message, true); }
     if (bad.length) dialogClose('Some files could not be read', bad);
+    if (blocked.length) dialogClose('Left out to keep you safe', ['These files do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
     if (proj) {
       const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
       if (have?.binned) { await putSnap(have, 'Before opening a file', false); proj.rev = have.rev; proj.sent = { ...proj.sent, ...have.sent }; await openProject(proj, true); return changed(); }
@@ -428,12 +431,22 @@
     if (!bad.length) toast('Nothing for ORION found there.', true);
   }
   function checkProject(p) {
-    if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id) throw new Error('the project file is damaged');
+    if (!isObj(p) || !isObj(p.manifest) || !Array.isArray(p.events) || !p.id || typeof p.id !== 'string') throw new Error('the project file is damaged');
     p.events.forEach(e => { if (!isObj(e) || !e.uid) throw new Error('the project file is damaged'); C.checkShape(e.data); });
-    if (p.parts !== undefined && (!Array.isArray(p.parts) || p.parts.some(x => !isObj(x) || !x.uid || !has(Parts.KINDS, x.kind) || !isObj(x.data)))) throw new Error('the project file is damaged');
+    if (p.parts !== undefined && (!Array.isArray(p.parts) || p.parts.some(x => !isObj(x) || !x.uid || !has(Parts.KINDS, x.kind) || !isObj(x.data) || (x.base !== undefined && !(C.goodPath(x.base) && /\.json$/i.test(x.base)))))) throw new Error('the project file is damaged');
     for (const k of ['pics', 'extra', 'wins']) if (p[k] !== undefined && !isObj(p[k])) delete p[k];
-    if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([, v]) => /^data:image\/(png|svg\+xml);base64,/.test(v)));
-    if (p.preview && !/^data:image\/png;base64,/.test(p.preview)) p.preview = null;
+    // Only what a mod can hold. Gives back what was left out, and why.
+    const out = [], raw = b => { try { return C.b64bytes(b); } catch { return null; } };
+    if (p.pics) p.pics = Object.fromEntries(Object.entries(p.pics).filter(([k, v]) => {
+      const m = /^data:(?:image\/(png|svg\+xml)|font\/(ttf|otf));base64,/.exec(v), slot = k.slice(k.indexOf(':') + 1), d = m && raw(v.slice(m[0].length)), why = !d ? 'not a picture or a font' : C.badFile(/^(art|map)-/.test(slot) ? slot.slice(4) + (slot[0] === 'm' ? '.svg' : '') : 'x.' + (m[2] || (m[1] === 'png' ? 'png' : 'svg')), d);
+      if (why) out.push(`${slot}: ${why}`); return !why;
+    }));
+    if (p.extra) p.extra = Object.fromEntries(Object.entries(p.extra).filter(([n, b]) => { const d = typeof b === 'string' && raw(b), why = d ? C.badFile(n, d) : 'cannot be read'; if (why) out.push(`${n}: ${why}`); return !why; }));
+    // Names that JavaScript uses itself would break the page.
+    const own = o => { for (const k of Object.keys(o)) if (k in Object.prototype) delete o[k]; };
+    if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; }
+    if (p.preview && !/^data:image\/png;base64,iVBOR/.test(p.preview)) p.preview = null;
+    return out;
   }
   const dialogClose = (t, lines) => { const d = dialog(t, h('div', null, lines.map(l => h('div.inl', null, l))), [h('button', { onclick: () => d.close() }, 'Close')]); };
   const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };

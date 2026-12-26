@@ -656,11 +656,33 @@ const Core = (() => {
     e.setUint32(12, size, true); e.setUint32(16, off, true);
     return new Blob([...parts, ...cen, e], { type: 'application/zip' });
   }
+  /* ---- files from someone else ----
+     A mod for ORION is data: text, pictures, sounds, fonts and models. Anything else, such as a program, is never kept or passed on. */
+  const DATA_FILE = /\.(json|jsonc|clay\w*|png|jpe?g|webp|gif|bmp|tga|dds|ktx2?|hdr|exr|svg|glb|gltf|bin|obj|mtl|fbx|ttf|otf|wav|ogg|mp3|flac|txt|md|csv|xml|ya?ml)$/i;
+  const goodPath = n => typeof n === 'string' && n.length > 0 && n.length < 240 && !/[\\:*?"<>|\u0000-\u001f]/.test(n) && n.split('/').every(s => s && !/^\.|[. ]$/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s));
+  const activeSvg = t => /<\s*(script|iframe)\b|\son\w+\s*=|javascript:/i.test(t);
+  /* Says why a file must not go into a mod, or gives back an empty text. */
+  function badFile(name, d) {
+    if (!goodPath(name)) return 'its name is not safe to use';
+    if (!DATA_FILE.test(name) && !/(^|\/)(license|licence|readme|credits|changelog|copying|notice)$/i.test(name)) return 'not a kind of file a mod needs';
+    const at = (...b) => b.every((v, i) => d[i] === v), be = d.length > 3 ? ((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) >>> 0 : 0;
+    if (at(0x4d, 0x5a) || at(0x7f, 0x45, 0x4c, 0x46) || at(0x23, 0x21) || [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(be)) return 'a program with another name';
+    if (/\.svg$/i.test(name) && activeSvg(new TextDecoder().decode(d))) return 'a picture with code in it';
+    return '';
+  }
+  const ZIP_MOST = 256e6, ZIP_FILES = 5000;
+  /* Unpacks at most `most` bytes, so a tiny file cannot fill the memory. */
+  async function inflate(data, most) {
+    const r = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), got = []; let n = 0;
+    for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel().catch(() => {}); throw new Error('This ZIP unpacks to far more than a mod needs, so it was not opened'); } got.push(value); }
+    const out = new Uint8Array(n); let at = 0; for (const g of got) { out.set(g, at); at += g.length; } return out;
+  }
   async function unzip(buf) {
     const v = new DataView(buf), u = new Uint8Array(buf), dec = new TextDecoder(), out = [];
     let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
     if (e < 0) throw new Error('This is not a readable ZIP file');
-    let p = v.getUint32(e + 16, true);
+    let p = v.getUint32(e + 16, true), left = ZIP_MOST;
+    if (v.getUint16(e + 10, true) > ZIP_FILES) throw new Error('This ZIP holds more files than a mod needs, so it was not opened');
     for (let i = v.getUint16(e + 10, true); i > 0; i--) {
       const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), lo = v.getUint32(p + 42, true);
       const name = dec.decode(u.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');
@@ -668,9 +690,9 @@ const Core = (() => {
       if (name.endsWith('/')) continue;
       const s = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true);
       let data = u.slice(s, s + size);
-      if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      if (method === 8) data = await inflate(data, left);
       else if (method !== 0) throw new Error('Unsupported compression in ' + name);
-      out.push({ name, data });
+      left -= data.length; out.push({ name, data });
     }
     return out;
   }
@@ -887,5 +909,5 @@ const Core = (() => {
 
   return { RES, MONTH, YEAR, ID_RE, EFFECTS, CONDS, VALUES, REPLIES, SCOPES, REPEATS, KINDS, KNOWN, STEP_BY_KIND, has, isObj, clone, uid, slug, unique, withCode, prefixed, codedPrefix, hasCode, planUniqueIds, planPrefix, applyUniqueIds, parseLoose, checkShape,
     visitNext, nextsOf, reachable, renameStep, walkTrigger, eachEffect, allFlags, chapterOf, chaptersOf, evTitle, time, fxShort, describeChoice, tally, routes, canStart, incoming, follows, flagsOf, outcomes, needs, wants, monthsOf, setMonths, dropMonths, setStart, stepsAfter, copySteps, pasteSteps, dropSteps, dropAnswers, copyEvents, search, setScope, hasPlace, waysOf, ticksOf, condText, answersOf, linksInto, linksFrom, link, unlink,
-    ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, validate };
+    ordered, cleanEvent, testVersion, pct, smallPercents, dropChapters, chaptersOnlyIn, dropEvents, verNum, gameRange, nextVersion, pretty, modFiles, zip, unzip, badFile, goodPath, activeSvg, b64bytes, validate };
 })();
