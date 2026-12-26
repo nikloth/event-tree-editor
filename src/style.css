@@ -251,3 +251,4 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 .kinds .sample{white-space:normal;text-align:center}
 .rail.fade::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(transparent,#00000069);pointer-events:none}
 .vibe{border:1px solid var(--line,#26313a);border-left:3px solid #D96B26;border-radius:6px;padding:10px 14px;margin:0 0 18px;max-width:640px}.vibe p{margin:4px 0 10px}
+.stored{margin:22px 0 4px;max-width:640px}.stored p{margin:4px 0 0;color:var(--muted)}

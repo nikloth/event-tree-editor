@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- The page may only talk to the site it came from, so an opened mod cannot load anything from elsewhere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="118b1831a717">
+<meta name="app-version" content="8585b8b396f2">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -260,6 +262,7 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 .kinds .sample{white-space:normal;text-align:center}
 .rail.fade::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(transparent,#00000069);pointer-events:none}
 .vibe{border:1px solid var(--line,#26313a);border-left:3px solid #D96B26;border-radius:6px;padding:10px 14px;margin:0 0 18px;max-width:640px}.vibe p{margin:4px 0 10px}
+.stored{margin:22px 0 4px;max-width:640px}.stored p{margin:4px 0 0;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -2638,7 +2641,7 @@ const Blueprints = (() => {
   }
   const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. Vibe coded with AI. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
-    const d = dialog('About and license', h('div', null, h('p', null, "This tool was made entirely with Claude, Anthropic's AI. The author just sat back and ate popcorn whilst prompting."), h('p', null, 'In other words, it is vibe coded. It is tested, but it can still have mistakes, so keep copies of your work and try your mod in ORION before you share it. If you don\'t like that, or feel unsure about it, please don\'t use the tool. That is completely fine.'), h('p', null, 'Mods you make with this tool are yours. You can copy the built-in examples into your own mods without credit.'), h('p', null, 'The tool itself is free to use, change and share under the MIT license:'),
+    const d = dialog('About and license', h('div', null, h('p', null, "This tool was made entirely with Claude, Anthropic's AI. The author just sat back and ate popcorn whilst prompting."), h('p', null, 'In other words, it is vibe coded. It is tested, but it can still have mistakes, so keep copies of your work and try your mod in ORION before you share it. If you don\'t like that, or feel unsure about it, please don\'t use the tool. That is completely fine.'), h('p', null, 'Your mods, backups and settings are saved in this browser, on your own computer. There are no cookies and no tracking, and nothing is uploaded. Anyone who can use this browser on your computer can open them. The page comes from GitHub, which can see your IP address like any website.'), h('p', null, 'Mods you make with this tool are yours. You can copy the built-in examples into your own mods without credit.'), h('p', null, 'The tool itself is free to use, change and share under the MIT license:'),
       h('p.hint', { style: 'white-space:pre-wrap' }, $('#license').textContent.trim())), [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   const seenVibe = () => { try { return !!localStorage.getItem('orion-vibe'); } catch { return false; } };
@@ -2646,7 +2649,8 @@ const Blueprints = (() => {
     $('#view').className = 'form'; $('#panel').replaceChildren();
     $('#view').replaceChildren(h('div', null, h('h1', null, 'Orion\'s Community Toolbelt'), h('p', null, 'Make mods for ORION: events as a branching tree, empires, technologies, crises and the interface. Try your stories here, and export a mod for the game.'),
       seenVibe() ? null : h('div.vibe', { role: 'note' }, h('b', null, 'This tool is vibe coded'), h('p', null, 'All of its code was written by AI. It is tested, but it can still have mistakes. If you don\'t like that, or feel unsure about it, please don\'t use it.'), h('button', { 'data-k': 'vibe.ok', onclick: () => { try { localStorage.setItem('orion-vibe', '1'); } catch {} $('#view .vibe').remove(); $('#view .primary').focus(); } }, 'I understand')),
-      h('div.row', null, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
+      h('div.row', null, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')),
+      h('div.stored', null, h('b', null, 'Your mods are saved in this browser, on this computer'), h('p', null, 'Nothing is uploaded, and there are no cookies and no tracking. If you clear the browser\'s data for this site, your mods are gone too. Use Save file, or choose a folder under Backups, to keep them safe.')), unofficial()));
   }
   function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
   /* Not needed by the game, but players see them. */

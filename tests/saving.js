@@ -19,6 +19,15 @@ const shots = process.argv[2], DAY = 864e5;
   const files = p => p.evaluate(async () => { const out = {}, walk = async (d, at) => { for await (const [n, x] of d.entries()) x.kind === 'directory' ? await walk(x, at + n + '/') : out[at + n] = await (await x.getFile()).text(); }; await walk(await navigator.storage.getDirectory(), ''); return out; });
 
   await Promise.all([
+    ok('a mod made to do harm cannot run code or reach another site', async (p, t) => {
+      const X = '"><img src=x onerror="window.PWN=1"><script>window.PWN=1</' + 'script>', out = [], other = require('http').createServer((q, r) => { out.push(q.url); r.end(); }); await new Promise(r => other.listen(0, r)); other.unref(); // another website, which counts its visitors
+      const at = `http://localhost:${other.address().port}/`, U = `red;background:url(${at}a.png)`, V = `url(${at}b.png)`;
+      const data = { name: X, accent: U, menuText: U, badge: X, badgeCorner: 2, panel: '', panelCorner: 6, hide: [], first: '', styles: { menu: { Background: V, Border: U }, button: { Background: V, Text: U }, window: { Background: V } }, win: { MainMenu: { button_load: { Background: V } } }, panels: [{ screen: 'MainMenu', at: 4, bg: V, items: [{ id: 'a', t: 'text', text: X, color: V }, { id: 'b', t: 'pic' }] }] };
+      const file = { format: 'orion-event-manager', formatVersion: 1, saved: '2026-01-01T00:00:00.000Z', project: { id: 'evilmod', prefix: 'evil', folder: 'evil', preview: null, updated: 1, events: [], percent: {}, manifest: { id: 'com.evil.evil', name: X, author: X, description: X, version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] }, parts: [{ uid: 'evilpart', kind: 'interface', data }], pics: { 'evilpart:box-b': at + 'c.png' } } };
+      const ctx = await b.newContext({ viewport: { width: 1700, height: 1000 } }); p = await ctx.newPage(); p.setDefaultTimeout(6000); await p.goto(url); const [c] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Open project or ZIP' }).click()]); await c.setFiles({ name: 'evil.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+      await p.locator('#lookscreen').waitFor(); for (const q of ['win', 'map', 'menu']) { await p.locator(`[data-k="look.${q}"]`).click(); await p.waitForTimeout(150); }
+      assert.equal(await p.evaluate(() => window.PWN), undefined); assert.deepEqual(out, []); await ctx.close(); other.close();
+    }),
     ok('a deleted mod goes to the bin, comes back whole, and leaves after 30 days', async (p, t) => {
       await p.locator('[data-node="s:found"]').click(); await p.getByLabel('Title', { exact: true }).fill('Typed just before'); await t.btn('Mods').click();
       await p.getByRole('button', { name: /^Delete Example/ }).click(); await p.getByText('30 days left').waitFor(); await t.shot('bin'); let [m] = await t.all('projects'); assert.ok(m.binned); assert.match(JSON.stringify(m), /Typed just before/);

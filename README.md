@@ -8,7 +8,7 @@ Make [mods for ORION](https://www.loworbitgames.com/modding/) without writing fi
 
 ## Start
 
-**[Open Orion's Community Toolbelt](https://nikloth.github.io/orions-community-toolbelt/)** in your browser. Your mods stay in your own browser; nothing is uploaded.
+**[Open Orion's Community Toolbelt](https://nikloth.github.io/orions-community-toolbelt/)** in your browser. Your mods are saved in your own browser, on your computer. Nothing is uploaded, and there are no cookies and no tracking. If you clear the browser's data for the site, the mods are gone too, so use **Save file** or a backup folder.
 
 To work offline, download `index.html` and open it with a double-click. There is nothing to install, but a downloaded copy does not update itself. Chrome or Edge is best: there, **Save file** keeps writing to the same file. Other browsers download a new copy each time.
 
