@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="e2f9283308de">
+<meta name="app-version" content="1b957de61477">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#14171b;--panel:#1b1f24;--raise:#262b32;--field:#111417;--line:#343b44;--line2:#4d5763;--text:#e9edf1;--muted:#a6b0bb;--on:#223b55;--main:#2c6cb0;
@@ -197,7 +197,7 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin-bottom:6px}
 #view.form{container:form/inline-size}#view .partform.look{max-width:none}.lookbox{margin-bottom:22px}.lookbox .hint{max-width:none}
 .lookform>section>.sec{font-size:14px;font-weight:600;margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}.lookform>section>.sec:first-child{margin-top:0;padding-top:0;border:0}
 #lookscreen{container-type:inline-size;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#07090c;user-select:none}
-.scr{--u:calc(100cqw / 1920);position:relative;width:100%;height:100%;font-family:"Chakra Petch",Bahnschrift,"Segoe UI",system-ui,sans-serif;color:#d6e0e8;background:radial-gradient(ellipse at 70% 40%,#1b2733 0,#0b1016 45%,#06080b 100%)}
+.scr{--u:calc(100cqw * var(--zoom,1) / 1920);position:relative;width:100%;height:100%;font-family:"Chakra Petch",Bahnschrift,"Segoe UI",system-ui,sans-serif;color:#d6e0e8;background:radial-gradient(ellipse at 70% 40%,#1b2733 0,#0b1016 45%,#06080b 100%)}
 .mh{position:absolute;inset:0 0 auto;height:calc(37*var(--u));border-bottom:1px solid #26313a;text-align:right;padding:0 calc(24*var(--u));font-size:calc(15*var(--u));line-height:calc(37*var(--u));color:#93a5b1}
 .rail{position:absolute;left:0;top:calc(37*var(--u));bottom:0;width:calc(368*var(--u));padding-top:calc(10*var(--u));display:flex;flex-direction:column;align-items:center;gap:calc(var(--mig,6)*var(--u));overflow:hidden;background:#07080ad9;border-right:1px solid #26313a}
 .mi{position:relative;width:95%;height:calc(var(--mih,60)*var(--u));flex:none;display:flex;align-items:center;gap:2px;padding:0 calc(10*var(--u)) 0 calc(18*var(--u));font-size:calc(23*var(--u));font-weight:600;letter-spacing:.02em;color:var(--mt);border:1px solid #26313a;white-space:nowrap}
@@ -288,6 +288,7 @@ body.nomod main{grid-template-columns:minmax(0,1fr)}body.nomod :is(#side,#right,
 @media(min-width:821px){body.noleft:not(.nomod) main{--lw:40px}body.noleft #side{padding:8px 0;overflow:hidden}body.noleft #side>:not(#foldleft){display:none!important}body.noleft #foldleft{margin:0 auto}
 body.noright:not(.nomod) main,body.noright.big:has(.lookbox:not(.off)) main{--rw:40px}body.noright #right{overflow:hidden;grid-template-rows:auto auto;align-content:start}body.noright :is(#tour,#panel,#edge){display:none!important}body.noright #foldright{position:static;margin:8px auto 0;grid-row:1}body.noright #tabs{grid-row:2;flex-direction:column;padding:6px 0;border:0;overflow:hidden;align-items:center}body.noright #tabs button{writing-mode:vertical-rl;border:0;padding:12px 8px}}
 @media(max-width:820px){#foldleft,#foldright,#edge{display:none}#tabs{padding-right:8px}main{--rw:auto}}
+#lookscreen.zoomed .own{pointer-events:none}
 </style>
 </head>
 <body>
@@ -1366,7 +1367,7 @@ const Whole = (() => {
     ['bg:white.1A', 'Rule'],
     ['tx:quiet', 'Label LabelStrong LabelMutedStrong ProseMuted BodyMuted LargeMuted'],
     ['bg:accent tx:on line:none hov:bright prs:dim r:10', 'ButtonPrimary'],
-    ['bg:red.24 tx:red3 hov:red.59 r:10', 'ButtonDanger'],
+    ['bg:red.24 tx:red3 hov:red.59 r:10', 'ButtonDanger CommandDanger'],
     ['bg:white.0D tx:text3 r:10', 'Choice'],
     ['bg:accent.47 r:10', 'ChoiceSelected'],
     ['bg:field.F2 line:white.4D r:10', 'Input Dropdown'],
@@ -1404,6 +1405,8 @@ const Whole = (() => {
       const n = Number(/\d+$/.exec(kind)?.[0]), pad = /^pad/.test(kind); if (n && !o.space) continue;
       for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
     }
+    // These two rows touch the edge of the screen, so their ends are square like the bars around them.
+    for (const [w, n] of [['ResourceBar', 'topbar_capacity_strip'], ['Outliner', 'outliner_footer']]) (win[w] = win[w] || {})[n] = { ...win[w][n], Round: 0 };
     return { styles, win };
   }
   /* Puts the choices into the interface. What you changed yourself since the last time stays: only a field that still has the old value gets the new one. */
@@ -1422,17 +1425,21 @@ const Whole = (() => {
 
   /* ---- the places of the bars on the galaxy map ----
      Each line: window, part, corner it is fixed to, and how far from there. The heights of the bars: 61 for the resources, 33 for the time. */
-  const RES = 61, TIME = 33, HUD = [
+  const RES = 61, TIME = 33, SLIM = 26, HUD = [
     ['NavigationBar', 'bottombar_', 0, 0, 61], ['NavigationBar', 'hud_map_strip', 0, 65, 0, 'in'], ['ShortcutStrip', 'left_side_bar', 6, 0, -33], ['Outliner', 'main_sidebar_right', 2, 0, 61],
     ['StoryTray', 'story_tray', 0, 73, 128], ['TransmissionHud', 'notification_strip', 0, 73, 128], ['TransmissionHud', 'notification_cards', 2, -333, 69], ['AutosaveNotice', 'autosave_notice', 1, 0, 69], ['WarExhaustionHud', 'war_exhaustion_hud', 0, 370, 62], ['SystemOverview', 'system_overview', 2, -333, 69], ['DeveloperFpsCounter', 'developer_fps_counter', 2, -333, 69],
     ['MapLayers', 'galaxy_overlay_panel', 0, 73, 93], ['ClaimMap', 'claim_map_tool', 0, 73, 93], ['SectorCreation', 'sector_creation', 0, 73, 93], ['SectorMapEditor', 'sector_map_editor', 0, 73, 93], ['CampaignComms', 'comms_window', 0, 73, 219], ['TransmissionReport', 'notification_report', 0, 73, 219], ['ResearchSlots', 'research_slots_window', 0, 73, 219], ['PlanetaryGun', 'gun_window', 0, 73, 219],
     ['FleetInspector', 'window_fleet_selection', 6, 73, -41], ['UnitInspector', 'window_unit_selection', 6, 73, -41], ['DefenseStationInspector', 'window_station_selection', 6, 73, -41], ['StationInspector', 'station_inspector', 6, 76, -82], ['FleetCombat', 'fleet_combat_overlay', 6, 600, -12], ['GameChat', 'game_chat_window', 8, -8, -41], ['GamePlayers', 'game_players_window', 8, -456, -41],
   ];
+  // Large windows stand in the middle of the screen, on a layer as large as the screen. With UI scale 120% that is 1600 by 900, and most are 1504 by 820. So 80 is all the room there is, and 34 is just enough to stay clear of the menu.
+  const LARGE = 'AssetTradeWindow asset_trade_overlay; Biosecurity bio_overlay; CommandGuide guide_overlay; Commerce commerce_overlay; CommerceContract contract_overlay; CommercePolicyWindow policy_overlay; CommerceRoutesWindow commerce_routes_overlay; Contacts contacts_overlay; DomesticMarket internal_market_overlay; ElectionWindow election_overlay; EmpireComms comms_overlay; EmpireGovernment empire_overlay; ExpansionPlanner expansion_overlay; FleetManagement fleet_overlay; FleetRefit fleet_refit_overlay; GalacticMarket galactic_market_overlay; GroundInvasion invasion_overlay; InGameSettings window_in_game_settings; Logistics logistics_overlay; MarketCharter market_founding_overlay; Megastructure mega_overlay; Minefield mine_overlay; ObserverWar observer_overlay; PauseMenu pause_menu_overlay; PlanetInspector window_planet; ResearchCards research_overlay; ShipDesigner window_ship_designer; SituationLog situation_overlay; Victory victory_overlay'.split('; ').map(l => l.split(' ')), BESIDE = 34, FREE = 80;
   const barsOf = d => { const b = d.bars || {}; return { side: b.side === 'right' ? 'right' : 'left', res: b.res === 'bottom' ? 'bottom' : 'top', time: b.time === 'top' ? 'top' : 'bottom' }; };
   const flip = a => a < 0 ? a : a % 3 === 1 ? a : a % 3 ? a - 2 : a + 2, zero = v => v || 0;
+  /* How much the bars take at the top and the bottom. Next to the resources the time is slimmer (t), so that large windows fit with the UI scale at 120%. */
+  const heights = d => { const { res, time } = barsOf(d), t = res === time ? SLIM : TIME; return { t, top: (res === 'top' ? RES : 0) + (time === 'top' ? t : 0), low: (res === 'bottom' ? RES : 0) + (time === 'bottom' ? t : 0) }; };
   /* { window: { part: { FloatAnchor, OffsetX, OffsetY } } }, only for what moves. */
   function places(d) {
-    const { side, res, time } = barsOf(d), out = {}, right = side === 'right', top = (res === 'top' ? RES : 0) + (time === 'top' ? TIME : 0), low = (res === 'bottom' ? RES : 0) + (time === 'bottom' ? TIME : 0);
+    const { side, res, time } = barsOf(d), out = {}, right = side === 'right', { top, low, t } = heights(d);
     if (!right && res === 'top' && time === 'bottom') return out;
     const put = (w, n, o) => { (out[w] = out[w] || {})[n] = { ...out[w][n], ...o }; };
     for (const [w, n, a, x, y, inside] of HUD) {
@@ -1443,12 +1450,17 @@ const Whole = (() => {
     // The resources are always at the very edge, and the time next to them when both are on the same side.
     if (res === 'bottom') { put('ResourceBar', 'topbar_resources', { FloatAnchor: 6, OffsetX: 0, OffsetY: 0, BorderTop: 1, BorderBottom: 0, PadTop: 1, PadBottom: 0 }); put('TacticalOrders', 'player_orders_bar', { FloatAnchor: 6, OffsetX: 0, OffsetY: 32 - RES }); }
     if (time === 'top') { put('SpeedControls', 'speed_cntrl', { FloatAnchor: 0, OffsetX: 0, OffsetY: res === 'top' ? RES : 0, BorderTop: 0, BorderBottom: 1, PadTop: 0, PadBottom: 1 }); put('SpeedControls', 'hud_system_banner', { FloatAnchor: 0, OffsetX: 0, OffsetY: 47 }); }
-    else if (res === 'bottom') put('SpeedControls', 'speed_cntrl', { FloatAnchor: 6, OffsetX: 0, OffsetY: -RES });
+    if (t !== TIME) put('SpeedControls', 'speed_cntrl', { HeightValue: t });
+    if (time === 'bottom' && res === 'bottom') put('SpeedControls', 'speed_cntrl', { FloatAnchor: 6, OffsetX: 0, OffsetY: -RES });
+    // Both bars on one side leave too little room there, so large windows make room for them, and for the menu.
+    for (const [w, n] of LARGE) { const o = { [right ? 'PadRight' : 'PadLeft']: BESIDE, ...(top > RES ? { PadTop: FREE } : {}), ...(low > RES ? { PadBottom: FREE } : {}) }; put(w, n, o); }
     // The list of the menu button and its message open away from the edge.
-    if (res === 'bottom') { put('TacticalOrders', 'orders_dropdown', { FloatAnchor: 8, OffsetX: 0, OffsetY: -32 - (time === 'bottom' ? TIME : 0) }); put('TacticalOrders', 'orders_status', { FloatAnchor: 7, OffsetX: 0, OffsetY: -78 - (time === 'bottom' ? TIME : 0) }); } else if (time === 'top') { put('TacticalOrders', 'orders_dropdown', { OffsetY: 94 }); put('TacticalOrders', 'orders_status', { OffsetY: 140 }); }
+    if (res === 'bottom') { put('TacticalOrders', 'orders_dropdown', { FloatAnchor: 8, OffsetX: 0, OffsetY: -32 - (time === 'bottom' ? t : 0) }); put('TacticalOrders', 'orders_status', { FloatAnchor: 7, OffsetX: 0, OffsetY: -78 - (time === 'bottom' ? t : 0) }); } else if (time === 'top') { put('TacticalOrders', 'orders_dropdown', { OffsetY: top }); put('TacticalOrders', 'orders_status', { OffsetY: 140 }); }
     return out;
   }
-  return { START, HUD, colors, contrast, darkEnough, make, set, barsOf, places };
+  /* The arrow that folds the lists points to the edge they are at. The game only has one to the right, so this is one of our own to the left. */
+  const ARROW = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAYAAACohjseAAAB1klEQVR42u3aPUrEQBTA8f9kd1X0Bl7DylNoJVp4CTvv4BbeQVhLQbBUKyvPIHgBS4v9eha+wDAguvgm8xJmYMlAwia/nUz2vXkJIsKQW8PAWwVWYAVWYAVWoHNgA4xyffnYAW6t/QDIUEYwRLgD4DDChb4Dg96Sa+AKeAVegBtgYg1ERLr8BBEZa38q320pIgvtH+u+kdU5mwIjtwSmwAWwSObhjvltWnDkFsn2SUT2RKTR403O7Qm3Gx1PX4Cb4hrraxg0LifQBS4X0A0uB9AVzhroDmcJdImzAoYotHKFswK6xVkAW9ylYua6Xen2uSRORAj/WLpvg+R94E1TnTiwfgBOgM8koO7dksUE2Eqy8gB8KG6UI1PvArjWi38HrvW7llEyew7cAisFhyJCgydoo3NxlszD9iEzi+Zg6NtDpkW2F54i56WRln/0jUekdajmDpkj2HaFzJUuuUHmTHhdIHMvWRRHdrHoVBTZ1bLhX5Ghb8uGmyIn1llH13WJ35DmtYku64MSBfhn2j/V+kS22kTXBdAUKRH2EbjXfSuzik+hd9Xiau4RsA3cAXPrSm8p4E8la/MydskavUSl7KC3pfmvXXIE63syFViBFViBFViBmdsXNsowtW5d6zYAAAAASUVORK5CYII=';
+  return { ARROW, START, HUD, LARGE, heights, colors, contrast, darkEnough, make, set, barsOf, places };
 })();
 
 /* The parts of a mod next to its events: empires, technologies, crises and the interface.
@@ -1688,6 +1700,7 @@ const Parts = (() => {
     if (d.nofade) set('MainMenu', 'main_menu_navigation', { GradientMode: 0, GradientA: 0 });
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
+    if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
     // The order: each one goes after the one above it, from the top down.
@@ -3458,7 +3471,7 @@ const Blueprints = (() => {
   const oldNote = st => { st.firstChild.inert = true; $('#lookfoot').replaceChildren(h('div.row', null, h('span.grow', null, 'This is how the game has it.'), h('button', { 'data-k': 'look.new', onclick: () => { lookOld = false; render(); } }, 'Back to your changes'))); };
   const edgeOf = e => e ? [e[2], e[1], e[3], e[0]].map(v => v ? `max(1px,calc(${v}*100cqw/1920))` : "0").join(' ') : '';
   function drawLook() {
-    const st = $('#lookscreen'), x = curPart(); if (!st || x?.kind !== 'interface') return; pickKeys(st);
+    const st = $('#lookscreen'), x = curPart(); if (!st || x?.kind !== 'interface') return; pickKeys(st); const zoom = lookTab === 'bars' ? barScale : 100; st.style.setProperty('--zoom', zoom / 100); st.classList.toggle('zoomed', zoom !== 100);
     const d = lookOld ? { hide: [], badge: '', panel: '', badgeCorner: 2, panelCorner: 6 } : x.data, hex = (v, k) => /^#[0-9a-f]{6}$/i.test(v) ? v : LOOK[k], act = document.activeElement;
     st.style.setProperty('--ac', hex(d.accent, 'accent')); st.style.setProperty('--mt', hex(d.menuText, 'menuText')); ownFont(x); const role = k => d.styles?.[k] || {}; for (const [v, c] of [['--mqw', edgeOf(role('menuquit').EdgeBorder)], ['--mqbg', role('menuquit').Background], ['--mqln', role('menuquit').Border], ['--miw', edgeOf(role('menu').EdgeBorder)], ['--msw', edgeOf(role('menusel').EdgeBorder)], ['--mibg', role('menu').Background], ['--miln', role('menu').Border], ['--msbg', role('menusel').Background], ['--msln', role('menusel').Border], ['--mstx', role('menusel').Text], ['--rail', role('rail').Background], ['--rlw', role('rail').EdgeBorder && !role('rail').EdgeBorder.some(Boolean) ? '0' : ''], ['--qtx', role('menuquit').Text], ['--rn', !d.shape && d.round], ['--cn', d.shape === 'square' || (!d.shape && d.round) ? 0 : d.round || 15]]) c ? st.style.setProperty(v, c) : st.style.removeProperty(v); st.style.setProperty('--bt', hex(d.menuText || d.accent || '#FFFFFF', 'accent'));
     // While you type in the picture only the field in the form follows, so the cursor stays where it is.
@@ -3580,8 +3593,8 @@ const Blueprints = (() => {
     const covered = !W || d.everywhere || has(P.wins || {}, W), piece = W && isPiece(W), all = W && !has(P.wins || {}, W) && isEmpty(W);
     const put = (o, up, deep, sibs) => {
       if (o.n) list.push({ o, deep, sibs }); if (deep && !o.v && !lookAll && !whole && !all && !(W && (pageShown(W, o) || !startsHidden(o)))) return null; if (deep && W && !whole && pageShown(W, o) === false) return null; const m = mine[o.n] || {}; if (m.Remove) return null;
-      const s = style[o.role] || {}, row = !up?.dir, e = h('div.ce', { 'data-el': o.n || null, 'data-role': (!W && !whole && o.t === 2 && o.role) || null, class: W && lookPick === o.n ? 'picked' : '' }), c = e.style, w = [...(o.w || [0, 0])], hh = [...(o.h || [0, 0])]; if (m.WidthValue) w[1] = m.WidthValue; if (m.HeightValue) hh[1] = m.HeightValue;
-      c.flexDirection = o.dir ? 'column' : 'row'; const al = ['flex-start', 'flex-end', 'center']; c.justifyContent = al[(o.dir ? o.ay : o.ax) || 0]; c.alignItems = al[(o.dir ? o.ax : o.ay) || 0]; c.gap = U(m.ChildGap ?? o.g ?? 0); const p = m.PadTop != null ? [m.PadTop, m.PadRight, m.PadBottom, m.PadLeft] : o.p; if (p) c.padding = p.map(U).join(' ');
+      const s = style[o.role] || {}, row = !up?.dir, e = h('div.ce', { 'data-el': o.n || null, 'data-role': (!W && !whole && o.t === 2 && o.role) || null, class: W && lookPick === o.n ? 'picked' : '' }), c = e.style, w = [...(o.w || [0, 0])], hh = [...(o.h || [0, 0])]; if (m.WidthValue) w[1] = m.WidthValue; if (m.HeightValue || moves[o.n]?.HeightValue) hh[1] = m.HeightValue || moves[o.n].HeightValue;
+      c.flexDirection = o.dir ? 'column' : 'row'; const al = ['flex-start', 'flex-end', 'center']; c.justifyContent = al[(o.dir ? o.ay : o.ax) || 0]; c.alignItems = al[(o.dir ? o.ax : o.ay) || 0]; c.gap = U(m.ChildGap ?? o.g ?? 0); const mv = moves[o.n], p = m.PadTop != null ? [m.PadTop, m.PadRight, m.PadBottom, m.PadLeft] : mv ? ['PadTop', 'PadRight', 'PadBottom', 'PadLeft'].map((k, i) => mv[k] ?? o.p?.[i] ?? 0) : o.p; if (p) c.padding = p.map(U).join(' ');
       const size = (k, [kind, v], main) => { if (kind === 3) { c[k] = U(v); if (main) c.flexShrink = 0; } else if (kind === 2) c[k] = v + '%'; else if (kind === 1) { if (main && up && !o.f) { c.flex = '1 1 0'; c[k === 'width' ? 'minWidth' : 'minHeight'] = 0; } else c[k] = '100%'; } else if (main) c.flexShrink = 0; };
       size('width', w, row); size('height', hh, !row); if (!deep && !whole) { if (!w[0]) c.width = 'max-content'; if (piece) { if (w[0] === 1) c.width = U(640); if (hh[0] === 1) c.height = U(260); } }
       if (o.f) { const go = moves[o.n] || {}, [a, x, y] = [m.FloatAnchor ?? go.FloatAnchor ?? o.f[0], m.OffsetX ?? go.OffsetX ?? o.f[1], m.OffsetY ?? go.OffsetY ?? o.f[2]], X = a % 3, Y = Math.floor(a / 3); c.position = 'absolute'; c[X === 2 ? 'right' : 'left'] = X === 1 ? `calc(50% + ${U(x)})` : U(X === 2 ? -x : x); c[Y === 2 ? 'bottom' : 'top'] = Y === 1 ? `calc(50% + ${U(y)})` : U(Y === 2 ? -y : y); c.transform = `translate(${X === 1 ? '-50%' : 0},${Y === 1 ? '-50%' : 0})`; }
@@ -3603,7 +3616,7 @@ const Blueprints = (() => {
   const GUESS = { Pane: { bg: [19, 21, 27, 1], bc: [43, 58, 66, 1] }, Button: { bg: [11, 13, 15, 1], bc: [42, 49, 53, .47], b: [1, 1, 1, 1] }, ButtonPrimary: { bg: [128, 52, 15, 1], bc: [217, 107, 38, 1], fg: [250, 240, 224, 1] }, Heading: { fs: 18 / 7 } };
   /* Lines a panel sticks to while you drag it: the same margin on every side, the middle, and the other panels. */
   function snapLines(e, screen) {
-    const s = $('#lookscreen').getBoundingClientRect(), u = s.width / 1920, menu = screen === 'MainMenu', m = 40, b = Whole.barsOf(curPart().data), bars = menu ? [37, 27] : [(b.res === 'top' ? 61 : 0) + (b.time === 'top' ? 33 : 0) + 1, (b.res === 'bottom' ? 61 : 0) + (b.time === 'bottom' ? 33 : 0) + 1], X = [[s.left + m * u, ['start']], [s.right - m * u, ['end']], [s.left + s.width / 2, ['mid']]], Y = [[s.top + (m + bars[0]) * u, ['start']], [s.bottom - (m + bars[1]) * u, ['end']], [s.top + s.height / 2, ['mid']]]; if (menu) X.push([s.left + (368 + m) * u, ['start']]);
+    const s = $('#lookscreen').getBoundingClientRect(), u = s.width / 1920, menu = screen === 'MainMenu', m = 40, b = Whole.heights(curPart().data), bars = menu ? [37, 27] : [b.top + 1, b.low + 1], X = [[s.left + m * u, ['start']], [s.right - m * u, ['end']], [s.left + s.width / 2, ['mid']]], Y = [[s.top + (m + bars[0]) * u, ['start']], [s.bottom - (m + bars[1]) * u, ['end']], [s.top + s.height / 2, ['mid']]]; if (menu) X.push([s.left + (368 + m) * u, ['start']]);
     document.querySelectorAll('#lookscreen .own').forEach(o => { if (o === e) return; const b = o.getBoundingClientRect(); X.push([b.left, ['start']], [b.right, ['end']]); Y.push([b.top, ['start']], [b.bottom, ['end']]); }); return [X, Y];
   }
   function ownPanels(d, x, screen) {
@@ -3783,12 +3796,14 @@ const Blueprints = (() => {
         tick('space', 'Space between the sections of a window', 'Sections become cards next to each other.'), tick('menu', 'Main menu with only text', 'Without boxes and without the dark fade.'))];
   }
   const BAR_NAMES = { ResourceBar: 'Resources', NavigationBar: 'Menu bar', ShortcutStrip: 'Menu bar', Outliner: 'Lists', SpeedControls: 'Time' };
-  let barsOpen = true;
+  let barsOpen = 'small', barScale = 100;
   /* The bars of the game on the map, from the sketches, where the mod puts them. */
   function realBars(d, x) {
     if (!sketchReady || !has(sketches, 'ResourceBar')) return null; const on = lookTab === 'bars';
-    const windows = on && barsOpen ? ['MapLayers', 'FleetInspector', 'SystemOverview'] : [];
-    return [...windows, 'NavigationBar', 'ShortcutStrip', 'Outliner', 'ResourceBar', 'SpeedControls'].map(W => {
+    const windows = !on ? [] : { small: ['MapLayers', 'FleetInspector', 'SystemOverview'], large: ['FleetManagement'] }[barsOpen] || [];
+    // As in the game: a large window covers the lists, and only the time is in front of it.
+    const large = barsOpen === 'large' ? windows : [], small = large.length ? [] : windows;
+    return [...small, 'NavigationBar', 'ShortcutStrip', 'Outliner', 'ResourceBar', ...large, 'SpeedControls'].map(W => {
       const e = drawer(d, x, { mine: d.win?.[W] || {}, W })(winOf(W), null, 0, []); if (!e) return null; e.classList.add('gamebar'); e.setAttribute('aria-hidden', 'true'); if (windows.includes(W)) { e.classList.add('example'); return e; }
       return on ? Object.assign(e, dragBar(d, W, e)) : e;
     }).filter(Boolean);
@@ -3804,9 +3819,11 @@ const Blueprints = (() => {
     const b = Whole.barsOf(d), one = (k, l, about, opts) => [h('div.lbl', { id: 'bar-' + k }, l), h('div.seg', { role: 'group', 'aria-labelledby': 'bar-' + k }, opts.map(([v, t]) => h('button', { 'data-k': `p.bar.${k}.${v}`, 'aria-pressed': String(b[k] === v), class: b[k] === v ? 'on' : '', onclick: () => setBar(d, k, v) }, t))), h('p.hint', { style: 'margin:4px 0 14px' }, about)];
     return [h('h2.sec', null, 'Where the bars are'), h('p.hint', { style: 'margin:0 0 10px' }, 'Choose here, or drag a bar in the preview. The windows that open next to a bar move along, so nothing ends up under it.'),
       one('side', 'Menu bar', 'The lists of planets and fleets go to the other side.', [['left', 'Left'], ['right', 'Right']]), one('res', 'Resources', 'Your income and the capacity below it.', [['top', 'Top'], ['bottom', 'Bottom']]), one('time', 'Time', 'The speed, the date and the log. On the same side as the resources it goes next to them.', [['top', 'Top'], ['bottom', 'Bottom']]),
-      h('label.row.nw', null, h('input', { type: 'checkbox', 'data-k': 'p.bar.open', checked: barsOpen, onchange: e => { barsOpen = e.target.checked; render(); } }), h('span', null, 'Show a few open windows in the preview')),
+      h('div.lbl', { id: 'bar-open' }, 'Open windows in the preview'), h('div.seg', { role: 'group', 'aria-labelledby': 'bar-open' }, [['none', 'None'], ['small', 'Small ones'], ['large', 'A large one']].map(([v, t]) => h('button', { 'data-k': 'p.bar.open.' + v, 'aria-pressed': String(barsOpen === v), class: barsOpen === v ? 'on' : '', onclick: () => { barsOpen = v; render(); } }, t))),
+      h('div.lbl', { id: 'bar-scale', style: 'margin-top:12px' }, 'UI scale in the preview'), h('div.seg', { role: 'group', 'aria-labelledby': 'bar-scale' }, [75, 100, 120, 150].map(v => h('button', { 'data-k': 'p.bar.scale.' + v, 'aria-pressed': String(barScale === v), class: barScale === v ? 'on' : '', onclick: () => { barScale = v; render(); } }, v + '%'))),
+      h('p.hint', { style: 'margin:4px 0 14px' }, barScale > 120 ? 'Large windows do not fit on the screen at this size, also without your mod. The bars still work.' : 'Players choose this in the settings of ORION. At 120%, a large window can touch a bar, as it does in the game itself.'),
       d.bars ? h('div.row', { style: 'margin-top:12px' }, h('button', { 'data-k': 'p.bar.reset', onclick: () => edit(() => { delete d.bars; }) }, 'As in the game')) : null,
-      h('p.hint', { style: 'margin:14px 0 0' }, 'New, and not yet tried in ORION. Start a campaign with your mod and open a few windows before you share it.')];
+      h('p.hint', { style: 'margin:14px 0 0' }, 'The menu on the right with the resources and the time at the top was tried in ORION: the map and the panel of a ship look right. Large windows were under the time, and now make room for it, but that is not tried yet. Neither are other places. Start a campaign with your mod and open a few windows before you share it.')];
   }
 
   /* ================= keeping the work safe =================

@@ -90,7 +90,7 @@ const Whole = (() => {
     ['bg:white.1A', 'Rule'],
     ['tx:quiet', 'Label LabelStrong LabelMutedStrong ProseMuted BodyMuted LargeMuted'],
     ['bg:accent tx:on line:none hov:bright prs:dim r:10', 'ButtonPrimary'],
-    ['bg:red.24 tx:red3 hov:red.59 r:10', 'ButtonDanger'],
+    ['bg:red.24 tx:red3 hov:red.59 r:10', 'ButtonDanger CommandDanger'],
     ['bg:white.0D tx:text3 r:10', 'Choice'],
     ['bg:accent.47 r:10', 'ChoiceSelected'],
     ['bg:field.F2 line:white.4D r:10', 'Input Dropdown'],
@@ -128,6 +128,8 @@ const Whole = (() => {
       const n = Number(/\d+$/.exec(kind)?.[0]), pad = /^pad/.test(kind); if (n && !o.space) continue;
       for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
     }
+    // These two rows touch the edge of the screen, so their ends are square like the bars around them.
+    for (const [w, n] of [['ResourceBar', 'topbar_capacity_strip'], ['Outliner', 'outliner_footer']]) (win[w] = win[w] || {})[n] = { ...win[w][n], Round: 0 };
     return { styles, win };
   }
   /* Puts the choices into the interface. What you changed yourself since the last time stays: only a field that still has the old value gets the new one. */
@@ -146,17 +148,21 @@ const Whole = (() => {
 
   /* ---- the places of the bars on the galaxy map ----
      Each line: window, part, corner it is fixed to, and how far from there. The heights of the bars: 61 for the resources, 33 for the time. */
-  const RES = 61, TIME = 33, HUD = [
+  const RES = 61, TIME = 33, SLIM = 26, HUD = [
     ['NavigationBar', 'bottombar_', 0, 0, 61], ['NavigationBar', 'hud_map_strip', 0, 65, 0, 'in'], ['ShortcutStrip', 'left_side_bar', 6, 0, -33], ['Outliner', 'main_sidebar_right', 2, 0, 61],
     ['StoryTray', 'story_tray', 0, 73, 128], ['TransmissionHud', 'notification_strip', 0, 73, 128], ['TransmissionHud', 'notification_cards', 2, -333, 69], ['AutosaveNotice', 'autosave_notice', 1, 0, 69], ['WarExhaustionHud', 'war_exhaustion_hud', 0, 370, 62], ['SystemOverview', 'system_overview', 2, -333, 69], ['DeveloperFpsCounter', 'developer_fps_counter', 2, -333, 69],
     ['MapLayers', 'galaxy_overlay_panel', 0, 73, 93], ['ClaimMap', 'claim_map_tool', 0, 73, 93], ['SectorCreation', 'sector_creation', 0, 73, 93], ['SectorMapEditor', 'sector_map_editor', 0, 73, 93], ['CampaignComms', 'comms_window', 0, 73, 219], ['TransmissionReport', 'notification_report', 0, 73, 219], ['ResearchSlots', 'research_slots_window', 0, 73, 219], ['PlanetaryGun', 'gun_window', 0, 73, 219],
     ['FleetInspector', 'window_fleet_selection', 6, 73, -41], ['UnitInspector', 'window_unit_selection', 6, 73, -41], ['DefenseStationInspector', 'window_station_selection', 6, 73, -41], ['StationInspector', 'station_inspector', 6, 76, -82], ['FleetCombat', 'fleet_combat_overlay', 6, 600, -12], ['GameChat', 'game_chat_window', 8, -8, -41], ['GamePlayers', 'game_players_window', 8, -456, -41],
   ];
+  // Large windows stand in the middle of the screen, on a layer as large as the screen. With UI scale 120% that is 1600 by 900, and most are 1504 by 820. So 80 is all the room there is, and 34 is just enough to stay clear of the menu.
+  const LARGE = 'AssetTradeWindow asset_trade_overlay; Biosecurity bio_overlay; CommandGuide guide_overlay; Commerce commerce_overlay; CommerceContract contract_overlay; CommercePolicyWindow policy_overlay; CommerceRoutesWindow commerce_routes_overlay; Contacts contacts_overlay; DomesticMarket internal_market_overlay; ElectionWindow election_overlay; EmpireComms comms_overlay; EmpireGovernment empire_overlay; ExpansionPlanner expansion_overlay; FleetManagement fleet_overlay; FleetRefit fleet_refit_overlay; GalacticMarket galactic_market_overlay; GroundInvasion invasion_overlay; InGameSettings window_in_game_settings; Logistics logistics_overlay; MarketCharter market_founding_overlay; Megastructure mega_overlay; Minefield mine_overlay; ObserverWar observer_overlay; PauseMenu pause_menu_overlay; PlanetInspector window_planet; ResearchCards research_overlay; ShipDesigner window_ship_designer; SituationLog situation_overlay; Victory victory_overlay'.split('; ').map(l => l.split(' ')), BESIDE = 34, FREE = 80;
   const barsOf = d => { const b = d.bars || {}; return { side: b.side === 'right' ? 'right' : 'left', res: b.res === 'bottom' ? 'bottom' : 'top', time: b.time === 'top' ? 'top' : 'bottom' }; };
   const flip = a => a < 0 ? a : a % 3 === 1 ? a : a % 3 ? a - 2 : a + 2, zero = v => v || 0;
+  /* How much the bars take at the top and the bottom. Next to the resources the time is slimmer (t), so that large windows fit with the UI scale at 120%. */
+  const heights = d => { const { res, time } = barsOf(d), t = res === time ? SLIM : TIME; return { t, top: (res === 'top' ? RES : 0) + (time === 'top' ? t : 0), low: (res === 'bottom' ? RES : 0) + (time === 'bottom' ? t : 0) }; };
   /* { window: { part: { FloatAnchor, OffsetX, OffsetY } } }, only for what moves. */
   function places(d) {
-    const { side, res, time } = barsOf(d), out = {}, right = side === 'right', top = (res === 'top' ? RES : 0) + (time === 'top' ? TIME : 0), low = (res === 'bottom' ? RES : 0) + (time === 'bottom' ? TIME : 0);
+    const { side, res, time } = barsOf(d), out = {}, right = side === 'right', { top, low, t } = heights(d);
     if (!right && res === 'top' && time === 'bottom') return out;
     const put = (w, n, o) => { (out[w] = out[w] || {})[n] = { ...out[w][n], ...o }; };
     for (const [w, n, a, x, y, inside] of HUD) {
@@ -167,10 +173,15 @@ const Whole = (() => {
     // The resources are always at the very edge, and the time next to them when both are on the same side.
     if (res === 'bottom') { put('ResourceBar', 'topbar_resources', { FloatAnchor: 6, OffsetX: 0, OffsetY: 0, BorderTop: 1, BorderBottom: 0, PadTop: 1, PadBottom: 0 }); put('TacticalOrders', 'player_orders_bar', { FloatAnchor: 6, OffsetX: 0, OffsetY: 32 - RES }); }
     if (time === 'top') { put('SpeedControls', 'speed_cntrl', { FloatAnchor: 0, OffsetX: 0, OffsetY: res === 'top' ? RES : 0, BorderTop: 0, BorderBottom: 1, PadTop: 0, PadBottom: 1 }); put('SpeedControls', 'hud_system_banner', { FloatAnchor: 0, OffsetX: 0, OffsetY: 47 }); }
-    else if (res === 'bottom') put('SpeedControls', 'speed_cntrl', { FloatAnchor: 6, OffsetX: 0, OffsetY: -RES });
+    if (t !== TIME) put('SpeedControls', 'speed_cntrl', { HeightValue: t });
+    if (time === 'bottom' && res === 'bottom') put('SpeedControls', 'speed_cntrl', { FloatAnchor: 6, OffsetX: 0, OffsetY: -RES });
+    // Both bars on one side leave too little room there, so large windows make room for them, and for the menu.
+    for (const [w, n] of LARGE) { const o = { [right ? 'PadRight' : 'PadLeft']: BESIDE, ...(top > RES ? { PadTop: FREE } : {}), ...(low > RES ? { PadBottom: FREE } : {}) }; put(w, n, o); }
     // The list of the menu button and its message open away from the edge.
-    if (res === 'bottom') { put('TacticalOrders', 'orders_dropdown', { FloatAnchor: 8, OffsetX: 0, OffsetY: -32 - (time === 'bottom' ? TIME : 0) }); put('TacticalOrders', 'orders_status', { FloatAnchor: 7, OffsetX: 0, OffsetY: -78 - (time === 'bottom' ? TIME : 0) }); } else if (time === 'top') { put('TacticalOrders', 'orders_dropdown', { OffsetY: 94 }); put('TacticalOrders', 'orders_status', { OffsetY: 140 }); }
+    if (res === 'bottom') { put('TacticalOrders', 'orders_dropdown', { FloatAnchor: 8, OffsetX: 0, OffsetY: -32 - (time === 'bottom' ? t : 0) }); put('TacticalOrders', 'orders_status', { FloatAnchor: 7, OffsetX: 0, OffsetY: -78 - (time === 'bottom' ? t : 0) }); } else if (time === 'top') { put('TacticalOrders', 'orders_dropdown', { OffsetY: top }); put('TacticalOrders', 'orders_status', { OffsetY: 140 }); }
     return out;
   }
-  return { START, HUD, colors, contrast, darkEnough, make, set, barsOf, places };
+  /* The arrow that folds the lists points to the edge they are at. The game only has one to the right, so this is one of our own to the left. */
+  const ARROW = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAYAAACohjseAAAB1klEQVR42u3aPUrEQBTA8f9kd1X0Bl7DylNoJVp4CTvv4BbeQVhLQbBUKyvPIHgBS4v9eha+wDAguvgm8xJmYMlAwia/nUz2vXkJIsKQW8PAWwVWYAVWYAVWoHNgA4xyffnYAW6t/QDIUEYwRLgD4DDChb4Dg96Sa+AKeAVegBtgYg1ERLr8BBEZa38q320pIgvtH+u+kdU5mwIjtwSmwAWwSObhjvltWnDkFsn2SUT2RKTR403O7Qm3Gx1PX4Cb4hrraxg0LifQBS4X0A0uB9AVzhroDmcJdImzAoYotHKFswK6xVkAW9ylYua6Xen2uSRORAj/WLpvg+R94E1TnTiwfgBOgM8koO7dksUE2Eqy8gB8KG6UI1PvArjWi38HrvW7llEyew7cAisFhyJCgydoo3NxlszD9iEzi+Zg6NtDpkW2F54i56WRln/0jUekdajmDpkj2HaFzJUuuUHmTHhdIHMvWRRHdrHoVBTZ1bLhX5Ghb8uGmyIn1llH13WJ35DmtYku64MSBfhn2j/V+kS22kTXBdAUKRH2EbjXfSuzik+hd9Xiau4RsA3cAXPrSm8p4E8la/MydskavUSl7KC3pfmvXXIE63syFViBFViBFViBmdsXNsowtW5d6zYAAAAASUVORK5CYII=';
+  return { ARROW, START, HUD, LARGE, heights, colors, contrast, darkEnough, make, set, barsOf, places };
 })();
