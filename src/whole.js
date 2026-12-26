@@ -22,7 +22,7 @@ const Whole = (() => {
     ['bg:pane.F2 line:none r:12', 'Pane PaneOutline PaneGlass PaneRaised Card'],
     ['tx:text2', 'ProseText LabelText Prose Body'],
     ['bg:none line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'RowButton SetupTile CommandOk'],
-    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:12', 'RowButtonSelected SetupTileSelected RowSelected RowActive RailSelected ChoiceSelectedInfo SetupTabSelected SetupChoiceSelected'],
+    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:12', 'RowButtonSelected SetupTileSelected RailSelected ChoiceSelectedInfo SetupTabSelected SetupChoiceSelected'],
     ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'SetupNav Command SetupTab'],
     ['bg:white.14 tx:white line:white.40', 'SetupSelect ShipNameInput'],
     ['bg:none line:white.1A', 'StripTop Strip'],
@@ -32,7 +32,7 @@ const Whole = (() => {
     ['bg:none line:white.12 hov:accent.26 prs:accent.66 sel:accent.4D', 'Row RowHover RowGroup GuideTopic LayerRow'],
     ['bg:well.F2 line:none r:12', 'Well CardHover SetupEmblem'],
     ['bg:accent.47 tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:10', 'CardSelected'],
-    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none', 'OptionPicked RowGroupSelected SaveRowSelected SetupSlotSelected'],
+    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none', 'OptionPicked RowSelected RowActive RowGroupSelected SaveRowSelected SetupSlotSelected'],
     ['bg:white.0F line:none', 'OptionClosed SwitchOff ToggleDisabled DropdownQuietDisabled DropdownDisabled SystemToggleOff'],
     ['bg:white.0F line:none sline:none', 'OptionClosedPicked'],
     ['bg:deep.B3 line:none hov:lift.E6 tx:accent sline:none r:12', 'ButtonAmber'],
@@ -109,7 +109,8 @@ const Whole = (() => {
     gap4: 'CommercePolicyView policy_modes; Espionage espionage_approach_choices; FederationProjects fedproject_tabs fedproject_scales; GalacticMarket market_resources market_sides; InternalCommerceView internal_direction; Logistics logistics_modes; Megastructure mega_districts_row; Mods mods_publish_visibility; PlanetaryGun gun_modes; SteamCreateLobby steam_create_visibility steam_create_capacity; SubjectContracts subjectcontract_tabs subjectcontract_decisions',
   };
   const FIELD = { bg: 'Background', tx: 'Text', line: 'Border', hov: 'Hover', prs: 'Pressed', sel: 'Selected', sline: 'Selected border' }, MENU = ['rail', 'menu', 'menusel', 'menuquit'];
-  const COVER = 'CoalitionMemberRow war_member_row; CoalitionPairRow war_pair_row; DeveloperProfileRow developer_profile_row; DiplomacyDirectiveFact diplomacy_fact_row; DiplomacyPeaceLine peace_line_row; DiplomacyWarRow diplomacy_war_row; FederationProjectHistory fedproject_history_row; FederationProjectMember fedproject_member_row; FleetRefitGroup fleet_refit_group_row; FleetRefitYard fleet_refit_yard_row; GamePlayerRow player_row; InstitutionLine institutions_line_row; InstitutionMember institutions_member_row; MarketBookRow market_level_row; MarketHistoryRow market_history_row; MarketMemberRow market_member_row; Outliner outliner_rail_project; OutlinerSection section_note; OutlinerStationGroup station_group_note; OutlinerUnitGroup section_note; PlanetQueueRow planet_queue_row; PlanetTroopCarrierRow planet_troop_carrier_row; SituationFinding situation_finding; TradeDraftLine bilateral_proposal_line; TradeItem bilateral_item; TradeReviewLine bilateral_review_line; VictoryStanding victory_standing_row; OperationReportRow ops_info_row; SituationListRow situation_row_head';
+  const COVER = 'CoalitionMemberRow war_member_row; CoalitionPairRow war_pair_row; DeveloperProfileRow developer_profile_row; DiplomacyDirectiveFact diplomacy_fact_row; DiplomacyPeaceLine peace_line_row; DiplomacyWarRow diplomacy_war_row; FederationProjectHistory fedproject_history_row; FederationProjectMember fedproject_member_row; FleetRefitGroup fleet_refit_group_row; FleetRefitYard fleet_refit_yard_row; GamePlayerRow player_row; InstitutionLine institutions_line_row; InstitutionMember institutions_member_row; MarketBookRow market_level_row; MarketHistoryRow market_history_row; MarketMemberRow market_member_row; PlanetQueueRow planet_queue_row; PlanetTroopCarrierRow planet_troop_carrier_row; SituationFinding situation_finding; TradeDraftLine bilateral_proposal_line; TradeItem bilateral_item; TradeReviewLine bilateral_review_line; VictoryStanding victory_standing_row; OperationReportRow ops_info_row; SituationListRow situation_row_head',
+    BARE = 'ChangelogBlock note_text; FleetInspector fleet_selection_count; OutlinerSection section_note_label section_note_value; OutlinerStationGroup station_group_note_label station_group_note_value; OutlinerUnitGroup section_note_label section_note_value; StationInspector station_title station_subtitle station_selection_count station_condition_0_value station_condition_1_value station_condition_2_value station_metric_0 station_metric_1 station_metric_2 station_metric_3 station_metric_4 station_metric_5 station_metric_6 station_metric_7 station_metric_8 station_metric_9 station_action_page station_notice; UnitInspector unit_selection_count';
   const START = { back: '#0A0F16', solid: 97, round: 18, space: true, menu: true }, HEX = /^#[0-9a-f]{6}$/i;
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hex = l => '#' + l.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('').toUpperCase(), mix = (a, b, n) => hex(rgb(a).map((v, i) => v * (1 - n) + rgb(b)[i] * n));
   const light = c => { const [r, g, b] = rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; }, contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
@@ -135,7 +136,9 @@ const Whole = (() => {
       for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
     }
     // ORION puts gray behind these rows, which start hidden and can't be clicked. A solid background in the color of the panel covers it.
-    for (const l of COVER.split('; ')) { const [w, ...parts] = l.split(' '); for (const n of parts) (win[w] = win[w] || {})[n] = { ...win[w][n], Background: /^Outliner/.test(w) ? c.deep : c.pane }; }
+    for (const l of COVER.split('; ')) { const [w, ...parts] = l.split(' '); for (const n of parts) (win[w] = win[w] || {})[n] = { ...win[w][n], Background: c.pane }; }
+    // These texts don't say that they have no background, and then ORION makes it gray.
+    for (const l of BARE.split('; ')) { const [w, ...parts] = l.split(' '); for (const n of parts) (win[w] = win[w] || {})[n] = { ...win[w][n], BgA: 0 }; }
     // The planet window has a picture at the top. What lies on it gets a dark panel, and the buttons share one, without boxes of their own. The row under the picture is square, so the picture doesn't show at its corners.
     const planet = win.PlanetInspector = win.PlanetInspector || {}, panel = { Background: c.pane + 'E6', Round: Math.round(12 * k) }, put = (n, v) => { planet[n] = { ...planet[n], ...v }; };
     put('planet_nameplate', panel); put('planet_buttons', { ...panel, ChildGap: 4, PadTop: 4, PadRight: 4, PadBottom: 4, PadLeft: 4 }); put('planet_glass', { Round: 0 });
