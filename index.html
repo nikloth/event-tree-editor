@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="34dd7172638b">
+<meta name="app-version" content="df0663da2293">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#14171b;--panel:#1b1f24;--raise:#262b32;--field:#111417;--line:#343b44;--line2:#4d5763;--text:#e9edf1;--muted:#a6b0bb;--on:#223b55;--main:#2c6cb0;
@@ -1291,7 +1291,7 @@ const Whole = (() => {
     ['tx:text', 'body Large Figure FigureText OrderDetailText BodyText ValueText LargeText HeadingText TitleText NameText HeadlineText DisplayText HeroText'],
     ['tx:quiet2', 'quiet'],
     ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'button CellButton'],
-    ['bg:accent.59 tx:white line:none hov:accent.8C prs:accent.A6 r:12', 'primary'],
+    ['bg:main.59 tx:white line:none hov:accent.8C prs:accent.A6 r:12', 'primary'],
     ['bg:red.1A tx:red2 line:none hov:red.4D prs:red.66 r:12', 'danger'],
     ['bg:white.0A tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'option'],
     ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D r:12', 'choice SetupNavSelected ChoiceSelectedAlert'],
@@ -1372,7 +1372,7 @@ const Whole = (() => {
     ['bg:back.D9 line:white.1A edge:0/0/0/1', 'Header'],
     ['bg:white.1A', 'Rule'],
     ['tx:quiet', 'Label LabelStrong LabelMutedStrong ProseMuted BodyMuted LargeMuted'],
-    ['bg:accent tx:on line:none hov:bright prs:dim r:10', 'ButtonPrimary'],
+    ['bg:main.59 tx:white line:none hov:accent.8C prs:accent.A6 r:10', 'ButtonPrimary'],
     ['bg:red.24 tx:red3 hov:red.59 r:10', 'ButtonDanger CommandDanger'],
     ['bg:white.0D tx:text3 r:10', 'Choice'],
     ['bg:accent.47 r:10', 'ChoiceSelected'],
@@ -1391,6 +1391,7 @@ const Whole = (() => {
     gap4: 'CommercePolicyView policy_modes; Espionage espionage_approach_choices; FederationProjects fedproject_tabs fedproject_scales; GalacticMarket market_resources market_sides; InternalCommerceView internal_direction; Logistics logistics_modes; Megastructure mega_districts_row; Mods mods_publish_visibility; PlanetaryGun gun_modes; SteamCreateLobby steam_create_visibility steam_create_capacity; SubjectContracts subjectcontract_tabs subjectcontract_decisions',
   };
   const FIELD = { bg: 'Background', tx: 'Text', line: 'Border', hov: 'Hover', prs: 'Pressed', sel: 'Selected', sline: 'Selected border' }, MENU = ['rail', 'menu', 'menusel', 'menuquit'];
+  const COVER = 'CoalitionMemberRow war_member_row; CoalitionPairRow war_pair_row; DeveloperProfileRow developer_profile_row; DiplomacyDirectiveFact diplomacy_fact_row; DiplomacyPeaceLine peace_line_row; DiplomacyWarRow diplomacy_war_row; FederationProjectHistory fedproject_history_row; FederationProjectMember fedproject_member_row; FleetRefitGroup fleet_refit_group_row; FleetRefitYard fleet_refit_yard_row; GamePlayerRow player_row; InstitutionLine institutions_line_row; InstitutionMember institutions_member_row; MarketBookRow market_level_row; MarketHistoryRow market_history_row; MarketMemberRow market_member_row; Outliner outliner_rail_project; OutlinerSection section_note; OutlinerStationGroup station_group_note; OutlinerUnitGroup section_note; PlanetQueueRow planet_queue_row; PlanetTroopCarrierRow planet_troop_carrier_row; SituationFinding situation_finding; TradeDraftLine bilateral_proposal_line; TradeItem bilateral_item; TradeReviewLine bilateral_review_line; VictoryStanding victory_standing_row; OperationReportRow ops_info_row; SituationListRow situation_row_head';
   const START = { back: '#0A0F16', solid: 97, round: 18, space: true, menu: true }, HEX = /^#[0-9a-f]{6}$/i;
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hex = l => '#' + l.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('').toUpperCase(), mix = (a, b, n) => hex(rgb(a).map((v, i) => v * (1 - n) + rgb(b)[i] * n));
   const light = c => { const [r, g, b] = rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; }, contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
@@ -1399,7 +1400,9 @@ const Whole = (() => {
   /* The accent also writes texts, so there it is made lighter until it can be read. */
   const colors = o => {
     const back = darkEnough(HEX.test(o.back || '') ? o.back : START.back), accent = HEX.test(o.accent || '') ? o.accent.toUpperCase() : '#99C1F1'; let ink = accent; for (let n = .1; n < 1 && contrast(ink, mix(back, accent, .07)) < 4.5; n += .1) ink = mix(accent, '#FFFFFF', n);
-    return { accent, ink, back, white: '#FFFFFF', deep: mix(back, '#000000', .4), pane: mix(back, accent, .07), setup: mix(back, accent, .045), well: mix(back, accent, .03), tip: mix(back, accent, .1), field: mix(back, '#000000', .45), lift: mix(back, accent, .25), bright: mix(accent, '#FFFFFF', .33), dim: mix(accent, '#000000', .15),
+    /* The main button is a third accent over the panel, and its white text has to be readable. */
+    let main = accent; for (let n = .05; n < 1 && contrast('#FFFFFF', mix(mix(back, accent, .07), main, .35)) < 4.5; n += .05) main = mix(accent, '#000000', n);
+    return { accent, main, ink, back, white: '#FFFFFF', deep: mix(back, '#000000', .4), pane: mix(back, accent, .07), setup: mix(back, accent, .045), well: mix(back, accent, .03), tip: mix(back, accent, .1), field: mix(back, '#000000', .45), lift: mix(back, accent, .25), bright: mix(accent, '#FFFFFF', .33), dim: mix(accent, '#000000', .15),
       on: contrast(accent, '#FFFFFF') > contrast(accent, mix(back, '#000000', .2)) ? '#FFFFFF' : mix(back, accent, .04), text: '#F2F6F9', text2: '#E6EDF3', text3: '#C6D3DE', text4: '#D5E0EA', quiet: '#A3B5C4', quiet2: '#B4C2CC', red: '#E6473F', red2: '#FF7A72', red3: '#FF8F88', green: '#8BE0AC' };
   };
   /* Everything the choices lead to: { styles, win }. */
@@ -1413,9 +1416,11 @@ const Whole = (() => {
       const n = Number(/\d+$/.exec(kind)?.[0]), pad = /^pad/.test(kind); if (n && !o.space) continue;
       for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
     }
-    // These two rows touch the edge of the screen, so their ends are square like the bars around them.
+    // ORION puts gray behind these rows, which start hidden and can't be clicked. A solid background in the color of the panel covers it.
+    for (const l of COVER.split('; ')) { const [w, ...parts] = l.split(' '); for (const n of parts) (win[w] = win[w] || {})[n] = { ...win[w][n], Background: /^Outliner/.test(w) ? c.deep : c.pane }; }
     // The headings between the buttons of the menu bar, which are gray on dark in the game.
     for (const [w, n] of [['NavigationBar', 'nav_group_map'], ['NavigationBar', 'nav_group_mgmt'], ['ShortcutStrip', 'nav_group_aux']]) Object.assign(win[w] = win[w] || {}, { [n]: { Background: c.accent + '26', Round: 0 }, [n + '_text']: { TextColor: c.white } });
+    // These two rows touch the edge of the screen, so their ends are square like the bars around them.
     for (const [w, n] of [['ResourceBar', 'topbar_capacity_strip'], ['Outliner', 'outliner_footer']]) (win[w] = win[w] || {})[n] = { ...win[w][n], Round: 0 };
     return { styles, win };
   }
