@@ -152,7 +152,8 @@ const Parts = (() => {
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
   /* The square ORION logo of the main menu: next to the title as in the game, or at an edge of the part right of the buttons. */
-  const LOGO_AT = { topright: 2, right: 5, bottomright: 8, bottom: 7 }, logoOf = d => { const o = plain(d.logo) ? d.logo : {}; return { at: o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size: good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200 }; };
+  // The box it is in, with the title, gets as large as the room right of the buttons less 166 at the top, 72 at the right and 188 at the bottom. The distances make up for that.
+  const LOGO_AT = { topright: [2, 32, -126], right: [5, 32, 11], bottomright: [8, 32, 148], bottom: [7, 0, 148] }, logoOf = d => { const o = plain(d.logo) ? d.logo : {}; return { at: o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size: good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200 }; };
   /* ---- a look from someone else ----
      Colors and numbers go into the drawing of the look, so anything else in their place is taken out. Gives back what was taken out. */
   const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, plain = o => !!o && typeof o === 'object' && !Array.isArray(o), good = Number.isFinite;
@@ -235,7 +236,7 @@ const Parts = (() => {
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
     if (d.nofade) set('MainMenu', 'main_menu_navigation', { GradientMode: 0, GradientA: 0 });
-    if (d.logo) set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : { ...(d.logo.at === 'title' ? {} : { MoveInto: 'main_menu_overview', ...place(LOGO_AT[d.logo.at], 40, 40) }), WidthValue: d.logo.size, HeightValue: d.logo.size });
+    if (d.logo) { const l = LOGO_AT[d.logo.at], size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { FloatAnchor: l[0], OffsetX: l[1], OffsetY: l[2], ...size } : size); if (l) set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
@@ -244,7 +245,10 @@ const Parts = (() => {
     // The order: each one goes after the one above it, from the top down.
     const seen = l => l.filter(k => !(d.hide || []).includes(k) && !all.MainMenu?.[k]?.Remove), order = seen(menuOrder(d));
     if (order.join() !== seen(MENU_ORDER).join()) { const old = all.MainMenu || {}, m = {}; order.forEach((k, i) => { m[k] = { ...(i ? { After: order[i - 1] } : {}), ...old[k] }; if (['Before', 'MoveInto'].some(f => old[k]?.[f])) delete m[k].After; if (!Object.keys(m[k]).length) delete m[k]; }); for (const k of Object.keys(old)) if (!m[k]) m[k] = old[k]; all.MainMenu = m; }
-    const { MainMenu: menu, ...wins } = all;
+    const { MainMenu: menu, ...wins } = all, logo = {};
+    // ORION leaves out a whole file when it does not take one line of it, so the logo has a file of its own.
+    if (d.logo) for (const n of ['Image', 'main_menu_identity']) if (menu?.[n]) { logo[n] = menu[n]; delete menu[n]; }
+    if (Object.keys(logo).length) out.push([`UI/Layout/${pre}_logo.json`, json({ Prefabs: { MainMenu: logo } })]);
     if (menu && Object.keys(menu).length) out.push([`UI/Layout/${pre}_menu.json`, json({ Prefabs: { MainMenu: menu } })]);
     if (Object.keys(wins).length) out.push([`UI/Layout/${pre}_windows.json`, json({ Prefabs: wins })]);
     // ---- panels and pictures

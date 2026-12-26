@@ -329,6 +329,8 @@
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   const testable = () => P.events.length || Parts.of(P, 'tech').length || Parts.of(P, 'crisis').length; // for the rest it would be the same as the real one
+  /* What is at the top of the ZIP: the folder of the mod, or its files, for those who unpack into a folder of its own. */
+  const flat = () => { try { return localStorage.getItem('orion-zip') === 'flat'; } catch { return false; } };
   async function exportDialog() {
     await sketchLoad;
     problems = validate(P);
@@ -341,7 +343,7 @@
       const root = `${P.folder}/${P.manifest.contentPath}/`, partFiles = Parts.files(P, test).map(([n, d]) => ({ name: root + n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d }));
       if (new Set(partFiles.map(f => f.name.toLowerCase())).size < partFiles.length || partFiles.some(f => /(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(f.name) || /\/\//.test(f.name))) return toast('Fix the problems first: two parts would get the same file, or a name cannot be a file name.', true);
       const harm = partFiles.map(f => [f.name.slice(root.length), C.badFile(f.name.slice(root.length), f.data)]).filter(f => f[1]); if (harm.length) return dialogClose('Not exported', ['These files do not belong in a mod for ORION. Remove them first, under Mod details or where you added them.', ...harm.map(([n, why]) => `${n}: ${why}`)]);
-      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles]));
+      download(`${P.folder}${test ? '-TEST' : ''}-${safeName(P.manifest.version)}.zip`, C.zip([...C.modFiles(P, test), ...partFiles].map(f => flat() ? { ...f, name: f.name.slice(P.folder.length + 1) } : f)));
       tour().exported = 1; keepTour(); renderTour();
       if (!test) { P.sent = { ...P.sent, ...Object.fromEntries(P.events.map(e => [e.uid, e.data.id])) }; changed(); render(); } // from here on their ids stay as they are
       await snapshot(test ? 'Test export' : 'Export ' + P.manifest.version, false).catch(() => {});
@@ -359,7 +361,10 @@
         testable() ? h('button', { onclick: () => mk(true) }, 'Export test version') : null),
       !testable() ? null : h('p.hint', null, 'In the test version you see your work sooner.' + (P.events.length ? ' Events start as early as they can in a new campaign. Wait steps and other conditions stay.' : '') + (Parts.of(P, 'tech').length ? ' Technologies are cheap and come first.' : '') + (Parts.of(P, 'crisis').length ? ' An extra event starts your crisis as soon as the game allows it.' : '') + ' Do not publish it.'),
       h('h3', null, 'Put it in the game'),
-      h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. `, h('b', null, 'If your computer made an extra folder around it, move the inner one out.')), h('p', null, 'Open MODS in ORION and enable the mod. ' + (Parts.of(P, 'interface').length ? 'Close the MODS page to see your changes to the interface. ' : '') + (P.events.length || Parts.list(P).some(x => x.kind !== 'interface') ? 'Start a new campaign for the rest. ' : '') + 'If something is wrong, a message stands under the description of the mod.'),
+      h('div.lbl', { id: 'ziptop' }, 'What the ZIP has inside'),
+      h('div.seg', { role: 'group', 'aria-labelledby': 'ziptop', style: 'margin-bottom:8px' }, [['folder', 'The mod folder'], ['flat', 'Only its files']].map(([v, l]) => { const on = flat() === (v === 'flat'); return h('button', { 'data-k': 'zip.' + v, class: on ? 'on' : '', 'aria-pressed': String(on), onclick: () => { try { localStorage.setItem('orion-zip', v); } catch {} d.close(); exportDialog().then(() => $('dialog [data-k="zip.' + v + '"]')?.focus()); } }, l); })),
+      flat() ? h('p', null, `Unpack the ZIP into a folder of its own, so that you get Mods/${P.folder}/orion.mod.json. `, h('b', null, 'Many computers make that folder for you.'))
+        : h('p', null, `Unpack the ZIP in your Mods folder, so that you get Mods/${P.folder}/orion.mod.json. `, h('b', null, 'If your computer made an extra folder around it, move the inner one out, or choose “Only its files” above.')), h('p', null, 'Open MODS in ORION and enable the mod. ' + (Parts.of(P, 'interface').length ? 'Close the MODS page to see your changes to the interface. ' : '') + (P.events.length || Parts.list(P).some(x => x.kind !== 'interface') ? 'Start a new campaign for the rest. ' : '') + 'If something is wrong, a message stands under the description of the mod.'),
       paths.map(([os, p]) => h('div.line', null, h('span', { style: 'width:70px' }, os), h('code.grow', null, p), h('button', { onclick: () => copy(p) }, 'Copy')))),
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }

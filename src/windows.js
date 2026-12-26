@@ -48,8 +48,8 @@
   let winList = null;
   function winGroups() {
     const out = Object.fromEntries([...WIN_GROUPS.map(g => g[0]), WIN_PIECES].map(k => [k, []])), own = Object.keys(P.wins || {}).filter(w => !has(sketches, w));
-    if (!winList && sketchReady) winList = Object.keys(sketches).filter(w => w !== 'MainMenu').map(w => [w, isPiece(w) ? WIN_PIECES : (WIN_GROUPS.find(g => g[1].test(w)) || WIN_GROUPS[1])[0]]).sort((a, b) => humanName(a[0]).localeCompare(humanName(b[0])));
-    (winList || []).forEach(([w, g]) => out[g].push(w)); if (has(P.wins || {}, 'MainMenu')) own.push('MainMenu'); if (own.length) out[WIN_MINE] = [...new Set(own)];
+    if (!winList && sketchReady) winList = Object.keys(sketches).map(w => [w, isPiece(w) ? WIN_PIECES : (WIN_GROUPS.find(g => g[1].test(w)) || WIN_GROUPS[1])[0]]).sort((a, b) => humanName(a[0]).localeCompare(humanName(b[0])));
+    (winList || []).forEach(([w, g]) => out[g].push(w)); if (own.length) out[WIN_MINE] = [...new Set(own)];
     return Object.entries(out).filter(([, l]) => l.length);
   }
   /* What the game puts into its lists, as far as the names tell. */
@@ -96,7 +96,7 @@
   function stepWin(by) { const l = winGroups().flatMap(g => g[1]), i = l.indexOf(lookAt.slice(2)); goWin(l[(i + by + l.length) % l.length]); }
   const dropWin = (d, w, n) => { if (n) { delete d.win[w][n]; if (!Object.keys(d.win[w]).length) delete d.win[w]; } else delete d.win[w]; if (!Object.keys(d.win).length) delete d.win; };
   function winTab(d) {
-    const now = lookAt.startsWith('w:') ? lookAt.slice(2) : null, q = winFind.trim().toLowerCase(), changed = Object.keys(d.win || {}).filter(w => w !== 'MainMenu'), groups = [...(changed.length ? [['Changed in this mod', changed]] : []), ...winGroups()], hits = q ? [...new Set(groups.flatMap(g => g[1]))].filter(w => (humanName(w) + ' ' + w).toLowerCase().includes(q)) : null;
+    const now = lookAt.startsWith('w:') ? lookAt.slice(2) : null, q = winFind.trim().toLowerCase(), changed = Object.keys(d.win || {}), groups = [...(changed.length ? [['Changed in this mod', changed]] : []), ...winGroups()], hits = q ? [...new Set(groups.flatMap(g => g[1]))].filter(w => (humanName(w) + ' ' + w).toLowerCase().includes(q)) : null;
     const row = w => { const n = winChanges(d, w); return h('button.winrow', { 'data-k': 'p.win.' + w, class: w === now ? 'on' : '', 'aria-current': w === now ? 'true' : null, onclick: () => goWin(w) }, h('span.grow', null, humanName(w)), has(P.wins || {}, w) ? h('small', null, 'your file') : null, n ? h('small.n', null, `${n} change${n === 1 ? '' : 's'}`) : null); };
     const mine = now && d.win?.[now];
     return [h('h2.sec', null, 'Windows of the game'), h('p.hint', { style: 'margin:0 0 8px' }, 'Choose a window, then click a part of it to hide, move, resize or color it. To change something everywhere, use Styles or Buttons.'),
