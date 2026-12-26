@@ -167,6 +167,8 @@ const Parts = (() => {
   const alertsOf = d => { const o = plain(d.alerts) ? d.alerts : {}, own = ownBox(o), out = own || { at: has(ALERTS_AT, o.at) && o.at !== 'own' ? o.at : 'game' }; out.w = good(o.w) ? Math.round(Math.min(900, Math.max(240, o.w))) : 480; if (typeof o.bg === 'string' && HEX.test(o.bg)) out.bg = o.bg; return out; };
   const alertsBox = d => { const o = alertsOf(d), y = Whole.heights(d).low + 8, right = Whole.barsOf(d).side === 'right', side = (a, x) => [right ? (a === 6 ? 8 : 6) : a, x, y]; if (o.at === 'own') return [o.corner, o.x, o.y];
     return { panel: () => side(6, 504), corner: () => side(6, 73), lists: () => side(8, 8), game: () => { const p = Whole.places(d).TransmissionHud?.notification_strip; return p ? [p.FloatAnchor, Math.abs(p.OffsetX), Math.abs(p.OffsetY)] : [0, 73, 128]; } }[o.at](); };
+  /* The name of the system stands at the bottom in the middle. Where the alerts reach the middle, also on a smaller screen, it goes above them. They are 82 high. */
+  const nameUp = d => { if (!d.alerts || Whole.barsOf(d).time === 'top') return null; const [a, x, y] = alertsBox(d); return a > 5 && y < 120 && (a === 7 || x + alertsOf(d).w > 550) ? -(y + 82 + 8) : null; };
   const logoBox = o => o.at === 'own' ? [o.corner, o.x, o.y] : LOGO_AT[o.at] || [0, 939, 364 - o.size];
   // In the file it counts from the box it is in, with the title. That gets as large as the room right of the buttons: 440 to 1848, and 203 to 865.
   const logoLine = o => { const [a, x, y] = logoBox(o); return { FloatAnchor: a, OffsetX: [x - 440, x - 184, 72 - x][a % 3], OffsetY: [y - 203, y + 6, 215 - y][Math.floor(a / 3)] }; };
@@ -257,9 +259,7 @@ const Parts = (() => {
     if (d.logo) { const l = d.logo.at !== 'title', size = { WidthValue: d.logo.size, HeightValue: d.logo.size }; set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : l ? { ...logoLine(d.logo), ...size } : size); if (l && d.logo.at !== 'none') set('MainMenu', 'main_menu_identity', { WidthKind: 1, HeightKind: 1 }); }
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
-    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) });
-      // The name of the system stands at the bottom in the middle. Where the alerts reach the middle, also on a smaller screen, it goes above them. They are 82 high.
-      const [a, x, y] = alertsBox(d); if (Whole.barsOf(d).time !== 'top' && a > 5 && y < 120 && (a === 7 || x + o.w > 550)) set('SpeedControls', 'hud_system_banner', { OffsetY: -(y + 82 + 8) }); }
+    if (d.alerts) { const o = alertsOf(d); set('TransmissionHud', 'notification_strip', { ...(o.at === 'game' ? {} : pin(alertsBox(d))), ...(o.w === 480 ? {} : { WidthValue: o.w }), ...(o.bg ? elementLines({ Background: o.bg }, cut) : {}) }); const up = nameUp(d); if (up) set('SpeedControls', 'hud_system_banner', { OffsetY: up }); }
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
     for (const [w, els] of Object.entries(d.win || {})) for (const [n, m] of Object.entries(els)) if (m.Remove) (all[w] = all[w] || {})[n] = { Remove: true }; else set(w, n, elementLines(m, cut));
     (d.hide || []).forEach(n => { (all.MainMenu = all.MainMenu || {})[n] = { Remove: true }; });
@@ -437,6 +437,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { LOGO_AT, logoOf, logoBox, TEXTS, textsOf, ALERTS_AT, alertsOf, alertsBox, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { LOGO_AT, logoOf, logoBox, TEXTS, textsOf, ALERTS_AT, alertsOf, alertsBox, nameUp, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();

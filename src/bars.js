@@ -17,8 +17,9 @@
     const windows = !on ? [] : { small: ['MapLayers', 'FleetInspector', 'SystemOverview'], large: ['FleetManagement'] }[barsOpen] || [];
     // As in the game: a large window covers the lists, and only the time is in front of it.
     const large = barsOpen === 'large' ? windows : [], small = large.length ? [] : windows;
+    const say = lookSys ? { NavigationBar: { hud_map_view: 'SYSTEM VIEW', hud_map_layers: 'SYSTEM: SOL' }, SpeedControls: { hud_system_banner: true, hud_system_label: 'SYSTEM VIEW', hud_system_name: 'SOL', hud_system_owner: 'YOUR SYSTEM' } } : { NavigationBar: { hud_map_view: 'GALAXY MAP', hud_map_layers: 'LAYERS: SECTORS' } }, up = Parts.nameUp(d);
     return [...small, 'NavigationBar', 'ShortcutStrip', 'Outliner', 'ResourceBar', ...large, 'SpeedControls'].map(W => {
-      const e = drawer(d, x, { mine: d.win?.[W] || {}, W })(winOf(W), null, 0, []); if (!e) return null; e.classList.add('gamebar'); e.setAttribute('aria-hidden', 'true'); if (windows.includes(W)) { e.classList.add('example'); return e; }
+      const e = drawer(d, x, { mine: { ...(W === 'SpeedControls' && up ? { hud_system_banner: { OffsetY: up } } : {}), ...d.win?.[W] }, W, say: say[W] })(winOf(W), null, 0, []); if (!e) return null; e.classList.add('gamebar'); e.setAttribute('aria-hidden', 'true'); if (windows.includes(W)) { e.classList.add('example'); return e; }
       return on ? Object.assign(e, dragBar(d, W, e)) : e;
     }).filter(Boolean);
   }
