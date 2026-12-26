@@ -151,6 +151,29 @@ const Parts = (() => {
   const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
+  /* ---- a look from someone else ----
+     Colors and numbers go into the drawing of the look, so anything else in their place is taken out. Gives back what was taken out. */
+  const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, plain = o => !!o && typeof o === 'object' && !Array.isArray(o), good = Number.isFinite;
+  const LOOK_NUMBERS = new Set('round badgeCorner panelCorner Round Line FontSize LetterSpacing WidthValue HeightValue ChildGap PadTop PadRight PadBottom PadLeft height gap lap traceWidth traceLength glowSize glowStrength at x y w h size'.split(' '));
+  function cleanLook(d) {
+    const out = [], drop = (o, k, what) => { out.push(`${k}: “${String(typeof o[k] === 'object' ? JSON.stringify(o[k]) : o[k]).slice(0, 60)}” is not a ${what}`); delete o[k]; };
+    const check = (o, colors) => { for (const k of Object.keys(o)) { const v = o[k]; if (v == null || v === '') continue; if (colors.includes(k)) { if (!HEX.test(v) || typeof v !== 'string') drop(o, k, 'color'); } else if (LOOK_NUMBERS.has(k)) { if (!good(v)) drop(o, k, 'number'); } else if (k === 'EdgeBorder') { if (!Array.isArray(v) || v.length !== 4 || !v.every(good)) drop(o, k, 'list of four numbers'); } } };
+    const objects = (o, k, each) => { if (o[k] === undefined) return; if (!plain(o[k])) return void delete o[k]; for (const n of Object.keys(o[k])) plain(o[k][n]) ? each(o[k][n]) : delete o[k][n]; };
+    const lists = (o, k, each) => { if (o[k] === undefined) return; if (!Array.isArray(o[k])) return void delete o[k]; o[k] = o[k].filter(plain); o[k].forEach(each); };
+    check(d, ['accent', 'menuText']); if (d.fx !== undefined) plain(d.fx) ? check(d.fx, ['traceColor', 'glowColor']) : delete d.fx;
+    objects(d, 'styles', s => check(s, Object.keys(STYLE_COLORS)));
+    objects(d, 'win', w => { for (const n of Object.keys(w)) plain(w[n]) ? check(w[n], ['Background', 'TextColor', 'BorderColor', 'Glow']) : delete w[n]; });
+    lists(d, 'panels', n => { check(n, ['bg', 'line']); lists(n, 'items', t => check(t, ['color', 'bg', 'line'])); });
+    if (d.palette !== undefined) d.palette = Array.isArray(d.palette) ? d.palette.filter(q => Array.isArray(q) && q.every(c => !c || (typeof c === 'string' && HEX.test(c)))) : [];
+    return out;
+  }
+  /* The same for a window that was kept to draw it. */
+  function cleanWindow(o, deep = 0) {
+    for (const k of Object.keys(o)) { const v = o[k];
+      if (k === 'c') { o.c = Array.isArray(v) && deep < 200 ? v.filter(plain) : []; o.c.forEach(x => cleanWindow(x, deep + 1)); }
+      else if (['hb', 'ht', 'hl'].includes(k) ? !(typeof v === 'string' && HEX.test(v)) : ['n', 'x', 'act', 'img', 'role'].includes(k) ? typeof v !== 'string' : Array.isArray(v) ? !v.every(good) : !good(v) && typeof v !== 'boolean') delete o[k]; }
+    return o;
+  }
   const fxNum = fx => { const n = (k, or, min, max) => Number.isFinite(fx[k]) ? Math.min(max, Math.max(min, fx[k])) : or; return { lap: n('lap', 1 / (FX_SPEED[fx.speed] || FX_SPEED['']), 0.5, 60), width: n('traceWidth', 2, 1, 10), length: n('traceLength', 18, 2, 100), size: n('glowSize', 14, 1, 80), strength: n('glowStrength', 80, 5, 100) }; };
   // A wave: each light runs a little faster than the one above it, so they spread. BorderTraceOffset does not move the light along the border (seen in ORION 0.3.2).
   const fxSpeed = (d, n) => { const l = menuOrder(d).filter(b => fxButtons(d.fx || {}, 'trace').includes(b) && !d.hide?.includes(b)); return Math.round(1000 * (1 + (d.fx?.wave ? 0.04 * Math.max(0, l.indexOf(n)) : 0)) / fxNum(d.fx || {}).lap) / 1000; };
@@ -376,6 +399,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { HEX, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();

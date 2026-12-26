@@ -395,7 +395,7 @@
       }
     } catch (e) { return toast('Could not read the file: ' + e.message, true); }
     if (bad.length) dialogClose('Some files could not be read', bad);
-    if (blocked.length) dialogClose('Left out to keep you safe', ['These files do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
+    if (blocked.length) dialogClose('Left out to keep you safe', ['These do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
     if (proj) {
       const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
       if (have?.binned) { await putSnap(have, 'Before opening a file', false); proj.rev = have.rev; proj.sent = { ...proj.sent, ...have.sent }; await openProject(proj, true); return changed(); }
@@ -444,7 +444,8 @@
     if (p.extra) p.extra = Object.fromEntries(Object.entries(p.extra).filter(([n, b]) => { const d = typeof b === 'string' && raw(b), why = d ? C.badFile(n, d) : 'cannot be read'; if (why) out.push(`${n}: ${why}`); return !why; }));
     // Names that JavaScript uses itself would break the page.
     const own = o => { for (const k of Object.keys(o)) if (k in Object.prototype) delete o[k]; };
-    if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; }
+    if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; out.push(...Parts.cleanLook(x.data)); }
+    for (const k of Object.keys(p.wins || {})) isObj(p.wins[k]) ? Parts.cleanWindow(p.wins[k]) : delete p.wins[k];
     if (p.preview && !/^data:image\/png;base64,iVBOR/.test(p.preview)) p.preview = null;
     return out;
   }

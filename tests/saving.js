@@ -30,6 +30,25 @@ const shots = process.argv[2], DAY = 864e5;
       await p.getByText('Left out to keep you safe').waitFor(); await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await p.locator('#lookscreen').waitFor(); for (const q of ['win', 'map', 'menu']) { await p.locator(`[data-k="look.${q}"]`).click(); await p.waitForTimeout(150); }
       assert.equal(await p.evaluate(() => window.PWN), undefined); assert.deepEqual(out, []); await ctx.close(); other.close();
     }),
+    ok('only real colors and numbers of a mod get into the drawing', async (p, t) => {
+      const r = await p.evaluate(() => {
+        const bad = 'red;background:url(http://x.test/a.png)', d = { accent: bad, menuText: '#FFFFFF', round: '4px;color:red', fx: { traceColor: bad, glowColor: '#11223344', lap: 4, trace: 'one' }, palette: [['#112233', bad], ['#112233', '#445566']], styles: { menu: { Background: bad, Text: '#FFFFFF', 'Selected border': bad, EdgeBorder: [0, bad, 0, 0], FontSize: bad, Round: 12, Font: 'Inter-Regular' }, button: 5 }, win: { MainMenu: { button_load: { Background: bad, Text: 'red;url(', Line: bad, HeightValue: 40 } }, X: 3 }, panels: [{ screen: 'MainMenu', at: 4, x: bad, y: 5, bg: bad, items: [{ id: 'a', t: 'text', text: 'url(x)', color: bad, size: 20 }, 7] }] }, out = Parts.cleanLook(d);
+        return { d, n: out.length, w: Parts.cleanWindow({ n: 'a', hb: bad, ht: '#112233', url: bad, w: [3, bad], h: [3, 20], c: [{ hl: bad, x: 'Hi' }, 4] }) };
+      });
+      assert.deepEqual(r.d, { menuText: '#FFFFFF', fx: { glowColor: '#11223344', lap: 4, trace: 'one' }, palette: [['#112233', '#445566']], styles: { menu: { Text: '#FFFFFF', Round: 12, Font: 'Inter-Regular' } }, win: { MainMenu: { button_load: { Text: 'red;url(', HeightValue: 40 } } }, panels: [{ screen: 'MainMenu', at: 4, y: 5, items: [{ id: 'a', t: 'text', text: 'url(x)', size: 20 }] }] });
+      assert.equal(r.n, 12); assert.deepEqual(r.w, { n: 'a', ht: '#112233', h: [3, 20], c: [{ x: 'Hi' }] });
+      // The looks that come with the tool lose nothing.
+      assert.deepEqual(await p.evaluate(() => Object.values(Parts.LOOKS || {}).flatMap(l => Parts.cleanLook(structuredClone(l.data || l[1] || l)))), []);
+    }),
+    ok('hidden code in pictures is found, plain pictures are not', async p => {
+      const r = await p.evaluate(() => [['<svg><script>1</script></svg>', '<svg><svg:script/></svg>', '<svg/onload=x>', '<svg a="1"onload=x>', '<a href="javascript&colon;x">', '<a href="java&#115;cript:x">', '<a href="java\nscript&#x3a;x">', '&#60;script>', '<\0s\0c\0r\0i\0p\0t\0>'], ['<svg xmlns="http://www.w3.org/2000/svg" version="1.0"><title>On = off</title><path d="M0 0"/></svg>', '<svg><text>Description: a&amp;b</text><style>.on{fill:red}</style></svg>']].map(l => l.map(Core.activeSvg)));
+      assert.deepEqual(r, [Array(9).fill(true), [false, false]]);
+    }),
+    ok('a file made to be slow to read does not freeze the page', async p => {
+      const r = await p.evaluate(() => { const t = performance.now(), no = s => { try { Core.parseLoose(s); return 0; } catch { return 1; } }; const n = no('"' + '\\"'.repeat(5e5)) + no(','.repeat(1e6)) + no('[1' + (',' + ' '.repeat(99)).repeat(1e4)); return [n, performance.now() - t]; });
+      assert.equal(r[0], 3); assert.ok(r[1] < 4000, `${r[1]} ms`);
+      assert.deepEqual(await p.evaluate(() => Core.parseLoose('{"a":[1, // one\n 2 , ], "b":"],}", "c":{"d":[],},\n}')), { a: [1, 2], b: '],}', c: { d: [] } });
+    }),
     ok('programs, bad names and pictures with code never get into a mod', async (p, t) => {
       const B = Buffer.from, exe = B([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]), svg = x => B(`<svg xmlns="http://www.w3.org/2000/svg">${x}</svg>`), man = { id: 'com.a.b', name: 'Gift', author: 'A', description: 'd', version: '1.0.0', gameVersion: '>=0.3.0 <0.4.0', modApiVersion: '^1.0.0', contentPath: 'content', dependencies: [] };
       const open = async (name, buffer, n = 'Import') => { const [c] = await Promise.all([p.waitForEvent('filechooser'), (async () => { await t.btn(n).click(); const q = p.locator('dialog button', { hasText: /ZIP|file/i }).first(); await p.waitForTimeout(80); if (await q.count()) await q.click(); })()]); await c.setFiles({ name, mimeType: 'application/octet-stream', buffer }); };

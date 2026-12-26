@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="4aa20ad53b3d">
+<meta name="app-version" content="2d5c00d97614">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -448,20 +448,23 @@ const Core = (() => {
   /* ---- JSON with // comments and trailing commas, as the game accepts ---- */
   function parseLoose(src) {
     src = src.replace(/^\ufeff/, '');
-    let out = '', i = 0;
+    // One pass, so that a file made to be slow cannot freeze the page. comma: where a comma stands that may turn out to be the last one of its list.
+    const out = []; let i = 0, comma = -1;
     while (i < src.length) {
       const c = src[i];
       if (c === '"') {
         let j = i + 1;
         while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
-        out += src.slice(i, j + 1); i = j + 1;
+        out.push(src.slice(i, j + 1)); i = j + 1; comma = -1;
       } else if (c === '/' && src[i + 1] === '/') {
-        while (i < src.length && src[i] !== '\n') { out += ' '; i++; }
-      } else { out += c; i++; }
+        while (i < src.length && src[i] !== '\n') { out.push(' '); i++; }
+      } else {
+        if (c === ',') comma = out.length;
+        else if (!/\s/.test(c)) { if ((c === '}' || c === ']') && comma >= 0) out[comma] = ' '; comma = -1; }
+        out.push(c); i++;
+      }
     }
-    // Trailing commas: second pass that again skips strings.
-    out = out.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g, m => m[0] === '"' ? m : ' ');
-    return JSON.parse(out);
+    return JSON.parse(out.join(''));
   }
 
   /* Throws when the structure is too broken for the editor to show. */
@@ -960,7 +963,12 @@ const Core = (() => {
      A mod for ORION is data: text, pictures, sounds, fonts and models. Anything else, such as a program, is never kept or passed on. */
   const DATA_FILE = /\.(json|jsonc|clay\w*|png|jpe?g|webp|gif|bmp|tga|dds|ktx2?|hdr|exr|svg|glb|gltf|bin|obj|mtl|fbx|ttf|otf|wav|ogg|mp3|flac|txt|md|csv|xml|ya?ml)$/i;
   const goodPath = n => typeof n === 'string' && n.length > 0 && n.length < 240 && !/[\\:*?"<>|\u0000-\u001f]/.test(n) && n.split('/').every(s => s && !/^\.|[. ]$/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s));
-  const activeSvg = t => /<\s*(script|iframe)\b|\son\w+\s*=|javascript:/i.test(t);
+  const letter = n => n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+  /* Reads the text the way a browser does, so that code written with &#…; or split over lines is found too. */
+  const activeSvg = t => {
+    t = t.replace(/\0/g, '').replace(/&#x([0-9a-f]{1,8});?/gi, (_, n) => letter(parseInt(n, 16))).replace(/&#(\d{1,8});?/g, (_, n) => letter(+n)).replace(/&colon;/gi, ':').replace(/&(tab|newline);/gi, '');
+    return /<\s*([\w-]+:)?(script|iframe|handler|listener)\b|[\s"'\/]on[a-z]+\s*=/i.test(t) || /(java|vb)script:/i.test(t.replace(/[\s\u0000-\u001f]/g, ''));
+  };
   /* Says why a file must not go into a mod, or gives back an empty text. */
   function badFile(name, d) {
     if (!goodPath(name)) return 'its name is not safe to use';
@@ -1393,6 +1401,29 @@ const Parts = (() => {
   const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
+  /* ---- a look from someone else ----
+     Colors and numbers go into the drawing of the look, so anything else in their place is taken out. Gives back what was taken out. */
+  const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, plain = o => !!o && typeof o === 'object' && !Array.isArray(o), good = Number.isFinite;
+  const LOOK_NUMBERS = new Set('round badgeCorner panelCorner Round Line FontSize LetterSpacing WidthValue HeightValue ChildGap PadTop PadRight PadBottom PadLeft height gap lap traceWidth traceLength glowSize glowStrength at x y w h size'.split(' '));
+  function cleanLook(d) {
+    const out = [], drop = (o, k, what) => { out.push(`${k}: “${String(typeof o[k] === 'object' ? JSON.stringify(o[k]) : o[k]).slice(0, 60)}” is not a ${what}`); delete o[k]; };
+    const check = (o, colors) => { for (const k of Object.keys(o)) { const v = o[k]; if (v == null || v === '') continue; if (colors.includes(k)) { if (!HEX.test(v) || typeof v !== 'string') drop(o, k, 'color'); } else if (LOOK_NUMBERS.has(k)) { if (!good(v)) drop(o, k, 'number'); } else if (k === 'EdgeBorder') { if (!Array.isArray(v) || v.length !== 4 || !v.every(good)) drop(o, k, 'list of four numbers'); } } };
+    const objects = (o, k, each) => { if (o[k] === undefined) return; if (!plain(o[k])) return void delete o[k]; for (const n of Object.keys(o[k])) plain(o[k][n]) ? each(o[k][n]) : delete o[k][n]; };
+    const lists = (o, k, each) => { if (o[k] === undefined) return; if (!Array.isArray(o[k])) return void delete o[k]; o[k] = o[k].filter(plain); o[k].forEach(each); };
+    check(d, ['accent', 'menuText']); if (d.fx !== undefined) plain(d.fx) ? check(d.fx, ['traceColor', 'glowColor']) : delete d.fx;
+    objects(d, 'styles', s => check(s, Object.keys(STYLE_COLORS)));
+    objects(d, 'win', w => { for (const n of Object.keys(w)) plain(w[n]) ? check(w[n], ['Background', 'TextColor', 'BorderColor', 'Glow']) : delete w[n]; });
+    lists(d, 'panels', n => { check(n, ['bg', 'line']); lists(n, 'items', t => check(t, ['color', 'bg', 'line'])); });
+    if (d.palette !== undefined) d.palette = Array.isArray(d.palette) ? d.palette.filter(q => Array.isArray(q) && q.every(c => !c || (typeof c === 'string' && HEX.test(c)))) : [];
+    return out;
+  }
+  /* The same for a window that was kept to draw it. */
+  function cleanWindow(o, deep = 0) {
+    for (const k of Object.keys(o)) { const v = o[k];
+      if (k === 'c') { o.c = Array.isArray(v) && deep < 200 ? v.filter(plain) : []; o.c.forEach(x => cleanWindow(x, deep + 1)); }
+      else if (['hb', 'ht', 'hl'].includes(k) ? !(typeof v === 'string' && HEX.test(v)) : ['n', 'x', 'act', 'img', 'role'].includes(k) ? typeof v !== 'string' : Array.isArray(v) ? !v.every(good) : !good(v) && typeof v !== 'boolean') delete o[k]; }
+    return o;
+  }
   const fxNum = fx => { const n = (k, or, min, max) => Number.isFinite(fx[k]) ? Math.min(max, Math.max(min, fx[k])) : or; return { lap: n('lap', 1 / (FX_SPEED[fx.speed] || FX_SPEED['']), 0.5, 60), width: n('traceWidth', 2, 1, 10), length: n('traceLength', 18, 2, 100), size: n('glowSize', 14, 1, 80), strength: n('glowStrength', 80, 5, 100) }; };
   // A wave: each light runs a little faster than the one above it, so they spread. BorderTraceOffset does not move the light along the border (seen in ORION 0.3.2).
   const fxSpeed = (d, n) => { const l = menuOrder(d).filter(b => fxButtons(d.fx || {}, 'trace').includes(b) && !d.hide?.includes(b)); return Math.round(1000 * (1 + (d.fx?.wave ? 0.04 * Math.max(0, l.indexOf(n)) : 0)) / fxNum(d.fx || {}).lap) / 1000; };
@@ -1618,7 +1649,7 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { HEX, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();
 </script>
@@ -2411,7 +2442,7 @@ const Blueprints = (() => {
       }
     } catch (e) { return toast('Could not read the file: ' + e.message, true); }
     if (bad.length) dialogClose('Some files could not be read', bad);
-    if (blocked.length) dialogClose('Left out to keep you safe', ['These files do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
+    if (blocked.length) dialogClose('Left out to keep you safe', ['These do not belong in a mod for ORION, so they are not in it now. If one of them is a program, or you do not trust whoever made the mod, do not use it.', ...blocked.slice(0, 20), ...(blocked.length > 20 ? [`And ${blocked.length - 20} more.`] : [])]);
     if (proj) {
       const have = db && await tx('projects', 'readonly', o => o.get(proj.id));
       if (have?.binned) { await putSnap(have, 'Before opening a file', false); proj.rev = have.rev; proj.sent = { ...proj.sent, ...have.sent }; await openProject(proj, true); return changed(); }
@@ -2460,7 +2491,8 @@ const Blueprints = (() => {
     if (p.extra) p.extra = Object.fromEntries(Object.entries(p.extra).filter(([n, b]) => { const d = typeof b === 'string' && raw(b), why = d ? C.badFile(n, d) : 'cannot be read'; if (why) out.push(`${n}: ${why}`); return !why; }));
     // Names that JavaScript uses itself would break the page.
     const own = o => { for (const k of Object.keys(o)) if (k in Object.prototype) delete o[k]; };
-    if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; }
+    if (p.wins) own(p.wins); for (const x of p.parts || []) if (x.kind === 'interface') { if (isObj(x.data.win)) { own(x.data.win); for (const k of Object.keys(x.data.win)) isObj(x.data.win[k]) ? own(x.data.win[k]) : delete x.data.win[k]; } else delete x.data.win; if (isObj(x.data.styles)) own(x.data.styles); else delete x.data.styles; out.push(...Parts.cleanLook(x.data)); }
+    for (const k of Object.keys(p.wins || {})) isObj(p.wins[k]) ? Parts.cleanWindow(p.wins[k]) : delete p.wins[k];
     if (p.preview && !/^data:image\/png;base64,iVBOR/.test(p.preview)) p.preview = null;
     return out;
   }
@@ -2802,7 +2834,7 @@ const Blueprints = (() => {
   }
   const unit = u => h('span', null, u), check = (label, on, fn, k) => h('label.row.nw', { style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: !!on, 'data-k': k, onchange: e => edit(() => fn(e.target.checked)) }), h('span', null, label));
   const more = (title, open, ...x) => h('details.more', { open: open ? '' : null }, h('summary', null, title), x);
-  const colorDot = c => h('span.dot', { style: `background:${({ 'hot pink': 'hotpink', 'deep blue': '#1a3fb0', 'deep purple': '#4b1a86', 'neon blue': '#2f6bff', 'near-black': '#1b1b1f', rose: '#e0607e', forest: '#1f6b35', sand: '#d6be8a', ice: '#bfe9f5', cobalt: '#0047ab', mint: '#98e6c0', ochre: '#cc7722', vermilion: '#e34234', 'sea blue': '#1f7a9c', blush: '#e8a0a8', moss: '#6b7f3a', wine: '#722f37', copper: '#b87333', periwinkle: '#a3a8f0', lemon: '#f5e94a', slate: '#64748b', emerald: '#2fae6e', amber: '#ffbf00' })[c] || String(c).replace(/ /g, '')}` });
+  const colorDot = c => h('span.dot', { style: `background:${({ 'hot pink': 'hotpink', 'deep blue': '#1a3fb0', 'deep purple': '#4b1a86', 'neon blue': '#2f6bff', 'near-black': '#1b1b1f', rose: '#e0607e', forest: '#1f6b35', sand: '#d6be8a', ice: '#bfe9f5', cobalt: '#0047ab', mint: '#98e6c0', ochre: '#cc7722', vermilion: '#e34234', 'sea blue': '#1f7a9c', blush: '#e8a0a8', moss: '#6b7f3a', wine: '#722f37', copper: '#b87333', periwinkle: '#a3a8f0', lemon: '#f5e94a', slate: '#64748b', emerald: '#2fae6e', amber: '#ffbf00' })[c] || (/^#?[\w ]+$/.test(c) ? String(c).replace(/ /g, '') : 'none')}` });
   /* Lines with a choice and a number, such as bonuses. rows: [name, number]; put saves them. */
   function pairs(rows, table, put, k, what, { start = 100, sign } = {}) {
     const save = () => put(rows), left = Object.keys(table).filter(x => !rows.some(r => r[0] === x));
@@ -3270,7 +3302,7 @@ const Blueprints = (() => {
   function slim(o) {
     const c = (r, g, b, a) => { const v = [r, g, b].map(x => Math.round(255 * Math.min(1, Math.max(0, Number(o[x]) || 0)))); return Number(o[a]) > 0 ? [...v, Math.round(o[a] * 100) / 100] : null; }, n = k => Number(o[k]) || 0, x = {};
     const set = (k, v) => { if (v != null && v !== '' && v !== 0 && v !== false) x[k] = v; };
-    set('n', String(o.Name || '')); set('act', o.ActionId); set('img', n('Type') === 4 && o.ImagePath); for (const [a, b] of [['hb', 'Background'], ['ht', 'TextColor'], ['hl', 'BorderColor']]) set(a, typeof o[b] === 'string' && o[b]); set('reg', /Regular/.test(o.FontPath || '')); set('cs', n('CornerStyle')); set('t', n('Type')); set('x', typeof o.Text === 'string' && [1, 2, 7].includes(n('Type')) ? o.Text.slice(0, 200) : ''); set('role', o.StyleRole); set('v', o.Visible === false || !('Visible' in o) ? 0 : 1); set('dir', n('Direction')); set('w', [n('WidthKind'), n('WidthValue')]); set('h', [n('HeightKind'), n('HeightValue')]);
+    set('n', String(o.Name || '')); set('act', o.ActionId); set('img', n('Type') === 4 && o.ImagePath); for (const [a, b] of [['hb', 'Background'], ['ht', 'TextColor'], ['hl', 'BorderColor']]) set(a, typeof o[b] === 'string' && Parts.HEX.test(o[b]) && o[b]); set('reg', /Regular/.test(o.FontPath || '')); set('cs', n('CornerStyle')); set('t', n('Type')); set('x', typeof o.Text === 'string' && [1, 2, 7].includes(n('Type')) ? o.Text.slice(0, 200) : ''); set('role', o.StyleRole); set('v', o.Visible === false || !('Visible' in o) ? 0 : 1); set('dir', n('Direction')); set('w', [n('WidthKind'), n('WidthValue')]); set('h', [n('HeightKind'), n('HeightValue')]);
     set('p', ['PadTop', 'PadRight', 'PadBottom', 'PadLeft'].map(k => Math.max(0, n(k)))); set('g', Math.max(0, n('ChildGap'))); set('ax', n('AlignX')); set('ay', n('AlignY')); if (o.Floating) set('f', [Math.max(0, n('FloatAnchor')), n('OffsetX'), n('OffsetY')]); set('fs', n('FontSize'));
     const own = c('R', 'G', 'B', 'A'), other = c('BgR', 'BgG', 'BgB', 'BgA'); if (n('Type') === 1) { set('fg', own); set('bg', other); } else { if (n('Type') !== 4) set('bg', own); set('fg', other); } set('bc', c('BorderR', 'BorderG', 'BorderB', 'BorderA')); set('b', ['BorderTop', 'BorderRight', 'BorderBottom', 'BorderLeft'].map(n)); const rd = ['TL', 'TR', 'BR', 'BL'].map(k => n('Radius' + k)); if (rd.some(Boolean)) x.rd = rd;
     if (Array.isArray(o.Children) && o.Children.length) x.c = o.Children.filter(isObj).map(slim); return x;

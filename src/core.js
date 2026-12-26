@@ -148,20 +148,23 @@ const Core = (() => {
   /* ---- JSON with // comments and trailing commas, as the game accepts ---- */
   function parseLoose(src) {
     src = src.replace(/^\ufeff/, '');
-    let out = '', i = 0;
+    // One pass, so that a file made to be slow cannot freeze the page. comma: where a comma stands that may turn out to be the last one of its list.
+    const out = []; let i = 0, comma = -1;
     while (i < src.length) {
       const c = src[i];
       if (c === '"') {
         let j = i + 1;
         while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
-        out += src.slice(i, j + 1); i = j + 1;
+        out.push(src.slice(i, j + 1)); i = j + 1; comma = -1;
       } else if (c === '/' && src[i + 1] === '/') {
-        while (i < src.length && src[i] !== '\n') { out += ' '; i++; }
-      } else { out += c; i++; }
+        while (i < src.length && src[i] !== '\n') { out.push(' '); i++; }
+      } else {
+        if (c === ',') comma = out.length;
+        else if (!/\s/.test(c)) { if ((c === '}' || c === ']') && comma >= 0) out[comma] = ' '; comma = -1; }
+        out.push(c); i++;
+      }
     }
-    // Trailing commas: second pass that again skips strings.
-    out = out.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g, m => m[0] === '"' ? m : ' ');
-    return JSON.parse(out);
+    return JSON.parse(out.join(''));
   }
 
   /* Throws when the structure is too broken for the editor to show. */
@@ -660,7 +663,12 @@ const Core = (() => {
      A mod for ORION is data: text, pictures, sounds, fonts and models. Anything else, such as a program, is never kept or passed on. */
   const DATA_FILE = /\.(json|jsonc|clay\w*|png|jpe?g|webp|gif|bmp|tga|dds|ktx2?|hdr|exr|svg|glb|gltf|bin|obj|mtl|fbx|ttf|otf|wav|ogg|mp3|flac|txt|md|csv|xml|ya?ml)$/i;
   const goodPath = n => typeof n === 'string' && n.length > 0 && n.length < 240 && !/[\\:*?"<>|\u0000-\u001f]/.test(n) && n.split('/').every(s => s && !/^\.|[. ]$/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s));
-  const activeSvg = t => /<\s*(script|iframe)\b|\son\w+\s*=|javascript:/i.test(t);
+  const letter = n => n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+  /* Reads the text the way a browser does, so that code written with &#…; or split over lines is found too. */
+  const activeSvg = t => {
+    t = t.replace(/\0/g, '').replace(/&#x([0-9a-f]{1,8});?/gi, (_, n) => letter(parseInt(n, 16))).replace(/&#(\d{1,8});?/g, (_, n) => letter(+n)).replace(/&colon;/gi, ':').replace(/&(tab|newline);/gi, '');
+    return /<\s*([\w-]+:)?(script|iframe|handler|listener)\b|[\s"'\/]on[a-z]+\s*=/i.test(t) || /(java|vb)script:/i.test(t.replace(/[\s\u0000-\u001f]/g, ''));
+  };
   /* Says why a file must not go into a mod, or gives back an empty text. */
   function badFile(name, d) {
     if (!goodPath(name)) return 'its name is not safe to use';
