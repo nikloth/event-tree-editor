@@ -151,6 +151,8 @@ const Parts = (() => {
   const MENU_BUTTONS = words('button_continue, button_new_game, button_load, button_multiplayer, button_mods, button_settings, button_game_guide, button_about, button_quit');
   /* The buttons with an effect: every one, only Continue, or the chosen ones. */
   // Every number of the light and the glow, inside the limits the tool offers.
+  /* The square ORION logo of the main menu: next to the title as in the game, or at an edge of the part right of the buttons. */
+  const LOGO_AT = { topright: 2, right: 5, bottomright: 8, bottom: 7 }, logoOf = d => { const o = plain(d.logo) ? d.logo : {}; return { at: o.at === 'none' || has(LOGO_AT, o.at) ? o.at : 'title', size: good(o.size) ? Math.min(320, Math.max(60, o.size)) : 200 }; };
   /* ---- a look from someone else ----
      Colors and numbers go into the drawing of the look, so anything else in their place is taken out. Gives back what was taken out. */
   const HEX = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, plain = o => !!o && typeof o === 'object' && !Array.isArray(o), good = Number.isFinite;
@@ -161,7 +163,7 @@ const Parts = (() => {
     const objects = (o, k, each) => { if (o[k] === undefined) return; if (!plain(o[k])) return void delete o[k]; for (const n of Object.keys(o[k])) plain(o[k][n]) ? each(o[k][n]) : delete o[k][n]; };
     const lists = (o, k, each) => { if (o[k] === undefined) return; if (!Array.isArray(o[k])) return void delete o[k]; o[k] = o[k].filter(plain); o[k].forEach(each); };
     check(d, ['accent', 'menuText']); if (d.fx !== undefined) plain(d.fx) ? check(d.fx, ['traceColor', 'glowColor']) : delete d.fx;
-    if (d.whole !== undefined) { const o = d.whole; if (plain(o)) { check(o, ['back', 'accent']); if (!good(o.solid)) delete o.solid; for (const k of ['space', 'menu']) o[k] = !!o[k]; } else delete d.whole; } if (d.bars !== undefined) d.bars = plain(d.bars) ? Whole.barsOf(d) : {};
+    if (d.whole !== undefined) { const o = d.whole; if (plain(o)) { check(o, ['back', 'accent']); if (!good(o.solid)) delete o.solid; for (const k of ['space', 'menu']) o[k] = !!o[k]; } else delete d.whole; } if (d.logo !== undefined) d.logo = logoOf(d); if (d.bars !== undefined) d.bars = plain(d.bars) ? Whole.barsOf(d) : {};
     objects(d, 'styles', s => check(s, Object.keys(STYLE_COLORS)));
     objects(d, 'win', w => { for (const n of Object.keys(w)) plain(w[n]) ? check(w[n], ['Background', 'TextColor', 'BorderColor', 'Glow']) : delete w[n]; });
     lists(d, 'panels', n => { check(n, ['bg', 'line']); lists(n, 'items', t => check(t, ['color', 'bg', 'line'])); });
@@ -233,6 +235,7 @@ const Parts = (() => {
     if (fx.height) MENU_BUTTONS.forEach(n => set('MainMenu', n, { HeightKind: 3, HeightValue: fx.height })); if (fx.gap != null) set('MainMenu', 'main_menu_navigation', { ChildGap: fx.gap });
     if (d.bare) MENU_BOXES.forEach(n => set('MainMenu', n, { Remove: true }));
     if (d.nofade) set('MainMenu', 'main_menu_navigation', { GradientMode: 0, GradientA: 0 });
+    if (d.logo) set('MainMenu', 'Image', d.logo.at === 'none' ? { Remove: true } : { ...(d.logo.at === 'title' ? {} : { MoveInto: 'main_menu_overview', ...place(LOGO_AT[d.logo.at], 40, 40) }), WidthValue: d.logo.size, HeightValue: d.logo.size });
     if (d.badge) set('MainMenu', 'window_main_menu', { Add: [{ Name: pre + '_badge', Type: 1, Text: d.badge, StyleRole: camel + 'Badge', ...place(d.badgeCorner, 40, 60) }] });
     for (const [w, els] of Object.entries(Whole.places(d))) for (const [n, o] of Object.entries(els)) set(w, n, o);
     if (Whole.barsOf(d).side === 'right' && !p.pics?.[picKey(me, 'art-UI/Art/Outliner/chevron-right.png')]) { const path = `UI/Art/${pre}/arrow_left.png`; set('OutlinerToggle', 'panel_toggle_icon', { ImagePath: path }); out.push([path, bytes(Whole.ARROW)]); }
@@ -406,6 +409,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { LOGO_AT, logoOf, HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();

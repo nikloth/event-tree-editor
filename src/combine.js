@@ -7,7 +7,7 @@
     return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
   }
   /* An interface is compared in pieces, so one can work on the menu while another does the windows. */
-  const LOOK_GROUPS = { look: 'Look and colors', styles: 'Styles and buttons', menu: 'Main menu', panels: 'Panels', map: 'Map and icons' }, GROUP_OF = { styles: 'styles', first: 'menu', order: 'menu', hide: 'menu', badge: 'menu', badgeCorner: 'menu', bare: 'menu', nofade: 'menu', fx: 'menu', panels: 'panels', panel: 'map', panelCorner: 'map' };
+  const LOOK_GROUPS = { look: 'Look and colors', styles: 'Styles and buttons', menu: 'Main menu', panels: 'Panels', map: 'Map and icons' }, GROUP_OF = { styles: 'styles', first: 'menu', order: 'menu', hide: 'menu', badge: 'menu', badgeCorner: 'menu', bare: 'menu', nofade: 'menu', logo: 'menu', fx: 'menu', panels: 'panels', panel: 'map', panelCorner: 'map' };
   const bare0 = v => v == null || v === '' || v === false || (typeof v === 'object' && !Object.keys(v).length), picGroup = slot => slot.startsWith('box-') ? 'panels' : slot.startsWith('map-') ? 'map' : 'look';
   const picsOf = (p, uid) => Object.entries(p.pics || {}).filter(([k]) => k.startsWith(uid + ':')).map(([k, v]) => [k.slice(uid.length + 1), v]).sort((a, b) => a[0] < b[0] ? -1 : 1);
   function lookPieces(p, x) {
