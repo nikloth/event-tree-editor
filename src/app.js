@@ -63,7 +63,7 @@
     const now = Date.now();
     if (!(key && key === lastKey && now - lastAt < 1500)) { undo.push(freeze()); if (undo.length > 200) undo.shift(); }
     lastKey = key; lastAt = now; redo = [];
-    fn(); changed(); light ? renderLight() : render();
+    fn(); changed(); lookChanged(); light ? renderLight() : render();
   }
   function changed() {
     $('#toast button')?.remove(); // it would undo this change, not the one it was made for

@@ -20,6 +20,8 @@
     const all = String(n || o.role || 'text').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[_\s]+/).filter(s => s && !/^\d+$/.test(s)); if (/_code$/.test(n) && all.length > 1 && o.x === 2) return all[all.length - 2].slice(0, 3).toUpperCase();
     let l = all.filter((s, i) => !(i === 0 && all.length > 1 && common.has(s))).filter(s => !/^(btn|button|label|text|title|caption|name|value|strip|heading|code)$/.test(s) && !own.some(q => q.startsWith(s) || s.startsWith(q)));
     if (!l.length) l = [all.findLast(s => !own.includes(s)) || own[0]];
+    // What only says where the text is, as in “columns price”, is no part of the word.
+    const col = all.findIndex(s => /^(columns?|group)$/.test(s)); if (col >= 0 && col < all.length - 1) l = all.slice(col + 1).filter((s, i) => !i || s !== 'text'); else if (l.length > 1) l = l.filter((s, i) => i === l.length - 1 || !/^(columns|header|group|treaty|portrait|assessment)$/.test(s)); if (l.length === 1 && l[0] === 'no') l = ['no.'];
     const last = l[l.length - 1]; return up(l.slice(-2).join(' ') + (digit && /^(tab|field|order|card|slot|side|resource|option|step|stage)$/.test(last) ? ' ' + (Number(digit[1]) + 1) : ''));
   }
   const sayWords = (root, w) => {
@@ -60,7 +62,7 @@
     [/^logistics_roster/, 'LogisticsFreighterRow'], [/^mega_sys/, 'MegastructureSystemRow'], [/^mega_sec/, 'MegastructureSectionRow'], [/^mods_rows/, 'ModCatalogRow'], [/^setup_slot_rows/, 'SetupSlotRow'], [/^setup_empire_rows/, 'SetupEmpireRow'], [/^setup_name_rows/, 'SetupNameRow'], [/^setup_emblem_rows/, 'SetupEmblemRow'], [/^setup_facts_/, 'SetupFact'], [/^ops_roster/, 'OperationRosterRow'], [/^ops_rows_/, 'OperationReportRow'],
     [/^outliner_(planet|unit|station)_host/, 'OutlinerSection'], [/virtual_rows$/, 'OutlinerRow'], [/^colony_terraform/, 'PlanetTerraformOption'], [/^planet_district/, 'PlanetDistrictCard'], [/^planet_queue/, 'PlanetQueueRow'], [/^colony_options/, 'PlanetBuildingOption'], [/^colony_carriers/, 'PlanetTroopCarrierRow'], [/^gun_targets/, 'PlanetaryGunTargetRow'], [/^research_cards_/, 'ResearchCard'], [/^research_known_/, 'ResearchKnownRow'],
     [/^sd_saved/, 'ShipSavedDesignRow'], [/^(sd_part|ship_parts)_rows/, 'ShipPartRow'], [/^ship_stat_popup/, 'ShipStatLine'], [/^situation_list/, 'SituationListRow'], [/^situation_options/, 'SituationResponse'], [/^situation_journal/, 'SituationFinding'], [/^station_production/, 'StationProductionRow'], [/^steam_browser_row/, 'SteamLobbyRow'], [/^story_window_answers/, 'StoryAnswer'], [/^bilateral_list/, 'TradeItem'],
-    [/^bilateral_proposal/, 'TradeDraftLine'], [/^victory_list/, 'VictoryStanding'], [/^war_list/, 'DiplomacyWarRow'], [/^asset_list/, 'AssetTradeRow'], [/^(agreement_list|commerce_agreements_list)/, 'TradeAgreementLine'], [/^topbar_cells/, 'ResourceCard'], [/^topbar_capacity_cells/, 'CapacityCard'],
+    [/^bilateral_proposal/, 'TradeDraftLine'], [/^victory_list/, 'VictoryStanding'], [/^war_list/, 'DiplomacyWarRow'], [/^asset_list/, 'AssetTradeRow'], [/^agreement_list/, 'NegotiationRecordRow'], [/^commerce_agreements_list/, 'TradeAgreementLine'], [/^topbar_cells/, 'ResourceCard'], [/^topbar_capacity_cells/, 'CapacityCard'],
   ];
   const rowsIn = o => !o.c && o.n && !o.t && has(sketches, WIN_ROWS.find(r => r[0].test(o.n))?.[1] || ' ') ? WIN_ROWS.find(r => r[0].test(o.n))[1] : null;
 
@@ -95,8 +97,28 @@
   function goWin(w) { tab = 'edit'; lookAt = 'w:' + w; winLast = w; lookTab = 'win'; lookPick = null; if (!lookOn) lookOn = true; render(); }
   function stepWin(by) { const l = winGroups().flatMap(g => g[1]), i = l.indexOf(lookAt.slice(2)); goWin(l[(i + by + l.length) % l.length]); }
   const dropWin = (d, w, n) => { if (n) { delete d.win[w][n]; if (!Object.keys(d.win[w]).length) delete d.win[w]; } else delete d.win[w]; if (!Object.keys(d.win).length) delete d.win; };
+  const winHits = (l, q) => l.filter(w => (humanName(w) + ' ' + w).toLowerCase().includes(q));
+  /* The window in the preview: type to search, or open the list. The arrow keys, Enter and Escape work as in every list. */
+  function winPicker(W, changed) {
+    let list = null, at = -1; const name = W ? humanName(W) : '', opts = () => [...list.querySelectorAll('.wopt')];
+    // Moves only the list, not the page around it.
+    const show = (o, mid) => { const a = list.getBoundingClientRect(), r = o.getBoundingClientRect(); if (mid) list.scrollTop += r.top - a.top - (a.height - r.height) / 2; else if (r.top < a.top + 4) list.scrollTop += r.top - a.top - 4; else if (r.bottom > a.bottom - 4) list.scrollTop += r.bottom - a.bottom + 4; };
+    const mark = n => { const l = opts(); if (!l.length) { at = -1; return box.removeAttribute('aria-activedescendant'); } l[at]?.classList.remove('at'); at = (n + l.length) % l.length; l[at].classList.add('at'); box.setAttribute('aria-activedescendant', l[at].id); show(l[at]); };
+    const fill = q => {
+      let i = 0; const groups = [...(changed.length ? [['Changed in this mod', changed]] : []), ...winGroups()], opt = w => h('div.wopt', { id: 'wopt' + i++, role: 'option', 'data-w': w, 'aria-selected': String(w === W), onclick: () => goWin(w) }, humanName(w));
+      const found = q ? [...new Set(groups.flatMap(([g, l]) => g.toLowerCase().includes(q) ? l : winHits(l, q)))].sort((a, b) => humanName(b).toLowerCase().startsWith(q) - humanName(a).toLowerCase().startsWith(q)) : null;
+      list.replaceChildren(...(found ? (found.length ? found.map(opt) : [h('div.hint', { role: 'option', 'aria-disabled': 'true', 'aria-selected': 'false', style: 'margin:8px 10px' }, 'No window with that name.')]) : groups.map(([g, l], n) => h('div', { role: 'group', 'aria-labelledby': 'wgrp' + n }, h('b', { id: 'wgrp' + n }, g), l.map(opt)))));
+      at = -1; list.scrollTop = 0; if (q) mark(0); else { const n = opts().findLastIndex(o => o.dataset.w === W); if (n >= 0) { mark(n); show(opts()[n], true); } }
+    };
+    const open = () => { if (list) return; list = h('div', { id: 'winlist', role: 'listbox', 'aria-label': 'Windows of the game', onpointerdown: e => { if (e.target !== list) e.preventDefault(); }, onmousedown: e => e.preventDefault() }); combo.append(list); box.setAttribute('aria-expanded', 'true'); box.select(); list.style.maxHeight = Math.max(180, Math.min(420, innerHeight - box.getBoundingClientRect().bottom - 16)) + 'px'; fill(''); };
+    const close = () => { if (!list) return; list.remove(); list = null; box.value = name; box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-activedescendant'); };
+    const box = h('input', { type: 'text', 'data-k': 'look.wins', 'data-now': W || '', role: 'combobox', 'aria-label': 'Window of the game', 'aria-expanded': 'false', 'aria-controls': 'winlist', 'aria-autocomplete': 'list', autocomplete: 'off', spellcheck: 'false', class: W ? 'on' : '', disabled: !sketchReady && !Object.keys(P.wins || {}).length, placeholder: sketchReady ? 'Find a window of the game…' : 'Loading the windows…', value: name,
+      onclick: open, onblur: close, oninput: e => { open(); fill(e.target.value.trim().toLowerCase()); },
+      onkeydown: e => { const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (step) { e.preventDefault(); if (list) mark(at < 0 && step < 0 ? -1 : at + step); else open(); } else if (e.key === 'Enter') { e.preventDefault(); if (!list) open(); else if (at >= 0) goWin(opts()[at].dataset.w); } else if (e.key === 'Escape' && list) { e.preventDefault(); e.stopPropagation(); close(); } } });
+    const combo = h('div.combo', null, box); return combo;
+  }
   function winTab(d) {
-    const now = lookAt.startsWith('w:') ? lookAt.slice(2) : null, q = winFind.trim().toLowerCase(), changed = Object.keys(d.win || {}), groups = [...(changed.length ? [['Changed in this mod', changed]] : []), ...winGroups()], hits = q ? [...new Set(groups.flatMap(g => g[1]))].filter(w => (humanName(w) + ' ' + w).toLowerCase().includes(q)) : null;
+    const now = lookAt.startsWith('w:') ? lookAt.slice(2) : null, q = winFind.trim().toLowerCase(), changed = Object.keys(d.win || {}), groups = [...(changed.length ? [['Changed in this mod', changed]] : []), ...winGroups()], hits = q ? winHits([...new Set(groups.flatMap(g => g[1]))], q) : null;
     const row = w => { const n = winChanges(d, w); return h('button.winrow', { 'data-k': 'p.win.' + w, class: w === now ? 'on' : '', 'aria-current': w === now ? 'true' : null, onclick: () => goWin(w) }, h('span.grow', null, humanName(w)), has(P.wins || {}, w) ? h('small', null, 'your file') : null, n ? h('small.n', null, `${n} change${n === 1 ? '' : 's'}`) : null); };
     const mine = now && d.win?.[now];
     return [h('h2.sec', null, 'Windows of the game'), h('p.hint', { style: 'margin:0 0 8px' }, 'Choose a window, then click a part of it to hide, move, resize or color it. To change something everywhere, use Styles or Buttons.'),
