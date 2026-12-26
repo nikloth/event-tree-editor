@@ -203,7 +203,7 @@
     const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
     const radio = v => h('input', { type: 'radio', name: 'mode', value: v, checked: v === (firstTime() ? 'guided' : mode) }), gu = radio('guided'), sa = radio('sandbox');
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
-    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'The interface'], ['', 'Nothing yet']].map(([v, l]) => h('option', { value: v }, l)));
+    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'Interface'], ['', 'Empty']].map(([v, l]) => h('option', { value: v }, l)));
     const go = () => {
       const start = first.value; setMode(gu.checked ? 'guided' : 'sandbox');
       const n = name.value.trim() || 'My mod', a = author.value.trim() || 'Your name';

@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="411615fca71b">
+<meta name="app-version" content="4e55cbb670bc">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -2263,7 +2263,7 @@ const Blueprints = (() => {
     const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
     const radio = v => h('input', { type: 'radio', name: 'mode', value: v, checked: v === (firstTime() ? 'guided' : mode) }), gu = radio('guided'), sa = radio('sandbox');
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
-    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'The interface'], ['', 'Nothing yet']].map(([v, l]) => h('option', { value: v }, l)));
+    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'Interface'], ['', 'Empty']].map(([v, l]) => h('option', { value: v }, l)));
     const go = () => {
       const start = first.value; setMode(gu.checked ? 'guided' : 'sandbox');
       const n = name.value.trim() || 'My mod', a = author.value.trim() || 'Your name';
