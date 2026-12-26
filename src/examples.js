@@ -257,11 +257,21 @@ const Examples = (() => {
       },
     },
 {
-      key: 'overhaul', kind: 'Interface', name: 'A complete overhaul', about: 'Warm colors, round corners and soft buttons in the whole game, with a small panel on the map.',
+      key: 'overhaul', kind: 'Interface', name: 'A complete overhaul', about: 'Warm colors, round corners, soft buttons and scrollbars to match in the whole game, with a small panel on the map.',
       shows: 'A ready-made look, colors for every style, round corners and a panel of your own.', events: [],
-      build: p => { const x = Parts.make(p, 'interface', 'Interface'), { name, about, ...look } = structuredClone(Parts.LOOKS.warm); Object.assign(x.data, look, { panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 320, items: [{ id: 'title', t: 'text', text: 'Before you end the year', main: true, color: '#D97757' }, { id: 'line', t: 'line', color: '#4A4843' }, { id: 'one', t: 'text', text: 'Is every science ship busy?' }, { id: 'two', t: 'text', text: 'Does every colony have a governor?' }] }] }); p.parts = [x]; },
+      build: p => { const x = Parts.make(p, 'interface', 'Interface'), { name, about, ...look } = structuredClone(Parts.LOOKS.warm); Object.assign(x.data, look, { scroll: '#A35B42', panels: [{ screen: 'Campaign', at: 6, x: 60, y: 60, w: 320, items: [{ id: 'title', t: 'text', text: 'Before you end the year', main: true, color: '#D97757' }, { id: 'line', t: 'line', color: '#4A4843' }, { id: 'one', t: 'text', text: 'Is every science ship busy?' }, { id: 'two', t: 'text', text: 'Does every colony have a governor?' }] }] }); p.parts = [x]; },
     },
-        {
+    {
+      key: 'calm', kind: 'Interface', name: 'Every window in one calm style', about: 'Violet on night blue. The sections of a window become cards, and the main menu is only text with a light around Continue.',
+      shows: 'Restyling every window from a few choices, alerts beside the ship panel, and hiding a part the game shows twice.', events: [],
+      build: p => { const x = Parts.make(p, 'interface', 'Interface'), d = x.data; Object.assign(d, { accent: '#B9A5FF', round: 16 }); Whole.set(d, { back: '#0D0B18' }); d.fx = { trace: 'one', lap: 3 }; d.alerts = { at: 'panel', w: 480 }; d.win.SpeedControls = { ...d.win.SpeedControls, hud_system_banner: { Remove: true } }; p.parts = [x]; },
+    },
+    {
+      key: 'bars', kind: 'Interface', name: 'The menu on the right', about: 'Deep blue glass, with the menu on the right, your lists on the left, and the time at the top under the resources.',
+      shows: 'Moving the bars of the map. The windows that open next to them move along.', events: [],
+      build: p => { const x = Parts.make(p, 'interface', 'Interface'), { name, about, ...look } = structuredClone(Parts.LOOKS.glacier); Object.assign(x.data, look, { bars: { side: 'right', res: 'top', time: 'top' }, scroll: '#4F86AB' }); p.parts = [x]; },
+    },
+    {
       key: 'look', kind: 'Interface', name: 'A new look for the game', about: 'A green interface with a greeting in the main menu.',
       shows: 'Color, menu and texts. It never changes how the game plays.', events: [],
       build(p) { const x = Parts.make(p, 'interface', 'Interface'); Object.assign(x.data, { accent: '#5FD38A', first: 'button_new_game', badge: 'WELCOME BACK, COMMANDER', panel: 'DID YOU FEED THE CREW?' }); p.parts = [x]; },

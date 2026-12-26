@@ -22,13 +22,13 @@ To work offline, download `index.html` and open it with a double-click. There is
 | Planet buildings | What they make, prices and levels, for everyone or only your empire |
 | Technologies | Research cost, bonuses, weapons, shields and armor, what they unlock, a picture |
 | Crises | One of the eight kinds in the game, an invader of your own, and a story window |
-| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, the logo, the small texts and the alerts where you want them (a grid helps you place them), with a glow or a light along the border. One checkbox restyles every window from a few colors, and the menu, the resources and the time can move to another side of the map (new, see [Limits](#limits)). All in a live preview that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
+| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, the logo, the small texts and the alerts where you want them (a grid helps you place them), with a glow or a light along the border. One checkbox restyles every window from a few colors, and the menu, the resources and the time can move to another side of the map (new, see [Limits](#limits)). All in a live preview (main menu, galaxy map, system map and every window) that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
 
 ## What it does
 
 - **Skeletons:** start a new event empty, or with the steps in place, such as two paths, a risk or a science ship, and write the texts yourself.
 - **New game versions:** when ORION is updated, one button in **Mod details** marks your mod as working with the new version, checks your events and makes a backup first.
-- **Examples:** sixteen finished mini-mods to open, play and take apart, sorted into events, empires, technologies, crises and the interface.
+- **Examples:** eighteen finished mini-mods to open, play and take apart, sorted into events, empires, technologies, crises and the interface.
 - **Templates:** every new event, empire, trait, building, technology, crisis, invader and interface can start from a template, or from nothing.
 - **Change what the game has:** open a file of the game's own empires, technologies, crises, invaders or planet buildings and edit it in the same forms. Your mod gets a changed copy.
 - **Tree:** every step and every answer is a box. Click one to edit it, press **+** to grow a branch. Chapters of a longer story are numbered in the event list. **Whole chain** shows them side by side, with dashed lines from an answer to the later event it unlocks, and **All events** shows the whole mod.
