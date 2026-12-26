@@ -645,14 +645,15 @@
       h('button.pick', { onclick: () => { d.close(); pickFiles(); } }, 'Files', h('small', null, 'JSON files of events, empires, technologies and crises are added to this mod. A project file or a mod ZIP opens as its own mod.')),
       h('button.pick', { onclick: () => { d.close(); pickFiles(true); } }, 'Mod folder', h('small', null, 'Opens an existing ORION mod folder with everything in it.'))), [h('button', { onclick: () => d.close() }, 'Cancel')]);
   }
-  const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
+  const unofficial = () => h('p.hint.unofficial', null, 'Unofficial fan-made tool for ORION. Not made or endorsed by LowOrbitGames. Vibe coded with AI. ', h('button.link', { onclick: licenseDialog }, 'About and license'), h('button.link', { onclick: keysDialog }, 'Keyboard shortcuts'));
   function licenseDialog() {
-    const d = dialog('About and license', h('div', null, h('p', null, "This tool was made entirely with Claude, Anthropic's AI. The author just sat back and ate popcorn whilst prompting."), h('p', null, 'Mods you make with this tool are yours. You can copy the built-in examples into your own mods without credit.'), h('p', null, 'The tool itself is free to use, change and share under the MIT license:'),
+    const d = dialog('About and license', h('div', null, h('p', null, "This tool was made entirely with Claude, Anthropic's AI. The author just sat back and ate popcorn whilst prompting."), h('p', null, 'In other words, it is vibe coded. It is tested, but it can still have mistakes, so keep copies of your work and try your mod in ORION before you share it. If you don\'t like that, or feel unsure about it, please don\'t use the tool. That is completely fine.'), h('p', null, 'Mods you make with this tool are yours. You can copy the built-in examples into your own mods without credit.'), h('p', null, 'The tool itself is free to use, change and share under the MIT license:'),
       h('p.hint', { style: 'white-space:pre-wrap' }, $('#license').textContent.trim())), [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   function welcome() {
     $('#view').className = 'form'; $('#panel').replaceChildren();
     $('#view').replaceChildren(h('div', null, h('h1', null, 'Orion\'s Community Toolbelt'), h('p', null, 'Make mods for ORION: events as a branching tree, empires, technologies, crises and the interface. Try your stories here, and export a mod for the game.'),
+      h('div.vibe', { role: 'note' }, h('b', null, 'This tool is vibe coded'), h('p', null, 'All of its code was written by an AI, Claude. It is tested, but it can still have mistakes. If you don\'t like that, or feel unsure about it, please don\'t use it.')),
       h('div.row', null, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')), unofficial()));
   }
   function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
