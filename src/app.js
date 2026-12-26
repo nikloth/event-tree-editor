@@ -327,7 +327,8 @@
     [h('button', { onclick: () => d.close() }, 'Close')]);
   }
   const testable = () => P.events.length || Parts.of(P, 'tech').length || Parts.of(P, 'crisis').length; // for the rest it would be the same as the real one
-  function exportDialog() {
+  async function exportDialog() {
+    await sketchLoad;
     problems = validate(P);
     const errs = problems.filter(p => p.lvl === 'error'), warns = problems.filter(p => p.lvl === 'warn');
     const mk = async test => {

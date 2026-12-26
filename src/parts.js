@@ -53,7 +53,7 @@ const Parts = (() => {
   const MENU = { button_continue: 'Continue', button_new_game: 'New campaign', button_load: 'Load', button_multiplayer: 'Multiplayer', button_mods: 'Mods', button_settings: 'Settings', button_game_guide: 'Game guide', button_about: 'About', button_quit: 'Quit', main_menu_discord: 'Discord line' };
   const HIDEABLE = ['button_multiplayer', 'button_game_guide', 'button_about', 'main_menu_discord'];
   // Styles of the game by name, in groups that belong together, with the colors that show in the table.
-  const BTN = ['Background', 'Text', 'Border'], STYLES = { window: ['Windows', ['Window', 'Pane', 'Box', 'Card'], ['Background', 'Border']], header: ['Title bars', ['Header', 'Strip'], ['Background']], title: ['Titles', ['Title', 'Headline', 'Heading'], ['Text']], body: ['Texts', ['Body', 'Label', 'Prose', 'Value', 'LabelText'], ['Text']], quiet: ['Secondary texts', ['HeadingMuted', 'BodyMuted', 'ProseMuted'], ['Text']],
+  const BTN = ['Background', 'Text', 'Border'], STYLES = { window: ['Windows', ['Window', 'Pane', 'Box', 'Card'], ['Background', 'Border']], card: ['Sections', ['Pane', 'PaneOutline', 'PaneRaised', 'Well'], ['Background', 'Border']], header: ['Title bars', ['Header', 'Strip'], ['Background']], title: ['Titles', ['Title', 'Headline', 'Heading'], ['Text']], body: ['Texts', ['Body', 'Label', 'Prose', 'Value', 'LabelText'], ['Text']], label: ['Labels', ['Label'], ['Text']], quiet: ['Secondary texts', ['HeadingMuted', 'BodyMuted', 'ProseMuted'], ['Text']],
     button: ['Buttons', ['Button', 'HeaderButton'], BTN], primary: ['Primary button', ['ButtonPrimary'], BTN], danger: ['Danger button', ['ButtonDanger'], BTN], option: ['Options', ['Choice'], BTN], choice: ['Selected option', ['ChoiceSelected'], BTN], input: ['Text boxes and lists', ['Input', 'Dropdown'], BTN],
     rail: ['Main menu, bars', ['MenuRail', 'MenuHeader', 'MenuFooter'], ['Background']], menu: ['Main menu, buttons', ['MenuItem'], BTN], menusel: ['Main menu, selected button', ['MenuItemSelected'], BTN], menuquit: ['Main menu, quit', ['MenuItemDanger'], BTN] };
   const rolesOf = k => STYLES[k] ? STYLES[k][1] : [k], STYLE_COLORS = { Background: 'Background', Text: 'Text', Border: 'Border', Hover: 'Hover', Pressed: 'Pressed', Selected: 'Selected', 'Selected border': 'Selected border' };
@@ -205,13 +205,17 @@ const Parts = (() => {
         return withStyle({ ...o, Type: 1, ...act, Text: t.text || '', StyleRole: t.main ? 'Heading' : 'Body', BgA: 0, ...size(t), ...(n.w ? { WidthKind: 1 } : {}) }, [[t.color, RGBA]], wins); }) }, [[n.bg, RGBA], [n.line, ON('Border')]], wins) };
   }
   /* ---- the interface: a style file, layout files, panels and pictures ---- */
+  /* Labels are also texts, and sections are also windows. The narrower one wins, whichever was set first. */
+  const styleList = d => { const l = Object.entries(d.styles || {}); for (const [wide, small] of [['body', 'label'], ['window', 'card']]) { const a = l.findIndex(x => x[0] === wide), b = l.findIndex(x => x[0] === small); if (a > b && b >= 0) l.splice(a, 0, l.splice(b, 1)[0]); } return l; };
+  const sketchBook = { all: {} }; // the windows of the game, filled in by windows.js
+  const roundRole = r => r === 'Header' || ROUND_BIG.includes(r) || ROUND_SMALL.includes(r);
   function interfaceFiles(p, d) {
     const [pre, camel] = names(p), out = [], q = s => JSON.stringify(s), json = o => C.pretty(o), me = list(p).find(x => x.data === d) || { uid: '', data: d }, cut = d.shape === 'cut', pics = Object.entries(p.pics || {}).filter(([k]) => k.startsWith(me.uid + ':')).map(([k, v]) => [k.slice(me.uid.length + 1), v]);
     const place = (a, x, y) => ({ Floating: true, FloatAnchor: a, OffsetX: [x, 0, -x][a % 3], OffsetY: [y, 0, -y][Math.floor(a / 3)] });
     // ---- the style file
     const roles = {}, put = (n, o) => { roles[n] = { ...roles[n], ...o }; };
     const all0 = d.shape === 'square' ? 0 : d.round, own = {}; // square takes away the cut corners the game has
-    for (const [k, { Round, ...v }] of Object.entries(d.styles || {})) rolesOf(k).forEach(n => { put(n, v); if (Round != null) { own[n] = Round; put(n, n === 'Header' ? topOnly(corners(Round, cut)) : corners(Round, cut)); } });
+    for (const [k, { Round, ...v }] of styleList(d)) rolesOf(k).forEach(n => { put(n, v); if (Round != null) { own[n] = Round; put(n, n === 'Header' ? topOnly(corners(Round, cut)) : corners(Round, cut)); } });
     if (all0 || d.shape === 'square') { const all = (n, c) => { if (own[n] == null) put(n, c); }; ROUND_BIG.forEach(n => all(n, corners(all0, cut))); ROUND_SMALL.forEach(n => all(n, corners(Math.min(14, all0), cut))); all('Header', topOnly(corners(all0, cut))); }
     if (d.menuText) put('MenuItem', { Text: d.menuText });
     if (d.badge) put(camel + 'Badge', { Font: 'ChakraPetch-SemiBold', FontSize: 18, Text: d.menuText || d.accent || '#FFFFFF' });
@@ -220,7 +224,7 @@ const Parts = (() => {
     if (style) out.push([`UI/Styles/${pre}_style.claystyle`, style]);
     // ---- the layout files. Later lines win: the shape of everything, then what was set for one part.
     const all = {}, set = (w, n, o) => { all[w] = all[w] || {}; all[w][n] = { ...all[w][n], ...o }; };
-    if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries(p.wins || {})) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(own[o.role] ?? all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(own[n === 'button_continue' ? 'MenuItemSelected' : n === 'button_quit' ? 'MenuItemDanger' : 'MenuItem'] ?? all0, cut))); }
+    if (all0 || d.shape === 'square') { for (const [w, root] of Object.entries({ ...(d.everywhere ? sketchBook.all : {}), ...p.wins })) eachEl(root, o => { if (roundable(o)) set(w, o.n, corners(own[o.role] ?? all0, cut)); }); if (!p.wins?.MainMenu) MENU_BUTTONS.forEach(n => set('MainMenu', n, corners(own[n === 'button_continue' ? 'MenuItemSelected' : n === 'button_quit' ? 'MenuItemDanger' : 'MenuItem'] ?? all0, cut))); }
     const fx = d.fx || {}, fxColor = c => part4(/^#[0-9a-f]{6}/i.test(c || '') ? c : /^#[0-9a-f]{6}/i.test(d.accent || '') ? d.accent : ACCENT);
     const fxn = fxNum(fx);
     fxButtons(fx, 'trace').forEach(n => { const [R, G, B] = fxColor(fx.traceColor); set('MainMenu', n, { BorderTraceEnabled: true, BorderTraceWidth: fxn.width, BorderTraceSpeed: fxSpeed(d, n), BorderTraceLength: fxn.length / 100, BorderTraceR: R, BorderTraceG: G, BorderTraceB: B, BorderTraceA: 1 }); });
@@ -399,6 +403,6 @@ const Parts = (() => {
     return out;
   }
   const search = (p, q) => list(p).filter(x => (title(x) + ' ' + KINDS[x.kind].label + ' ' + JSON.stringify(x.data)).toLowerCase().includes(q.toLowerCase()));
-  return { HEX, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
+  return { HEX, sketchBook, styleList, roundRole, cleanLook, cleanWindow, MENU_BUTTONS, fxButtons, fxNum, fxSpeed, FX_READY, MENU_ORDER, menuOrder, KINDS, COLORS, SHIPSETS, ETHICS, GOVERNMENTS, RULERS, FAITHS, ORIGINS, PLANETS, HOME_PLANETS, STARS, SHIPS, FACTION_IDS, TECHS, STRENGTHS, FOCUS, AI_MORE, EFFECT_CODES, AI_CODES, GOVERNOR, BRANCHES, TIERS, BONUSES, TECH_MORE, RARE, MEGA, WEAPONS, SIZES, FREE_BUILDINGS, BUILDING_MAKES, TIER_LISTS, BEHAVIORS, INVADERS, LIMITS, MENU, HIDEABLE, CORNERS, SLOTS, KNOWN,
     list, of, title, find, make, story, rekey, governmentFits, picKey, interfaceFiles, fileData, pathOf, files, kindOf, adoptPictures, codes, codeText, validate, search, techState, STYLES, STYLE_COLORS, rolesOf, FONTS, FONTS2, LOOKS, MAP_ICONS, MENU_BUTTONS, panelFile, corners, roundable, eachEl, picFile, idName };
 })();
