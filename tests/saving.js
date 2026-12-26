@@ -30,6 +30,9 @@ const shots = process.argv[2], DAY = 864e5;
       await p.getByText('Left out to keep you safe').waitFor(); await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await p.locator('#lookscreen').waitFor(); for (const q of ['win', 'map', 'menu']) { await p.locator(`[data-k="look.${q}"]`).click(); await p.waitForTimeout(150); }
       assert.equal(await p.evaluate(() => window.PWN), undefined); assert.deepEqual(out, []); await ctx.close(); other.close();
     }),
+    ok('work is saved while you keep typing without a pause', async (p, t) => {
+      await p.locator('.modcard').click(); const f = p.getByLabel('Description', { exact: true }).first(); await f.click(); const at = Date.now(); let n = 0; while (Date.now() - at < 3500) { await p.keyboard.type('x'); n++; await p.waitForTimeout(100); } const d = (await t.all('projects'))[0].manifest.description; assert.ok(/xxxxx/.test(d), n + ' typed, saved: ' + d);
+    }),
     ok('only real colors and numbers of a mod get into the drawing', async (p, t) => {
       const r = await p.evaluate(() => {
         const bad = 'red;background:url(http://x.test/a.png)', d = { accent: bad, menuText: '#FFFFFF', round: '4px;color:red', fx: { traceColor: bad, glowColor: '#11223344', lap: 4, trace: 'one' }, palette: [['#112233', bad], ['#112233', '#445566']], styles: { menu: { Background: bad, Text: '#FFFFFF', 'Selected border': bad, EdgeBorder: [0, bad, 0, 0], FontSize: bad, Round: 12, Font: 'Inter-Regular' }, button: 5 }, win: { MainMenu: { button_load: { Background: bad, Text: 'red;url(', Line: bad, HeightValue: 40 } }, X: 3 }, panels: [{ screen: 'MainMenu', at: 4, x: bad, y: 5, bg: bad, items: [{ id: 'a', t: 'text', text: 'url(x)', color: bad, size: 20 }, 7] }] }, out = Parts.cleanLook(d);

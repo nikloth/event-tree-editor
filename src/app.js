@@ -69,7 +69,7 @@
     $('#toast button')?.remove(); // it would undo this change, not the one it was made for
     P.updated = Date.now(); fileDirty = true; riskFrom = riskFrom || Date.now();
     if (play) play = null; lit = null;
-    clearTimeout(saveT); saveT = setTimeout(autosave, 400);
+    unsavedAt = unsavedAt || Date.now(); clearTimeout(saveT); saveT = setTimeout(autosave, Math.max(0, Math.min(400, unsavedAt + 2000 - Date.now()))); // also while you keep typing
     status('Saving…');
   }
   function travel(from, to) {
@@ -82,7 +82,8 @@
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${ago(fileAt)}, newer changes not in it` : ` · file saved ${ago(fileAt)}`) : folderState === 'on' ? '' : ' · no project file yet') + (folderState === 'on' ? ' · backup folder on' : '') : '');
 
   let saving = Promise.resolve();
-  function autosave() { clearTimeout(saveT); saveT = null; return saving = saving.then(doSave); }
+  let unsavedAt = 0;
+  function autosave() { clearTimeout(saveT); saveT = null; unsavedAt = 0; return saving = saving.then(doSave); }
   async function doSave() {
     if (!P || blocked) return;
     const p = P, base = p.rev || 0, copy = clone(p); copy.rev = base + 1;

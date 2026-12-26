@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="314b0d384134">
+<meta name="app-version" content="d43793d98e10">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#090b0d;--panel:#101417;--raise:#181e22;--field:#0b0e10;--line:#2a353c;--line2:#3d4c55;--text:#dbe4ea;--muted:#93a5b1;
@@ -2131,7 +2131,7 @@ const Blueprints = (() => {
     $('#toast button')?.remove(); // it would undo this change, not the one it was made for
     P.updated = Date.now(); fileDirty = true; riskFrom = riskFrom || Date.now();
     if (play) play = null; lit = null;
-    clearTimeout(saveT); saveT = setTimeout(autosave, 400);
+    unsavedAt = unsavedAt || Date.now(); clearTimeout(saveT); saveT = setTimeout(autosave, Math.max(0, Math.min(400, unsavedAt + 2000 - Date.now()))); // also while you keep typing
     status('Saving…');
   }
   function travel(from, to) {
@@ -2144,7 +2144,8 @@ const Blueprints = (() => {
   const statusText = () => saveState + (P && !saveBad ? (fileAt ? (fileDirty ? ` · file from ${ago(fileAt)}, newer changes not in it` : ` · file saved ${ago(fileAt)}`) : folderState === 'on' ? '' : ' · no project file yet') + (folderState === 'on' ? ' · backup folder on' : '') : '');
 
   let saving = Promise.resolve();
-  function autosave() { clearTimeout(saveT); saveT = null; return saving = saving.then(doSave); }
+  let unsavedAt = 0;
+  function autosave() { clearTimeout(saveT); saveT = null; unsavedAt = 0; return saving = saving.then(doSave); }
   async function doSave() {
     if (!P || blocked) return;
     const p = P, base = p.rev || 0, copy = clone(p); copy.rev = base + 1;
