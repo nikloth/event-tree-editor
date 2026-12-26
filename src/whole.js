@@ -121,7 +121,9 @@ const Whole = (() => {
     const back = darkEnough(HEX.test(o.back || '') ? o.back : START.back), accent = HEX.test(o.accent || '') ? o.accent.toUpperCase() : '#99C1F1'; let ink = accent; for (let n = .1; n < 1 && contrast(ink, mix(back, accent, .07)) < 4.5; n += .1) ink = mix(accent, '#FFFFFF', n);
     /* The main button is a third accent over the panel, and its white text has to be readable. */
     let main = accent; for (let n = .05; n < 1 && contrast('#FFFFFF', mix(mix(back, accent, .07), main, .35)) < 4.5; n += .05) main = mix(accent, '#000000', n);
-    return { accent, main, ink, back, white: '#FFFFFF', deep: mix(back, '#000000', .4), pane: mix(back, accent, .07), setup: mix(back, accent, .045), well: mix(back, accent, .03), tip: mix(back, accent, .1), field: mix(back, '#000000', .45), lift: mix(back, accent, .25), bright: mix(accent, '#FFFFFF', .33), dim: mix(accent, '#000000', .15),
+    /* Scrollbars are halfway to the accent, and lighter when they would be hard to see on a panel. */
+    let bar = mix(back, ink, .5); for (let n = .6; n < 1.01 && contrast(bar, mix(back, accent, .07)) < 2.8; n += .1) bar = mix(back, ink, Math.min(1, n));
+    return { accent, main, ink, back, bar, white: '#FFFFFF', deep: mix(back, '#000000', .4), pane: mix(back, accent, .07), setup: mix(back, accent, .045), well: mix(back, accent, .03), tip: mix(back, accent, .1), field: mix(back, '#000000', .45), lift: mix(back, accent, .25), bright: mix(accent, '#FFFFFF', .33), dim: mix(accent, '#000000', .15),
       on: contrast(accent, '#FFFFFF') > contrast(accent, mix(back, '#000000', .2)) ? '#FFFFFF' : mix(back, accent, .04), text: '#F2F6F9', text2: '#E6EDF3', text3: '#C6D3DE', text4: '#D5E0EA', quiet: '#A3B5C4', quiet2: '#B4C2CC', red: '#E6473F', red2: '#FF7A72', red3: '#FF8F88', green: '#8BE0AC' };
   };
   /* Everything the choices lead to: { styles, win }. */
@@ -160,6 +162,7 @@ const Whole = (() => {
     d.styles = turn(d.styles, was.styles, now.styles); if (!Object.keys(d.styles).length) delete d.styles;
     const win = {}; for (const w of new Set([...Object.keys(d.win || {}), ...Object.keys(was.win), ...Object.keys(now.win)])) { const o = turn(d.win?.[w], was.win[w] || {}, now.win[w] || {}); if (Object.keys(o).length) win[w] = o; } if (Object.keys(win).length) d.win = win; else delete d.win;
     const menu = !!next?.menu, had = !!d.whole?.menu; if (menu !== had) { if (menu) { d.bare = d.nofade = true; d.menuText = '#FFFFFF'; } else { delete d.bare; delete d.nofade; if (d.menuText === '#FFFFFF') d.menuText = ''; } }
+    const bar = d.whole ? colors(d.whole).bar : undefined; if ((d.scroll || undefined) === bar) { if (next) d.scroll = colors(next).bar; else delete d.scroll; }
     if (next) d.whole = next; else delete d.whole;
   }
 
