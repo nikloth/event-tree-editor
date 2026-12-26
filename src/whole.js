@@ -2,7 +2,7 @@
 const Whole = (() => {
   /* What a group of styles gets. A color is a name, with how solid it is after the dot. r is for corners, edge for the width of the border: left, right, top, bottom. */
   const RULES = [
-    ['bg:none tx:white line:none hov:accent.40 prs:accent.66 edge:0/0/0/0', 'menu menusel menuquit'],
+    ['bg:none tx:white line:none hov:accent.40 prs:accent.66 edge:0/0/0/0', 'menu menusel menuquit MenuItemDangerSelected'],
     ['bg:none line:none edge:0/0/0/0', 'rail'],
     ['bg:deep.8C line:none', 'header'],
     ['tx:white', 'title BodyStrong Display LabelTextStrong LargeStrong ValueStrong ProseStrong ProseTextStrong BodyTextStrong ValueTextStrong LargeTextStrong Value Title Heading Headline'],
@@ -58,7 +58,7 @@ const Whole = (() => {
     ['bg:deep.B3 line:none hov:lift.E6 tx:accent', 'HudMenuOpen'],
     ['bg:none line:white.12 hov:accent.26 prs:accent.66 sel:accent.4D tx:accent', 'LayerRowOn'],
     ['bg:none line:white.14 hov:accent.40 prs:accent.66 sel:accent.4D', 'SaveRow SetupRowHit SwitchOn SystemToggleOn ToggleOn TogglePending SwitchFixed'],
-    ['bg:white.17 line:none hov:accent.3D prs:accent.59 sel:accent.47 r:10', 'ToggleOff Button HeaderButton'],
+    ['bg:white.17 line:none hov:accent.3D prs:accent.59 sel:accent.47 r:10', 'ToggleOff Button HeaderButton CardAction'],
     ['bg:deep.B3 line:none hov:lift.E6', 'OpsChipEnd'],
     ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D', 'DiplomacyEdgeTab'],
     ['bg:setup.E0 line:none r:14', 'SetupPanel SetupCard'],
@@ -98,6 +98,8 @@ const Whole = (() => {
     ['bg:white.24', 'MeterText MeterOk MeterAlert MeterMuted'],
     ['r:12', 'BoxOk BoxAlert'],
     ['r:10', 'AlertChip AlertChipOk AlertChipAlert'],
+    ['bg:alarm tx:white line:none hov:alarm2 prs:alarm2 sel:alarm sline:none r:10', 'ButtonDangerConfirm'],
+    ['bg:white.17 tx:red3 line:none hov:red.4D prs:red.66 r:10', 'HeaderButtonAlert'],
   ];
   const SPACE = {
     flat: 'ShipDesigner ship_designer_window',
@@ -108,7 +110,7 @@ const Whole = (() => {
     pad10: 'AssetTradeView asset_panes; AssetTradeWindow asset_panes; Biosecurity bio_body; CommandGuide guide_layout; Commerce commerce_workspace commerce_content; CommerceContract contract_right; CommerceDeliveriesView commerce_routes_panes; CommercePolicyView commerce_policy_view policy_panes; Contacts contacts_body; DiplomacyInstitutions institutions_view; DiplomacyNegotiation diplomacy_negotiation_scroll neg_catalog neg_editor; DiplomacyPeace peace_window peace_page_scroll; DiplomaticAgreements diplomatic_agreement_scroll; ElectionWindow election_candidates; Embassy diplomacy_review_page; EmpireComms comms_right; Espionage espionage_body; ExpansionPlanner expansion_body; FederationProjects fedproject_window fedproject_body; FleetManagement fleet_center; FleetRefit fleet_refit_review; GalacticMarket market_page_0 market_page_1 market_page_2 market_page_3; GroundInvasion invasion_forces; InternalCommerceView internal_market_view internal_panes; LoadGame load_body; Logistics logistics_body logistics_center; MarketCharterView founding_main; Megastructure mega_body mega_center_0 mega_center_1; Minefield mine_body; Mods mods_body; ObserverWar observer_war_body; Operations ops_tactical_layout ops_regions ops_center; PeacePayments obligation_page_scroll; PlanetInspector planet_hero_top; SituationLog situation_body situation_detail_columns; StoryWindow story_window_body; SubjectContracts subjectcontract_body; TransmissionReport report_window; Victory victory_body; WarSupport war_support_body',
     gap4: 'CommercePolicyView policy_modes; Espionage espionage_approach_choices; FederationProjects fedproject_tabs fedproject_scales; GalacticMarket market_resources market_sides; InternalCommerceView internal_direction; Logistics logistics_modes; Megastructure mega_districts_row; Mods mods_publish_visibility; PlanetaryGun gun_modes; SteamCreateLobby steam_create_visibility steam_create_capacity; SubjectContracts subjectcontract_tabs subjectcontract_decisions',
   };
-  const FIELD = { bg: 'Background', tx: 'Text', line: 'Border', hov: 'Hover', prs: 'Pressed', sel: 'Selected', sline: 'Selected border' }, MENU = ['rail', 'menu', 'menusel', 'menuquit'];
+  const FIELD = { bg: 'Background', tx: 'Text', line: 'Border', hov: 'Hover', prs: 'Pressed', sel: 'Selected', sline: 'Selected border' }, MENU = ['rail', 'menu', 'menusel', 'menuquit', 'MenuItemDangerSelected'];
   const COVER = 'CoalitionMemberRow war_member_row; CoalitionPairRow war_pair_row; DeveloperProfileRow developer_profile_row; DiplomacyDirectiveFact diplomacy_fact_row; DiplomacyPeaceLine peace_line_row; DiplomacyWarRow diplomacy_war_row; FederationProjectHistory fedproject_history_row; FederationProjectMember fedproject_member_row; FleetRefitGroup fleet_refit_group_row; FleetRefitYard fleet_refit_yard_row; GamePlayerRow player_row; InstitutionLine institutions_line_row; InstitutionMember institutions_member_row; MarketBookRow market_level_row; MarketHistoryRow market_history_row; MarketMemberRow market_member_row; PlanetQueueRow planet_queue_row; PlanetTroopCarrierRow planet_troop_carrier_row; SituationFinding situation_finding; TradeDraftLine bilateral_proposal_line; TradeItem bilateral_item; TradeReviewLine bilateral_review_line; VictoryStanding victory_standing_row; OperationReportRow ops_info_row; SituationListRow situation_row_head',
     BARE = 'ChangelogBlock note_text; FleetInspector fleet_selection_count; OutlinerSection section_note_label section_note_value; OutlinerStationGroup station_group_note_label station_group_note_value; OutlinerUnitGroup section_note_label section_note_value; StationInspector station_title station_subtitle station_selection_count station_condition_0_value station_condition_1_value station_condition_2_value station_metric_0 station_metric_1 station_metric_2 station_metric_3 station_metric_4 station_metric_5 station_metric_6 station_metric_7 station_metric_8 station_metric_9 station_action_page station_notice; UnitInspector unit_selection_count';
   const START = { back: '#0A0F16', solid: 97, round: 18, space: true, menu: true }, HEX = /^#[0-9a-f]{6}$/i;
@@ -124,7 +126,7 @@ const Whole = (() => {
     /* Scrollbars are halfway to the accent, and lighter when they would be hard to see on a panel. */
     let bar = mix(back, ink, .5); for (let n = .6; n < 1.01 && contrast(bar, mix(back, accent, .07)) < 2.8; n += .1) bar = mix(back, ink, Math.min(1, n));
     return { accent, main, ink, back, bar, white: '#FFFFFF', deep: mix(back, '#000000', .4), pane: mix(back, accent, .07), setup: mix(back, accent, .045), well: mix(back, accent, .03), tip: mix(back, accent, .1), field: mix(back, '#000000', .45), lift: mix(back, accent, .25), bright: mix(accent, '#FFFFFF', .33), dim: mix(accent, '#000000', .15),
-      on: contrast(accent, '#FFFFFF') > contrast(accent, mix(back, '#000000', .2)) ? '#FFFFFF' : mix(back, accent, .04), text: '#F2F6F9', text2: '#E6EDF3', text3: '#C6D3DE', text4: '#D5E0EA', quiet: '#A3B5C4', quiet2: '#B4C2CC', red: '#E6473F', red2: '#FF7A72', red3: '#FF8F88', green: '#8BE0AC' };
+      on: contrast(accent, '#FFFFFF') > contrast(accent, mix(back, '#000000', .2)) ? '#FFFFFF' : mix(back, accent, .04), text: '#F2F6F9', text2: '#E6EDF3', text3: '#C6D3DE', text4: '#D5E0EA', quiet: '#A3B5C4', quiet2: '#B4C2CC', red: '#E6473F', red2: '#FF7A72', red3: '#FF8F88', alarm: '#C2352E', alarm2: '#9E2A24', green: '#8BE0AC' };
   };
   /* Everything the choices lead to: { styles, win }. */
   function make(o) {
@@ -150,6 +152,8 @@ const Whole = (() => {
     own(ST, 'station_identity_row station_conditions station_values', { Background: c.pane, Round: Math.round(12 * k) }); own(ST, 'station_identity ' + nums('station_condition_', 3), { Background: c.pane }); own(ST, 'station_title', { TextColor: c.white });
     if (o.space) { own(ST, 'station_inspector', { ChildGap: 8 }); own(ST, 'station_identity_row', { ChildGap: 12, ...inside(10, 12) }); own(ST, 'station_conditions', inside(6, 12)); own(ST, 'station_values', inside(6, 8)); }
     for (const [w, rows, buttons] of [[ST, 'station_target_pages station_tabs station_actions station_action_pages ' + nums('station_buttons_', 5), 'station_previous station_next station_action_prev station_action_next ' + nums('station_tab_', 5) + ' ' + nums('station_action_', 10)], ['UnitInspector', 'unit_target_pages', 'unit_previous unit_next'], ['FleetInspector', 'fleet_target_pages', 'fleet_previous fleet_next']]) { own(w, rows, { Background: c.back }); own(w, buttons, { Background: '#FFFFFF17' }); }
+    // These are gray to draw lines between their boxes. With space between the boxes that would be a gray strip.
+    own('Biosecurity', 'bio_head', { Background: c.pane }); for (const l of 'AssetTradeView window_asset_trade; AssetTradeWindow asset_trade_body; CommerceDeliveriesView commerce_routes_view; CommercePolicyView commerce_policy_view; DiplomacyNegotiation window_diplomacy_negotiation; DiplomacyPeace peace_window; DiplomaticAgreements window_diplomatic_agreement; InternalCommerceView internal_market_view; MarketCharterView window_market_founding; PeacePayments obligation_window; WarSupport window_war_support'.split('; ')) own(...l.split(' '), { Background: c.back });
     // The headings between the buttons of the menu bar, which are gray on dark in the game.
     for (const [w, n] of [['NavigationBar', 'nav_group_map'], ['NavigationBar', 'nav_group_mgmt'], ['ShortcutStrip', 'nav_group_aux']]) Object.assign(win[w] = win[w] || {}, { [n]: { Background: c.accent + '26', Round: 0 }, [n + '_text']: { TextColor: c.white } });
     // These two rows touch the edge of the screen, so their ends are square like the bars around them.
