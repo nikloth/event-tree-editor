@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orion's Community Toolbelt</title>
-<meta name="app-version" content="df0663da2293">
+<meta name="app-version" content="6ff6de313a84">
 <meta name="description" content="Unofficial mod editor for the grand strategy game ORION.">
 <style>
 :root{--bg:#14171b;--panel:#1b1f24;--raise:#262b32;--field:#111417;--line:#343b44;--line2:#4d5763;--text:#e9edf1;--muted:#a6b0bb;--on:#223b55;--main:#2c6cb0;
@@ -1418,6 +1418,8 @@ const Whole = (() => {
     }
     // ORION puts gray behind these rows, which start hidden and can't be clicked. A solid background in the color of the panel covers it.
     for (const l of COVER.split('; ')) { const [w, ...parts] = l.split(' '); for (const n of parts) (win[w] = win[w] || {})[n] = { ...win[w][n], Background: /^Outliner/.test(w) ? c.deep : c.pane }; }
+    // The buttons of the planet window lie on its picture, so they get a dark panel behind them.
+    (win.PlanetInspector = win.PlanetInspector || {}).planet_buttons = { ...win.PlanetInspector.planet_buttons, Background: c.pane + 'E6', Round: Math.round(12 * k), PadTop: 4, PadRight: 4, PadBottom: 4, PadLeft: 4 };
     // The headings between the buttons of the menu bar, which are gray on dark in the game.
     for (const [w, n] of [['NavigationBar', 'nav_group_map'], ['NavigationBar', 'nav_group_mgmt'], ['ShortcutStrip', 'nav_group_aux']]) Object.assign(win[w] = win[w] || {}, { [n]: { Background: c.accent + '26', Round: 0 }, [n + '_text']: { TextColor: c.white } });
     // These two rows touch the edge of the screen, so their ends are square like the bars around them.
