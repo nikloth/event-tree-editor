@@ -27,7 +27,7 @@ const Whole = (() => {
     ['bg:white.14 tx:white line:white.40', 'SetupSelect ShipNameInput'],
     ['bg:none line:white.1A', 'StripTop Strip'],
     ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none r:12', 'CardChoice'],
-    ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none', 'CardStill'],
+    ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none r:12', 'CardStill'],
     ['bg:back.F7 line:none r:18', 'Window'],
     ['bg:none line:white.12 hov:accent.26 prs:accent.66 sel:accent.4D', 'Row RowHover RowGroup GuideTopic LayerRow'],
     ['bg:well.F2 line:none r:12', 'Well CardHover SetupEmblem'],
@@ -136,8 +136,10 @@ const Whole = (() => {
     }
     // ORION puts gray behind these rows, which start hidden and can't be clicked. A solid background in the color of the panel covers it.
     for (const l of COVER.split('; ')) { const [w, ...parts] = l.split(' '); for (const n of parts) (win[w] = win[w] || {})[n] = { ...win[w][n], Background: /^Outliner/.test(w) ? c.deep : c.pane }; }
-    // The buttons of the planet window lie on its picture, so they get a dark panel behind them.
-    (win.PlanetInspector = win.PlanetInspector || {}).planet_buttons = { ...win.PlanetInspector.planet_buttons, Background: c.pane + 'E6', Round: Math.round(12 * k), PadTop: 4, PadRight: 4, PadBottom: 4, PadLeft: 4 };
+    // The planet window has a picture at the top. What lies on it gets a dark panel, and the buttons share one, without boxes of their own. The row under the picture is square, so the picture doesn't show at its corners.
+    const planet = win.PlanetInspector = win.PlanetInspector || {}, panel = { Background: c.pane + 'E6', Round: Math.round(12 * k) }, put = (n, v) => { planet[n] = { ...planet[n], ...v }; };
+    put('planet_nameplate', panel); put('planet_buttons', { ...panel, ChildGap: 4, PadTop: 4, PadRight: 4, PadBottom: 4, PadLeft: 4 }); put('planet_glass', { Round: 0 });
+    for (const n of ['planet_focus', 'planet_weapon', 'guide_context_planet_planet_window']) put(n, { Background: '#00000000' });
     // The headings between the buttons of the menu bar, which are gray on dark in the game.
     for (const [w, n] of [['NavigationBar', 'nav_group_map'], ['NavigationBar', 'nav_group_mgmt'], ['ShortcutStrip', 'nav_group_aux']]) Object.assign(win[w] = win[w] || {}, { [n]: { Background: c.accent + '26', Round: 0 }, [n + '_text']: { TextColor: c.white } });
     // These two rows touch the edge of the screen, so their ends are square like the bars around them.
