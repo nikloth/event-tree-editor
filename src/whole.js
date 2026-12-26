@@ -1,0 +1,176 @@
+// A whole interface from a few choices: the styles of every part of the game, the space inside its windows, and the places of its bars.
+const Whole = (() => {
+  /* What a group of styles gets. A color is a name, with how solid it is after the dot. r is for corners, edge for the width of the border: left, right, top, bottom. */
+  const RULES = [
+    ['bg:none tx:white line:none hov:accent.40 prs:accent.66 edge:0/0/0/0', 'menu menusel menuquit'],
+    ['bg:none line:none edge:0/0/0/0', 'rail'],
+    ['bg:deep.8C line:none', 'header'],
+    ['tx:white', 'title BodyStrong Display LabelTextStrong LargeStrong ValueStrong ProseStrong ProseTextStrong BodyTextStrong ValueTextStrong LargeTextStrong Value Title Heading Headline'],
+    ['tx:text', 'body Large Figure FigureText OrderDetailText BodyText ValueText LargeText HeadingText TitleText NameText HeadlineText DisplayText HeroText'],
+    ['tx:quiet2', 'quiet'],
+    ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'button CellButton'],
+    ['bg:accent.59 tx:white line:none hov:accent.8C prs:accent.A6 r:12', 'primary'],
+    ['bg:red.1A tx:red2 line:none hov:red.4D prs:red.66 r:12', 'danger'],
+    ['bg:white.0A tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'option'],
+    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D r:12', 'choice SetupNavSelected ChoiceSelectedAlert'],
+    ['bg:white.14 tx:white line:white.40 r:12', 'input InputFigure'],
+    ['bg:deep.EB line:white.1F', 'ContextOrderAction DropdownPopupQuiet HudDock HudDockHead MapNote MapNoteSelected'],
+    ['bg:white.17 tx:white line:none hov:accent.3D prs:accent.59 sel:accent.47 sline:none r:10', 'FleetCombatControl ButtonSign ButtonQuiet'],
+    ['line:white.1F', 'Box BoxStrong'],
+    ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:10', 'CloseButton'],
+    ['bg:none line:none r:12', 'HeaderButtonDisabled CommandDisabled TabDisabled RowButtonDisabled'],
+    ['bg:pane.F2 line:none r:12', 'Pane PaneOutline PaneGlass PaneRaised'],
+    ['tx:text2', 'ProseText LabelText Prose Body'],
+    ['bg:none line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'RowButton SetupTile CommandOk'],
+    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:12', 'RowButtonSelected SetupTileSelected RowSelected RowActive RailSelected ChoiceSelectedInfo SetupTabSelected SetupChoiceSelected'],
+    ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'SetupNav Command SetupTab'],
+    ['bg:white.14 tx:white line:white.40', 'SetupSelect ShipNameInput'],
+    ['bg:none line:white.1A', 'StripTop Strip'],
+    ['bg:none tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none r:12', 'CardChoice'],
+    ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none', 'CardStill'],
+    ['bg:back.F7 line:none r:18', 'Window'],
+    ['bg:none line:white.12 hov:accent.26 prs:accent.66 sel:accent.4D', 'Row RowHover RowGroup GuideTopic LayerRow'],
+    ['bg:well.F2 line:none r:12', 'Well CardHover SetupEmblem'],
+    ['bg:accent.47 tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none r:10', 'CardSelected'],
+    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D sline:none', 'OptionPicked RowGroupSelected SaveRowSelected SetupSlotSelected'],
+    ['bg:white.0F line:none', 'OptionClosed SwitchOff ToggleDisabled DropdownQuietDisabled DropdownDisabled SystemToggleOff'],
+    ['bg:white.0F line:none sline:none', 'OptionClosedPicked'],
+    ['bg:deep.B3 line:none hov:lift.E6 tx:accent sline:none r:12', 'ButtonAmber'],
+    ['bg:white.0F line:none r:12', 'ButtonDisabled CellButtonDisabled'],
+    ['bg:white.0F line:none hov:accent.40 prs:accent.66 sel:accent.4D r:12', 'ButtonOk'],
+    ['bg:white.0F line:none hov:accent.40 prs:accent.66 sel:accent.4D', 'CellTag MapChipUnknown'],
+    ['bg:white.0F line:none hov:accent.40 prs:accent.66 sel:accent.4D tx:accent', 'CellTagAmber CellTagInfo CommsNew DiplomacyEdgeTabPending'],
+    ['bg:deep.B3 line:none', 'DropdownQuiet HudMapPlate'],
+    ['bg:none tx:quiet line:none hov:accent.1F prs:accent.66 sel:accent.14 sline:accent r:0 edge:0/0/0/2', 'Tab'],
+    ['bg:accent.14 tx:white line:accent hov:accent.1F prs:accent.66 sel:accent.14 sline:accent r:0 edge:0/0/0/2', 'TabSelected'],
+    ['bg:accent.47 tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D r:10', 'ChoiceSelectedText'],
+    ['bg:deep.B3 line:none hov:lift.E6 r:12', 'MapChip HudMenu'],
+    ['bg:white.0D tx:text3 line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none r:10', 'Step'],
+    ['bg:white.0A line:none r:12', 'StepDisabled ChoiceDisabled SetupChoiceOff'],
+    ['bg:back.EB line:none', 'HudBar HudBarBottom HudChip HudRail HudRailEnd'],
+    ['bg:tip.F7 line:white.26 r:12', 'Tooltip'],
+    ['bg:deep.EB line:white.1F sline:accent r:14', 'TutorialTip NoticeInfo'],
+    ['bg:deep.EB line:white.1F r:14', 'TooltipRow DropdownPopup NoticeText NoticeOk NoticeAlert'],
+    ['bg:white.0F line:none hov:accent.40 prs:accent.66 sel:accent.4D tx:accent sline:none r:12', 'ButtonInfo'],
+    ['bg:none line:none hov:accent.40 prs:accent.66 sel:accent.4D tx:accent r:12', 'ButtonLink RowButtonAmber'],
+    ['bg:accent.47 line:none hov:accent.66 prs:accent.66 sel:accent.4D r:10 tx:green', 'ChoiceSelectedOk'],
+    ['bg:accent.4D tx:white line:none hov:accent.66 prs:accent.66 sel:accent.4D', 'GuideTopicSelected DiplomacyEdgeTabSelected'],
+    ['bg:deep.B3 line:none hov:lift.E6 tx:accent', 'HudMenuOpen'],
+    ['bg:none line:white.12 hov:accent.26 prs:accent.66 sel:accent.4D tx:accent', 'LayerRowOn'],
+    ['bg:none line:white.14 hov:accent.40 prs:accent.66 sel:accent.4D', 'SaveRow SetupRowHit SwitchOn SystemToggleOn ToggleOn TogglePending SwitchFixed'],
+    ['bg:white.17 line:none hov:accent.3D prs:accent.59 sel:accent.47 r:10', 'ToggleOff Button HeaderButton'],
+    ['bg:deep.B3 line:none hov:lift.E6', 'OpsChipEnd'],
+    ['bg:white.0F tx:white line:none hov:accent.40 prs:accent.66 sel:accent.4D', 'DiplomacyEdgeTab'],
+    ['bg:setup.E0 line:none r:14', 'SetupPanel SetupCard'],
+    ['bg:deep.99 line:none', 'SetupRail SetupFooter'],
+    ['bg:white.0D tx:text3 line:none hov:accent.40 prs:accent.66 sel:accent.4D r:10', 'SetupChoice'],
+    ['bg:accent.26 tx:text4 line:none r:12', 'SetupChoiceOffSelected'],
+    ['bg:white.0A line:none hov:accent.40 prs:accent.66 sel:accent.4D sline:none r:12', 'SetupChoiceAmber'],
+    ['bg:white.17 tx:white line:none hov:accent.3D prs:accent.59 sel:accent.47 r:10', 'SetupSlot'],
+    ['bg:field.F2 tx:white line:white.4D r:10', 'FleetInput MarketInput'],
+    ['line:accent.5E sline:accent.5E r:12', 'ResearchTreeButton'],
+    ['tx:accent', 'BodyAmber DisplayAmber LabelAmber LabelAmberStrong LabelInfo HoverPopupHeading HoverPopupAccent HeroAmber HeroInfo LargeAmberStrong ValueAmber LabelInfoStrong ProseAmber BodyAmberStrong BodyInfoStrong FigureAmber ValueAmberStrong ProseInfo ProseAmberStrong ProseInfoStrong BodyInfo HeadingAmber LargeInfo LoadingChip LoadingEyebrow MenuTagline ValueInfo HeadlineAmber CountBadge ValueInfoStrong LargeAmber LargeInfoStrong FigureInfo HeadingInfo TitleAmber TitleInfo NameAmber NameInfo HeadlineInfo DisplayInfo'],
+    ['bg:accent line:accent sel:accent sline:accent', 'ConvictionExtreme'],
+    ['tx:accent line:accent sline:accent', 'ConvictionHeld AlertChipAmber AlertChipInfo DevChoiceSelected ContactChipInfo'],
+    ['sel:accent bg:white.24', 'MeterAmber MeterInfo'],
+    ['bg:accent.12 line:accent sel:accent.12 sline:accent hov:accent.12', 'DragBox'],
+    ['line:accent sline:accent', 'VictoryRowHighlight OptionOn OptionOnPicked RowUnstableSelected BoxAmber DevWindow LoadingTag OrderRowHover WarBadgeExhausted ResearchNodeResearching'],
+    ['sel:accent', 'FleetMeterPlanned FleetMeterExtra MeterAmberDim'],
+    ['bg:accent sel:accent hov:accent', 'FillAmber FillInfo MeterVersus HudBadge LoadingFocus RuleAmber'],
+    ['bg:accent.62', 'Card'],
+    ['bg:accent line:accent sel:accent sline:accent hov:accent r:12', 'DevButtonPrimary'],
+    ['bg:accent sel:accent hov:accent r:12', 'DevTabSelected'],
+    ['bg:accent', 'LoadingLaneCharting'],
+    ['line:accent', 'BoxInfo'],
+    ['bg:accent line:accent sel:accent', 'CardActionPrimary MapChipHover'],
+    ['tx:accent line:accent', 'MapLabelSelected'],
+    ['line:accent.BF sline:accent.BF', 'ResearchNodeAvailable'],
+    ['line:none', 'HudCell HudCellLeft'],
+    ['bg:back.D9 line:white.1A edge:0/0/0/1', 'Header'],
+    ['bg:white.1A', 'Rule'],
+    ['tx:quiet', 'Label LabelStrong LabelMutedStrong ProseMuted BodyMuted LargeMuted'],
+    ['bg:accent tx:on line:none hov:bright prs:dim r:10', 'ButtonPrimary'],
+    ['bg:red.24 tx:red3 hov:red.59 r:10', 'ButtonDanger'],
+    ['bg:white.0D tx:text3 r:10', 'Choice'],
+    ['bg:accent.47 r:10', 'ChoiceSelected'],
+    ['bg:field.F2 line:white.4D r:10', 'Input Dropdown'],
+    ['bg:white.24', 'MeterText MeterOk MeterAlert MeterMuted'],
+  ];
+  const SPACE = {
+    flat: 'ShipDesigner ship_designer_window',
+    gap10: 'ShipDesigner ship_designer_left ship_designer_right; FleetInspector window_fleet_selection; UnitInspector window_unit_selection; Biosecurity bio_window bio_head bio_status_column; CampaignComms comms_window; CommerceContract contract_window contract_left; DefenseStationInspector window_station_selection; DiplomacyInstitutions institutions_side; ElectionWindow election_window; Embassy diplomacy_directive_left diplomacy_inbox_left; EmpireComms comms_info; ExpansionPlanner expansion_window; FleetCombat fleet_combat_window; FleetManagement fleet_body fleet_side; FleetRefit fleet_refit_window fleet_refit_side; GalacticMarket galactic_market_window market_membership_side; GroundInvasion invasion_selectors invasion_orders; MarketCharterView founding_stages founding_side; Megastructure mega_window; ObserverWar observer_war_plans; PlanetaryGun gun_window; SetupNameRow names',
+    box: 'FleetInspector fleet_previous fleet_next; UnitInspector unit_previous unit_next; StationInspector station_previous station_next station_tab_0 station_tab_1 station_tab_2 station_tab_3 station_tab_4 station_action_0 station_action_1 station_action_2 station_action_3 station_action_4 station_action_5 station_action_6 station_action_7 station_action_8 station_action_9 station_action_prev station_action_next; Multiplayer CANCEL',
+    gap6: 'Multiplayer mp_header; CommandGuide guide_header; Contacts contacts_feature_head; Mods mods_header; Operations ops_header',
+    gap2: 'About about_window; EmpireCreator empire_creator_overlay creator_header creator_body; InGameSettings game_settings_window game_settings_font game_settings_autosave game_settings_tutorial game_settings_invert_x game_settings_invert_y game_settings_edge_enabled settings_quality settings_fullscreen settings_vsync settings_fxaa settings_msaa settings_skip_launcher settings_bloom settings_dof settings_shadows settings_ao settings_gtao settings_ssr settings_grain settings_galaxy_backdrop settings_system_backdrop settings_texture_detail settings_taa settings_motionblur settings_ssgi; Settings settings_body settings_quality settings_fullscreen settings_vsync settings_fxaa settings_skip_launcher settings_msaa settings_tutorial settings_font settings_texture_detail settings_shadows settings_ao settings_bloom settings_dof settings_taa settings_ssr settings_gtao settings_ssgi settings_motionblur settings_grain settings_galaxy_backdrop settings_system_backdrop',
+    pad10: 'AssetTradeView asset_panes; AssetTradeWindow asset_panes; Biosecurity bio_body; CommandGuide guide_layout; Commerce commerce_workspace commerce_content; CommerceContract contract_right; CommerceDeliveriesView commerce_routes_panes; CommercePolicyView commerce_policy_view policy_panes; Contacts contacts_body; DiplomacyInstitutions institutions_view; DiplomacyNegotiation diplomacy_negotiation_scroll neg_catalog neg_editor; DiplomacyPeace peace_window peace_page_scroll; DiplomaticAgreements diplomatic_agreement_scroll; ElectionWindow election_candidates; Embassy diplomacy_review_page; EmpireComms comms_right; Espionage espionage_body; ExpansionPlanner expansion_body; FederationProjects fedproject_window fedproject_body; FleetManagement fleet_center; FleetRefit fleet_refit_review; GalacticMarket market_page_0 market_page_1 market_page_2 market_page_3; GroundInvasion invasion_forces; InternalCommerceView internal_market_view internal_panes; LoadGame load_body; Logistics logistics_body logistics_center; MarketCharterView founding_main; Megastructure mega_body mega_center_0 mega_center_1; Minefield mine_body; Mods mods_body; ObserverWar observer_war_body; Operations ops_tactical_layout ops_regions ops_center; PeacePayments obligation_page_scroll; PlanetInspector planet_hero_top; SituationLog situation_body situation_detail_columns; StoryWindow story_window_body; SubjectContracts subjectcontract_body; TransmissionReport report_window; Victory victory_body; WarSupport war_support_body',
+    gap4: 'CommercePolicyView policy_modes; Espionage espionage_approach_choices; FederationProjects fedproject_tabs fedproject_scales; GalacticMarket market_resources market_sides; InternalCommerceView internal_direction; Logistics logistics_modes; Megastructure mega_districts_row; Mods mods_publish_visibility; PlanetaryGun gun_modes; SteamCreateLobby steam_create_visibility steam_create_capacity; SubjectContracts subjectcontract_tabs subjectcontract_decisions',
+  };
+  const FIELD = { bg: 'Background', tx: 'Text', line: 'Border', hov: 'Hover', prs: 'Pressed', sel: 'Selected', sline: 'Selected border' }, MENU = ['rail', 'menu', 'menusel', 'menuquit'];
+  const START = { back: '#0A0F16', solid: 97, round: 18, space: true, menu: true }, HEX = /^#[0-9a-f]{6}$/i;
+  const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hex = l => '#' + l.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('').toUpperCase(), mix = (a, b, n) => hex(rgb(a).map((v, i) => v * (1 - n) + rgb(b)[i] * n));
+  const light = c => { const [r, g, b] = rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; }, contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  /* The texts are light, so a light background is made darker until every text on it can be read. */
+  const darkEnough = c => { let n = 0, b = c; while (n < 1 && contrast('#A3B5C4', mix(b, '#FFFFFF', .09)) < 5.5) b = mix(c, '#000000', n += .05); return b; };
+  /* The accent also writes texts, so there it is made lighter until it can be read. */
+  const colors = o => {
+    const back = darkEnough(HEX.test(o.back || '') ? o.back : START.back), accent = HEX.test(o.accent || '') ? o.accent.toUpperCase() : '#99C1F1'; let ink = accent; for (let n = .1; n < 1 && contrast(ink, mix(back, accent, .07)) < 4.5; n += .1) ink = mix(accent, '#FFFFFF', n);
+    return { accent, ink, back, white: '#FFFFFF', deep: mix(back, '#000000', .4), pane: mix(back, accent, .07), setup: mix(back, accent, .045), well: mix(back, accent, .03), tip: mix(back, accent, .1), field: mix(back, '#000000', .45), lift: mix(back, accent, .25), bright: mix(accent, '#FFFFFF', .33), dim: mix(accent, '#000000', .15),
+      on: contrast(accent, '#FFFFFF') > contrast(accent, mix(back, '#000000', .2)) ? '#FFFFFF' : mix(back, accent, .04), text: '#F2F6F9', text2: '#E6EDF3', text3: '#C6D3DE', text4: '#D5E0EA', quiet: '#A3B5C4', quiet2: '#B4C2CC', red: '#E6473F', red2: '#FF7A72', red3: '#FF8F88', green: '#8BE0AC' };
+  };
+  /* Everything the choices lead to: { styles, win }. */
+  function make(o) {
+    const c = colors(o), k = (o.round ?? START.round) / START.round, solid = Math.round(Math.min(100, Math.max(50, o.solid ?? START.solid)) * 2.55).toString(16).toUpperCase().padStart(2, '0'), styles = {}, win = {};
+    for (const [rule, names] of RULES) for (const n of names.split(' ')) {
+      if (!o.menu && MENU.includes(n)) continue; const s = styles[n] = {};
+      for (const t of rule.split(' ')) { const [f, v] = t.split(':'); if (f === 'r') s.Round = Math.round(Number(v) * k); else if (f === 'edge') s.EdgeBorder = v.split('/').map(Number); else { const [name, a] = v.split('.'); s[FIELD[f]] = name === 'none' ? '#00000000' : c[f === 'tx' && name === 'accent' ? 'ink' : name] + (n === 'Window' && f === 'bg' ? (solid === 'FF' ? '' : solid) : a || ''); } }
+    }
+    for (const [kind, l] of Object.entries(SPACE)) {
+      const n = Number(/\d+$/.exec(kind)?.[0]), pad = /^pad/.test(kind); if (n && !o.space) continue;
+      for (const w of l.split('; ')) { const [f, ...parts] = w.split(' '); for (const e of parts) (win[f] = win[f] || {})[e] = n ? { ChildGap: n, ...(pad ? { PadTop: n, PadRight: n, PadBottom: n, PadLeft: n } : {}) } : { Line: 0, ...(kind === 'box' ? { Round: Math.round(10 * k) } : {}) }; }
+    }
+    return { styles, win };
+  }
+  /* Puts the choices into the interface. What you changed yourself since the last time stays: only a field that still has the old value gets the new one. */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function turn(old, was, now) { const out = JSON.parse(JSON.stringify(old || {})); for (const n of new Set([...Object.keys(was), ...Object.keys(now)])) { const o = out[n] || {}, a = was[n] || {}, b = now[n] || {}; for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) if (same(o[f], a[f])) { if (b[f] === undefined) delete o[f]; else o[f] = b[f]; } if (Object.keys(o).length) out[n] = o; else delete out[n]; } return out; }
+  const pick = d => ({ ...d.whole, accent: d.accent, round: d.shape === 'square' ? 0 : d.round || 0 });
+  function set(d, to) {
+    const was = d.whole ? make({ ...d.whole }) : { styles: {}, win: {} }, first = !d.whole && to;
+    if (first) { d.styles = {}; d.accent = d.accent || '#99C1F1'; d.round = d.shape === 'square' ? 0 : d.round || START.round; }
+    const next = to ? { ...START, ...d.whole, ...to, accent: d.accent || '#99C1F1', round: pick(d).round } : null, now = next ? make(next) : { styles: {}, win: {} };
+    d.styles = turn(d.styles, was.styles, now.styles); if (!Object.keys(d.styles).length) delete d.styles;
+    const win = {}; for (const w of new Set([...Object.keys(d.win || {}), ...Object.keys(was.win), ...Object.keys(now.win)])) { const o = turn(d.win?.[w], was.win[w] || {}, now.win[w] || {}); if (Object.keys(o).length) win[w] = o; } if (Object.keys(win).length) d.win = win; else delete d.win;
+    const menu = !!next?.menu, had = !!d.whole?.menu; if (menu !== had) { if (menu) { d.bare = d.nofade = true; d.menuText = '#FFFFFF'; } else { delete d.bare; delete d.nofade; if (d.menuText === '#FFFFFF') d.menuText = ''; } }
+    if (next) d.whole = next; else delete d.whole;
+  }
+
+  /* ---- the places of the bars on the galaxy map ----
+     Each line: window, part, corner it is fixed to, and how far from there. The heights of the bars: 61 for the resources, 33 for the time. */
+  const RES = 61, TIME = 33, HUD = [
+    ['NavigationBar', 'bottombar_', 0, 0, 61], ['NavigationBar', 'hud_map_strip', 0, 65, 0, 'in'], ['ShortcutStrip', 'left_side_bar', 6, 0, -33], ['Outliner', 'main_sidebar_right', 2, 0, 61],
+    ['StoryTray', 'story_tray', 0, 73, 128], ['TransmissionHud', 'notification_strip', 0, 73, 128], ['TransmissionHud', 'notification_cards', 2, -333, 69], ['AutosaveNotice', 'autosave_notice', 1, 0, 69], ['WarExhaustionHud', 'war_exhaustion_hud', 0, 370, 62], ['SystemOverview', 'system_overview', 2, -333, 69], ['DeveloperFpsCounter', 'developer_fps_counter', 2, -333, 69],
+    ['MapLayers', 'galaxy_overlay_panel', 0, 73, 93], ['ClaimMap', 'claim_map_tool', 0, 73, 93], ['SectorCreation', 'sector_creation', 0, 73, 93], ['SectorMapEditor', 'sector_map_editor', 0, 73, 93], ['CampaignComms', 'comms_window', 0, 73, 219], ['TransmissionReport', 'notification_report', 0, 73, 219], ['ResearchSlots', 'research_slots_window', 0, 73, 219], ['PlanetaryGun', 'gun_window', 0, 73, 219],
+    ['FleetInspector', 'window_fleet_selection', 6, 73, -41], ['UnitInspector', 'window_unit_selection', 6, 73, -41], ['DefenseStationInspector', 'window_station_selection', 6, 73, -41], ['StationInspector', 'station_inspector', 6, 76, -82], ['FleetCombat', 'fleet_combat_overlay', 6, 600, -12], ['GameChat', 'game_chat_window', 8, -8, -41], ['GamePlayers', 'game_players_window', 8, -456, -41],
+  ];
+  const barsOf = d => { const b = d.bars || {}; return { side: b.side === 'right' ? 'right' : 'left', res: b.res === 'bottom' ? 'bottom' : 'top', time: b.time === 'top' ? 'top' : 'bottom' }; };
+  const flip = a => a < 0 ? a : a % 3 === 1 ? a : a % 3 ? a - 2 : a + 2, zero = v => v || 0;
+  /* { window: { part: { FloatAnchor, OffsetX, OffsetY } } }, only for what moves. */
+  function places(d) {
+    const { side, res, time } = barsOf(d), out = {}, right = side === 'right', top = (res === 'top' ? RES : 0) + (time === 'top' ? TIME : 0), low = (res === 'bottom' ? RES : 0) + (time === 'bottom' ? TIME : 0);
+    if (!right && res === 'top' && time === 'bottom') return out;
+    const put = (w, n, o) => { (out[w] = out[w] || {})[n] = { ...out[w][n], ...o }; };
+    for (const [w, n, a, x, y, inside] of HUD) {
+      const to = { FloatAnchor: right ? flip(a) : a, OffsetX: right ? zero(-x) : x, OffsetY: inside ? y : a > 5 ? Math.min(-8, y + TIME - low) : Math.max(8, y + top - RES) };
+      if (!inside && y === -TIME) to.OffsetY = zero(-low); if (!inside && y === RES) to.OffsetY = top; if (to.FloatAnchor !== a || to.OffsetX !== x || to.OffsetY !== y) put(w, n, to);
+    }
+    if (right) { put('NavigationBar', 'bottombar_', { BorderLeft: 1, BorderRight: 0, PadLeft: 1, PadRight: 0 }); put('ShortcutStrip', 'left_side_bar', { BorderLeft: 1, BorderRight: 0, PadLeft: 1, PadRight: 0 }); put('Outliner', 'main_sidebar_right', { BorderLeft: 0, BorderRight: 1, PadLeft: 0, PadRight: 1 }); }
+    // The resources are always at the very edge, and the time next to them when both are on the same side.
+    if (res === 'bottom') { put('ResourceBar', 'topbar_resources', { FloatAnchor: 6, OffsetX: 0, OffsetY: 0, BorderTop: 1, BorderBottom: 0, PadTop: 1, PadBottom: 0 }); put('TacticalOrders', 'player_orders_bar', { FloatAnchor: 6, OffsetX: 0, OffsetY: 32 - RES }); }
+    if (time === 'top') { put('SpeedControls', 'speed_cntrl', { FloatAnchor: 0, OffsetX: 0, OffsetY: res === 'top' ? RES : 0, BorderTop: 0, BorderBottom: 1, PadTop: 0, PadBottom: 1 }); put('SpeedControls', 'hud_system_banner', { FloatAnchor: 0, OffsetX: 0, OffsetY: 47 }); }
+    else if (res === 'bottom') put('SpeedControls', 'speed_cntrl', { FloatAnchor: 6, OffsetX: 0, OffsetY: -RES });
+    // The list of the menu button and its message open away from the edge.
+    if (res === 'bottom') { put('TacticalOrders', 'orders_dropdown', { FloatAnchor: 8, OffsetX: 0, OffsetY: -32 - (time === 'bottom' ? TIME : 0) }); put('TacticalOrders', 'orders_status', { FloatAnchor: 7, OffsetX: 0, OffsetY: -78 - (time === 'bottom' ? TIME : 0) }); } else if (time === 'top') { put('TacticalOrders', 'orders_dropdown', { OffsetY: 94 }); put('TacticalOrders', 'orders_status', { OffsetY: 140 }); }
+    return out;
+  }
+  return { START, HUD, colors, contrast, darkEnough, make, set, barsOf, places };
+})();

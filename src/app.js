@@ -199,12 +199,12 @@
       el: h('div', null, h('div.lbl', null, 'Ids start with'), h('div', { style: 'margin-bottom:12px' }, sel1),
         h('label.opt', null, code, h('span', null, 'Add a random code to the ids', h('small', null, 'Optional. Keeps your ids apart from other mods.'))), eg) };
   }
-  function newProject() {
+  function newProject(kind) {
     const name = h('input', { placeholder: 'Voices from the Rim' }), author = h('input', { placeholder: 'Your name', value: localStorage.getItem('orion-author') || '' });
     const ids = idChoice(() => author.value, () => name.value, idStart(), wantsCode());
     const radio = v => h('input', { type: 'radio', name: 'mode', value: v, checked: v === (firstTime() ? 'guided' : mode) }), gu = radio('guided'), sa = radio('sandbox');
     const opt = (x, t, sub) => h('label.opt', null, x, h('span', null, t, h('small', null, sub)));
-    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'Interface'], ['', 'Empty']].map(([v, l]) => h('option', { value: v }, l)));
+    const first = h('select', { 'aria-label': 'Start with' }, [['event', 'An event'], ['empire', 'An empire'], ['tech', 'A technology'], ['crisis', 'A crisis'], ['interface', 'Interface'], ['', 'Empty']].map(([v, l]) => h('option', { value: v }, l))); if (typeof kind === 'string') first.value = kind;
     const go = () => {
       const start = first.value; setMode(gu.checked ? 'guided' : 'sandbox');
       const n = name.value.trim() || 'My mod', a = author.value.trim() || 'Your name';
@@ -216,8 +216,9 @@
     };
     const d = dialog('New mod', h('div', null, h('label.f', null, h('span', null, 'Mod name'), name),
       h('label.f', null, h('span', null, 'Author'), author),
+      lab('Start with', first, h('p.hint', null, 'You can add the others later.')),
       h('div', { role: 'radiogroup', 'aria-label': 'How to start', style: 'margin-bottom:12px' }, opt(gu, 'Guided', 'Shows you what to do next, for whatever you make.'), opt(sa, 'Sandbox', 'Start right away with the whole tool.'), h('p.hint', null, 'You can switch at the top at any time.')),
-      lab('Start with', first, h('p.hint', null, 'You can add the others later.')), ids.el),
+      h('details.more', { open: wantsCode() || idStart() !== 'mod' ? '' : null }, h('summary', null, 'Ids, for advanced modders'), h('p.hint', { style: 'margin:0 0 10px' }, 'The game tells mods apart by these. The suggestion works, so you can leave this as it is.'), ids.el)),
       [h('button', { onclick: () => d.close() }, 'Cancel'), h('button.primary', { onclick: go }, 'Create mod')]);
     name.oninput = author.oninput = ids.draw;
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') go(); };
@@ -618,6 +619,7 @@
   addEventListener('pointerup', release, true); addEventListener('pointercancel', release, true); addEventListener('dragend', release, true);
 
   function render() {
+    document.body.classList.toggle('nomod', !P);
     // A field commits on blur, which is in the middle of a click elsewhere. Wait, or the click is lost.
     if (pointer) { pending = true; return; }
     const act = document.activeElement, key = act?.dataset?.k, pos = act?.selectionStart, end = act?.selectionEnd, pn = $('#panel'), top = pn.scrollTop, same = pn.dataset.at, inTree = !!act?.closest?.('#view');
@@ -628,6 +630,7 @@
     if (P && sel.view === 'part' && !curPart()) sel = { ...sel, view: curEv() ? 'event' : 'mod' };
     if (P && sel.uid && !curEv() && !offTree()) selectFirst();
     if (P && ((sel.view === 'part' && (tab === 'play' || tab === 'routes')) || (sel.view === 'mod' && onlyParts() && !['edit', 'problems'].includes(tab)))) tab = 'edit';
+    if (P && tab === 'help' && !isLook()) tab = 'edit';
     if (P && curEv() && sel.node !== 'entry' && !has(curEv().data.steps, sel.node)) sel.node = 'entry';
     renderLight(true); renderPanel(); renderTour(); reveal(); if (blink) blinkAt()?.classList.add('here');
     pn.dataset.at = [P?.id, sel.view === 'part' ? sel.part : sel.uid, sel.node, tab].join('|'); pn.scrollTop = pn.dataset.at === same ? top : 0;
@@ -643,7 +646,7 @@
     $('#crises').replaceChildren(...Parts.of(P, 'crisis').map(x => h('option', { value: x.data.Key }, x.data.Name)));
     $('#flags').replaceChildren(...C.allFlags(P.events).map(f => h('option', { value: f })));
     renderSide(); renderTabs();
-    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else { if (tab === 'edit') $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); drawLook(); } } else renderTree();
+    if (sel.view === 'mod') { if (full) renderMod(); } else if (sel.view === 'part') { if (full) partForm(); else { if (tab === (isLook() ? 'help' : 'edit')) $('#panel').replaceChildren(...partPanel().flat(9).filter(Boolean)); drawLook(); } } else renderTree();
     if (!full) { fillProblems(); renderTour(); const pj = $('#top .proj button'); if (pj) pj.textContent = P.manifest.name || P.folder; document.querySelectorAll('#top [data-u]').forEach(b => { b.disabled = !(b.dataset.u === 'u' ? undo : redo).length; }); }
   }
   function renderTop() {
@@ -676,8 +679,15 @@
     $('#view').className = 'form'; $('#panel').replaceChildren();
     $('#view').replaceChildren(h('div', null, h('h1', null, 'Orion\'s Community Toolbelt'), h('p', null, 'Make mods for ORION: events as a branching tree, empires, technologies, crises and the interface. Try your stories here, and export a mod for the game.'),
       seenVibe() ? null : h('div.vibe', { role: 'note' }, h('b', null, 'This tool is vibe coded'), h('p', null, 'All of its code was written by AI. It is tested, but it can still have mistakes. If you don\'t like that, or feel unsure about it, please don\'t use it.'), h('button', { 'data-k': 'vibe.ok', onclick: () => { try { localStorage.setItem('orion-vibe', '1'); } catch {} $('#view .vibe').remove(); $('#view .primary').focus(); } }, 'I understand')),
-      h('div.row', null, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')),
-      h('div.stored', null, h('b', null, 'Your mods are saved in the browser on your computer'), h('p', null, 'Nothing is uploaded, and there are no cookies and no tracking. If you clear the browser\'s data for this site, your mods are gone too. Use Save file, or choose a folder under Backups, to keep them safe.')), unofficial()));
+      h('h2', null, 'What do you want to make?'), h('div.starts', null, [['event', 'An event', 'A story with choices, drawn as a tree.'], ['empire', 'An empire', 'A people with a ruler and beliefs.'], ['tech', 'A technology', 'A bonus, a ship part or an unlock.'], ['crisis', 'A crisis', 'A threat for the whole galaxy.'], ['interface', 'A new look', 'Colors, buttons, windows and bars.']].map(([k, l, about]) => h('button.start', { 'data-k': 'start.' + k, onclick: () => newProject(k) }, h('b', null, l), h('small', null, about)))),
+      h('div.recent', { hidden: true }),
+      h('div.row', { style: 'margin-top:14px' }, h('button.primary', { onclick: newProject }, 'New mod'), h('button', { onclick: examplesDialog }, 'Look at an example'), h('button', { onclick: () => pickFiles() }, 'Open project or ZIP'), h('button', { onclick: () => pickFiles(true) }, 'Open mod folder'), h('button', { onclick: projectsDialog }, 'Your mods')),
+      h('div.stored', null, h('b', null, 'Your mods are saved in the browser on your computer'), h('p', null, 'Nothing is uploaded, and there are no cookies and no tracking. If you clear the browser\'s data for this site, your mods are gone too. Use Save file, or choose a folder under Backups, to keep them safe.')), unofficial())); recentMods();
+  }
+  /* The last mods, one click away. */
+  async function recentMods() {
+    const l = db ? (await getAll('projects').catch(() => [])).filter(p => !p.binned).sort((a, b) => b.updated - a.updated).slice(0, 4) : [], box = document.querySelector('#view .recent'); if (!l.length || !box) return;
+    box.hidden = false; box.replaceChildren(h('h2', null, 'Go on with'), h('div.starts', null, l.map(p => h('button.start', { onclick: () => openProject(p, true) }, h('b', null, p.manifest.name || p.folder), h('small', null, 'Changed ' + new Date(p.updated).toLocaleDateString())))));
   }
   function openMod() { dropMany(); play = lit = null; tab = 'edit'; sel = { ...sel, view: 'mod' }; render(); $('#view').scrollTop = 0; }
   /* Not needed by the game, but players see them. */
@@ -726,7 +736,7 @@
   function renderTabs() {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + tab);
     const n = problems.filter(p => p.lvl !== 'info').length;
-    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' ? 'Help' : 'Edit'], ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view === 'part' ? !['play', 'routes'].includes(k) : P.events.length || !Parts.list(P).length || ['edit', 'problems'].includes(k)).map(([k, l]) =>
+    $('#tabs').replaceChildren(...[['edit', sel.view === 'part' && !isLook() ? 'Help' : 'Edit'], ...(isLook() ? [['help', 'Help']] : []), ['play', 'Play event'], ['routes', 'Compare'], ['problems', n ? `Problems (${n})` : 'Problems'], ['json', 'JSON']].filter(([k]) => sel.view === 'part' ? !['play', 'routes'].includes(k) : P.events.length || !Parts.list(P).length || ['edit', 'problems'].includes(k)).map(([k, l]) =>
       h('button', { role: 'tab', id: 'tab-' + k, 'data-k': 'tab.' + k, 'aria-selected': String(tab === k), 'aria-controls': 'panel', tabindex: tab === k ? 0 : -1, class: tab === k ? 'on' : '', onclick: () => { tab = k; if (k !== 'play') play = null; if (k !== 'routes') lit = null; render(); } }, l)));
   }
 
@@ -1115,12 +1125,14 @@
     h('small', null, p.mod ? 'Mod details' : p.part ? Parts.title(Parts.list(P).find(x => x.uid === p.part)) : `${C.evTitle(P.events.find(e => e.uid === p.uid).data)}, ${p.entry ? 'start rules' : 'step ' + p.step + (p.choice != null ? `, answer ${p.choice + 1}` : '')}`));
 
   /* ================= drawing: right panel ================= */
+  const isLook = () => sel.view === 'part' && curPart()?.kind === 'interface';
   function renderPanel() {
     const pn = $('#panel'); if (!P) return pn.replaceChildren();
     const e = curEv();
     if (tab === 'edit' && manyEv.size) return pn.replaceChildren(...eventsPanel());
     if (tab === 'edit' && many.size) return pn.replaceChildren(...boxesPanel(e.data));
     if (tab === 'problems') return pn.replaceChildren(...(problems.length ? problems.map(p => probBtn(p)) : [h('p', null, 'No problems found.')]), h('p.hint', null, 'Checked against the public guide for ORION 0.3.5 and events from the game itself. The game has the last word.'));
+    if (isLook() && tab === 'edit') return; // made together with the picture
     if (sel.view === 'part') return pn.replaceChildren(...(tab === 'json' ? partJson() : partPanel()).flat(9).filter(Boolean));
     if (sel.view === 'mod' && tab === 'edit') return pn.replaceChildren(h('p.hint', { style: 'margin:0' }, e ? 'You are changing the mod details. Choose something on the left to work on it.' : 'You are changing the mod details. Add what you want to make on the left: an event, an empire or something else.'));
     if (!e) return pn.replaceChildren(h('p.hint', null, 'Choose something on the left, or add what you want to make.'));
@@ -1399,12 +1411,74 @@
   const blinkAt = () => typeof blink === 'string' ? document.querySelector(blink) : blink?.();
   function point(find) {
     document.querySelectorAll('.here').forEach(e => e.classList.remove('here'));
+    if (sides.right) setSides({ right: false });
     blink = find; clearTimeout(blinkT); blinkT = setTimeout(() => { blink = null; document.querySelectorAll('.here').forEach(e => e.classList.remove('here')); }, 2600);
     const shut = blinkAt()?.closest('[data-sec][hidden]'); if (shut) openTab(shut.dataset.sec);
     const e = blinkAt(); if (!e) return;
     e.scrollIntoView({ block: 'center', inline: 'nearest' }); e.classList.add('here'); if (e.matches('input,textarea,select,button')) e.focus({ preventScroll: true });
   }
   const button = t => () => [...document.querySelectorAll('#panel button, #bar button, #top button')].find(b => b.textContent.trim() === t);
+  /* Why a task matters and how to do it, shown under the one you are at. */
+  const HOW = {
+    'Make an event': 'An event is one story the player meets. Start with an empty one, or with a template that has the steps ready.',
+    'Write a text that says what happened': 'Two or three sentences are enough. Say what happened and why it matters. “+ Empire name” puts in the name of the player’s empire.',
+    'Give the player two answers': 'Good answers are both tempting. An easy one that costs little and a bold one that can pay off is a safe start.',
+    'Let an answer give or cost something': 'An effect is what an answer does: give energy, take minerals, make people happier. The game shows it to the player.',
+    'Press Play event and pick an answer': 'Plays the story here, as the player reads it. Nothing in your mod changes.',
+    'Let an answer lead to a new step': 'Under “Then” of an answer, choose what comes next. The tree in the middle grows with it.',
+    'Give the story two different endings': 'Let two answers lead to an ending of their own, so the choice matters.',
+    'Give both endings a title and a text': 'An ending tells the player what came of their choice.',
+    'Play it twice and reach two endings': 'Play it, choose the other way the second time, and check that both make sense.',
+    'Set the chance to less than 100%': 'The game rolls once a month. With a low chance the event comes as a surprise instead of at once.',
+    'Add a condition': 'Decides who gets the event. For example only empires at war, or only after ten years.',
+    'Leave nothing red under Problems': 'Red means that the game would refuse it. Press a problem to go to the place where it is.',
+    'Let an answer or an ending start a new event': 'The new event becomes the next chapter. It can come at once or months later.',
+    'Write a text for the new event': 'Remind the player what they chose. Months may have passed in the game.',
+    'Give the new event an answer': 'Even one answer, such as “Continue”, lets the player close the window.',
+    'Play from the first event into the next one': 'At the end of the first event, press the button of the next chapter.',
+    'Add a Science ship step': 'The story waits until a science ship has done the work at the planet.',
+    'Let a Chance step follow': 'Luck decides which way the story goes. You set how likely each way is.',
+    'Give an ending a reward': 'A step can have effects of its own, not only an answer.',
+    'Say what your mod is about': 'One or two sentences. Players read them in the MODS page of the game.',
+    'Save a project file on your computer': 'Your work is in this browser. A file is your copy if the browser is ever cleared, and you can open it on another computer.',
+    'Export to ORION': 'Makes the ZIP for the game. The window tells where to put it and how to turn it on.',
+    'Say who they are': 'Players read this when they choose an empire or meet it.',
+    'Name their first ruler': 'Leave it empty and the game makes up a name.',
+    'Choose their faction color': 'The color of their borders and ships on the map.',
+    'Choose what they believe': 'Ethics decide which governments they can have, and how the AI plays them.',
+    'Give the ruler a trait': 'A small strength or weakness for the whole empire. You can also make one of your own.',
+    'Add a picture of the ruler': 'A PNG or JPG. Without one, the game uses a portrait of its own.',
+    'Set aggressiveness, curiosity and greed': 'Only for when the AI plays them.',
+    'Write a short text': 'One line that says what kind of person this is.',
+    'Choose what it changes': 'Choose a bonus and how much. A good trait often has a price as well.',
+    'Choose the AI behavior': 'Without at least one line the game does not load the trait.',
+    'Choose the trait type': 'The game shows good traits in green and bad ones in red.',
+    'Say what it makes': 'Players read this in the list of buildings.',
+    'Choose what it makes': 'One thing for each building.',
+    'Set the amount and the price of each level': 'Compare with a building of the game, so it is neither useless nor too strong.',
+    'Decide who can build it, and when': 'Everyone, or only an empire of your mod. It can also wait for a technology.',
+    'Say what it does': 'Players read this on the card in Research.',
+    'Choose its field and branch': 'Decides in which list the card shows up.',
+    'Choose its tier and research cost': 'A higher tier comes later in the game and should cost more.',
+    'Choose a bonus, a ship part or an unlock': 'Without one, researching it does nothing.',
+    'Add a picture for the card': 'Without one, the card shows a plain picture.',
+    'Choose the type of crisis': 'It decides how the crisis works: an invasion, something that spreads, or an ultimatum.',
+    'Write an opening line for the report': 'The first sentence players read when the crisis is announced.',
+    'Write its story': 'An event of its own, where players find out more and help against it.',
+    'Set the numbers that make it hard or easy': 'The normal numbers work. Change one at a time and try it.',
+    'Choose their faction color and ships': 'Something that stands out from the empires on the map.',
+    'Choose a look or a color': 'A look sets every color at once. Try them all, you can always undo.',
+    'Restyle every window': 'One checkbox gives all windows the same calm design, made from your colors. It takes the place of a look.',
+    'Change the main menu': 'Drag the buttons in the picture into another order, or give Continue a running light under Effects.',
+    'Design a button': 'Press a kind of button. Players look for the main button first, so make it the clearest one.',
+    'Decide where the bars are': 'The menu, the resources and the time can go to another side. Drag them in the picture, or choose here.',
+    'Change something in a window': 'Find a window, then click a part of it in the picture. Your changes there count only for that window.',
+    'Add a text or a panel of your own': 'A small window with your own texts, buttons or pictures. Drag it to its place.',
+    'Leave nothing red': 'Red means that the game would refuse it. Press a problem to go to the place where it is.',
+    'Export it and try it in ORION': 'Makes the ZIP for the game. The window tells where to put it and how to turn it on.',
+    'Export the test version and try it': 'The test version makes it show up early, so you do not have to play for hours. Export the normal one to share.',
+    'Use it in a crisis': 'An invader only shows up through a crisis.',
+  };
   const LEVELS = (() => {
     const list = ev => Object.entries(ev.steps), asks = ev => ev.steps[ev.start]?.kind === 'choice' ? ev.start : (list(ev).find(([, s]) => s.kind === 'choice') || [])[0];
     const answers = ev => list(ev).flatMap(([n, s]) => (s.choices || []).map((c, i) => ({ n, i, c }))), pays = c => (c.costs || []).length || (c.effects || []).some(e => !/_flag$|^roll/.test(e.type));
@@ -1453,20 +1527,44 @@
     for (const x of evs.slice(1)) { const d = score(x), m = d.filter(Boolean).length; if (m > n) { e = x; done = d; n = m; } }
     return { e, done, all: n === l.tasks.length };
   }
+  /* One task: its text opens the place at any time, so the order is only a suggestion. */
+  const taskRow = (text, done, now, open, extra, skipped) => h('li', { class: done ? 'done' : now ? 'now' : '' }, h('span.tick', { 'aria-hidden': 'true' }, done ? '✓' : skipped ? '–' : ''), h('div.grow', null, h('button.task', { 'data-k': 'task.' + text, title: 'Show me where', 'aria-label': `${text}: show me where${done ? ', done' : skipped ? ', skipped' : ''}`, onclick: open }, text), now && HOW[text] ? h('p.hint', { style: 'margin:0 0 4px' }, HOW[text]) : null), now ? extra : null);
+  /* The guide can be folded to one line. */
+  let tourShut = false; try { tourShut = localStorage.getItem('orion-guide') === 'shut'; } catch {}
+  const tourHead = (title, n, of) => h('div.row.nw', null, h('h2.grow', { style: 'margin:0' }, title), h('span.hint', { style: 'margin:0;white-space:nowrap' }, `${n} of ${of} done`), h('button.x', { 'data-k': 'tour.fold', 'aria-expanded': String(!tourShut), title: tourShut ? 'Show the guide' : 'Fold the guide', 'aria-label': tourShut ? 'Show the guide' : 'Fold the guide', onclick: () => { tourShut = !tourShut; try { localStorage.setItem('orion-guide', tourShut ? 'shut' : ''); } catch {} renderTour(); } }, tourShut ? '▾' : '▴'));
+  /* ---- the panels at the sides: fold them, or drag the edge of the right one ---- */
+  const WIDE = [320, 440, 900], sides = (() => { try { return JSON.parse(localStorage.getItem('orion-sides')) || {}; } catch { return {}; } })();
+  function setSides(v) {
+    Object.assign(sides, v); try { localStorage.setItem('orion-sides', JSON.stringify(sides)); } catch {}
+    const w = Number.isFinite(sides.w) ? Math.min(WIDE[2], Math.max(WIDE[0], sides.w)) : null; if (w) document.body.style.setProperty('--rw', w + 'px'); else document.body.style.removeProperty('--rw');
+    for (const [k, id, l, shut, open] of [['left', '#foldleft', 'the list', '«', '»'], ['right', '#foldright', 'the panel', '»', '«']]) { const off = !!sides[k], b = $(id); document.body.classList.toggle('no' + k, off); b.textContent = off ? open : shut; b.title = off ? 'Show ' + l : 'Fold ' + l; b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!off)); }
+    const e = $('#edge'); e.setAttribute('aria-valuemin', WIDE[0]); e.setAttribute('aria-valuemax', WIDE[2]); e.setAttribute('aria-valuenow', w || WIDE[1]);
+  }
+  function startSides() {
+    $('#foldleft').onclick = () => setSides({ left: !sides.left }); $('#foldright').onclick = () => setSides({ right: !sides.right });
+    // A folded panel keeps its tabs in the strip, and pressing one opens it again.
+    $('#tabs').addEventListener('click', () => { if (sides.right) setSides({ right: false }); }, true);
+    const e = $('#edge'), room = v => Math.round(Math.min(v, innerWidth - (sides.left ? 40 : 230) - 360)); let from = null;
+    e.onpointerdown = v => { v.preventDefault(); e.focus({ preventScroll: true }); e.setPointerCapture(v.pointerId); from = [v.clientX, $('#right').getBoundingClientRect().width]; };
+    e.onpointermove = v => { if (from) document.body.style.setProperty('--rw', Math.max(WIDE[0], Math.min(WIDE[2], room(from[1] + from[0] - v.clientX))) + 'px'); };
+    e.onpointerup = v => { if (!from) return; const w = room(from[1] + from[0] - v.clientX), moved = Math.abs(v.clientX - from[0]) > 2; from = null; if (moved) setSides({ w }); }; e.onpointercancel = () => { from = null; setSides({}); };
+    e.ondblclick = () => setSides({ w: null }); e.onkeydown = v => { const s = { ArrowLeft: 40, ArrowRight: -40 }[v.key]; if (!s) return; v.preventDefault(); v.stopPropagation(); setSides({ w: Math.max(WIDE[0], room($('#right').getBoundingClientRect().width + s)) }); };
+    setSides({});
+  }
   function renderTour() {
-    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren();
+    const box = $('#tour'); box.hidden = !P || mode !== 'guided'; if (box.hidden) return box.replaceChildren(); box.classList.toggle('shut', tourShut);
     if (P.id.startsWith('example-')) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'This is a finished example to look around in. The guide goes on in your own mod. ', h('button.link', { onclick: projectsDialog }, 'Open my mods')));
     noteTour();
     if (sel.view === 'part' && curPart()) return partTour(box, curPart());
     if (!P.events.length && Parts.list(P).length) return box.replaceChildren(h('p.hint', { style: 'margin:0' }, 'The guide follows what you open. Choose something on the left, or add something new.'));
     const t = tour(), at = Math.min(t.at, LEVELS.length - 1), l = LEVELS[at], states = LEVELS.map(levelState), st = states[at], next = st.done.indexOf(false), key = document.activeElement?.dataset?.k;
     const go = i => { t.at = i; keepTour(); renderTour(); };
-    box.replaceChildren(
+    box.replaceChildren(tourHead(`Level ${at + 1}: ${l.name}`, st.done.filter(Boolean).length, l.tasks.length), ...(tourShut ? [] : [
       h('div.levels', { role: 'group', 'aria-label': 'Levels' }, LEVELS.map((x, i) => h('button', { 'data-k': 'level.' + i, title: x.name, 'aria-label': `Level ${i + 1}: ${x.name}${states[i].all ? ', done' : ''}`, 'aria-pressed': String(i === at), class: (i === at ? 'on ' : '') + (states[i].all ? 'done' : ''), onclick: () => go(i) }, states[i].all ? '✓' : String(i + 1)))),
-      h('h2', null, `Level ${at + 1}: ${l.name}`, l.bonus ? h('span.hint', null, ' Bonus') : null), h('p.hint', { style: 'margin:0 0 6px' }, l.goal, P.events.length ? '' : ' Making something else? Press “+ Add more…” and the guide follows.'),
-      h('ol', null, l.tasks.map(([text, , show], i) => i === 0 && st.done[0] ? null : h('li', { class: st.done[i] ? 'done' : i === next ? 'now' : '' }, h('span.tick', { 'aria-hidden': 'true' }, st.done[i] ? '✓' : ''), h('span.grow', null, text, st.done[i] ? h('span.sr', null, ', done') : null), i === next ? h('button.link', { 'data-k': 'show', onclick: () => show(st.e) }, 'Show me') : null))),
+      h('p.hint', { style: 'margin:0 0 6px' }, l.bonus ? 'Bonus. ' : '', l.goal, P.events.length ? '' : ' Making something else? Press “+ Add more…” and the guide follows.'),
+      h('ol', null, l.tasks.map(([text, , show], i) => i === 0 && st.done[0] ? null : taskRow(text, st.done[i], i === next, () => st.e || i === 0 ? show(st.e) : newEvent(), h('button.link', { 'data-k': 'show', onclick: () => show(st.e) }, 'Show me')))),
       st.all ? h('div.row.won', { role: 'status' }, h('b.grow', null, at < LEVELS.length - 1 ? 'Level complete!' : states.every(x => x.all) ? 'You finished every level!' : 'Level complete! Your mod is ready to try in ORION.'),
-        at < LEVELS.length - 1 ? h('button.primary', { 'data-k': 'nextlevel', onclick: () => go(at + 1) }, 'Next level') : h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '');
+        at < LEVELS.length - 1 ? h('button.primary', { 'data-k': 'nextlevel', onclick: () => go(at + 1) }, 'Next level') : h('button', { onclick: () => { setMode('sandbox'); render(); } }, 'Go on in Sandbox')) : '']));
     if (key && !document.activeElement?.dataset?.k) box.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -1676,6 +1774,7 @@
     const dir = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k]; if (dir && !act?.closest('#side')) { done(); return step(dir); }
     if (k === 'enter' && act?.matches('.node.sel') && !many.size && !e.shiftKey) { done(); if (tab !== 'edit') { tab = 'edit'; play = null; render(); } $('#panel').querySelector('input:not([type=radio]):not([type=checkbox]),textarea,select')?.focus(); }
   });
+  startSides();
   (async () => {
     try { db = await openDb(); navigator.storage?.persist?.().catch(() => {}); } catch { status('This browser gives no storage. Use Save file often.', true); }
     await backupBeforeNewVersion().catch(e => toast('Could not make a backup for this new version. Use Save file. ' + (e?.message || ''), true));

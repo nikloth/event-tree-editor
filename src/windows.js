@@ -92,7 +92,7 @@
   /* ---- the tab with all windows ---- */
   let winFind = '', winOpen = new Set(['Fleets and ships']), winLast = 'FleetManagement';
   const winChanges = (d, w) => Object.keys(d.win?.[w] || {}).length;
-  function goWin(w) { lookAt = 'w:' + w; winLast = w; lookTab = 'win'; lookPick = null; if (!lookOn) lookOn = true; render(); }
+  function goWin(w) { tab = 'edit'; lookAt = 'w:' + w; winLast = w; lookTab = 'win'; lookPick = null; if (!lookOn) lookOn = true; render(); }
   function stepWin(by) { const l = winGroups().flatMap(g => g[1]), i = l.indexOf(lookAt.slice(2)); goWin(l[(i + by + l.length) % l.length]); }
   const dropWin = (d, w, n) => { if (n) { delete d.win[w][n]; if (!Object.keys(d.win[w]).length) delete d.win[w]; } else delete d.win[w]; if (!Object.keys(d.win).length) delete d.win; };
   function winTab(d) {

@@ -22,7 +22,7 @@ To work offline, download `index.html` and open it with a double-click. There is
 | Planet buildings | What they make, prices and levels, for everyone or only your empire |
 | Technologies | Research cost, bonuses, weapons, shields and armor, what they unlock, a picture |
 | Crises | One of the eight kinds in the game, an invader of your own, and a story window |
-| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, with a glow or a light along the border. All in a live preview that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
+| Interface | From one color to a complete overhaul: ready-made looks, round or cut corners, fonts, every style, a designer for buttons, map icons, panels of your own, and any part of a window of the game. Menu buttons in any order, with a glow or a light along the border. One checkbox restyles every window from a few colors, and the menu, the resources and the time can move to another side of the map (new, not yet tried in ORION). All in a live preview that works like other editors: click to select, drag with snap lines, resize, copy, paste, undo |
 
 ## What it does
 
@@ -36,7 +36,8 @@ To work offline, download `index.html` and open it with a double-click. There is
 - **Compare:** lists every way through an event with its total costs and gains.
 - **Problems:** checks the rules in the public guide as you type.
 - **Science ships and chance:** start an event when a science ship surveys a planet, let the ship work there for some months, and let chance or a condition decide what happens. Messages and endings can give rewards too.
-- **Guided or Sandbox:** the guide shows what to do next, with six short levels for events and a short list for every other part. Any of it can be skipped. Or start right away. Both use the whole tool, and you can switch at the top at any time.
+- **Room to work:** fold the list on the left or the panel on the right, or drag the edge of the panel to make it wider.
+- **Guided or Sandbox:** the guide shows what to do next, with six short levels for events and a short list for every other part. Each task says why it matters and shows where to do it. Any of it can be skipped, in any order. Or start right away. Both use the whole tool, and you can switch at the top at any time.
 - **Select, copy and paste:** mark several steps, answers or events and copy, move or delete them together, also into another mod. Search the whole mod, and use the keyboard for most things: press `?` for the list.
 - **Stories that split:** the **+** next to a chapter makes another event for the same chapter, so each answer can have its own sequel.
 - **Linked chapters:** choose on an answer which chapter it starts, or on a chapter which answers start it. The tool writes the flags for you, and marks every ending in the tree: **Whole story ends**, or **Goes on to chapter 2**.
